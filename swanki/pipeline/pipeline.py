@@ -1141,6 +1141,14 @@ MATHEMATICAL CONTENT PRIORITY (CRITICAL):
 
 Generate {adjusted_num_cards} regular Q&A cards now. Focus on the actual subject matter, not document structure."""
 
+        # Optional per-run steering block (pipeline.processing.card_focus). The
+        # segment prompt above is hardcoded; this is the one config hook for
+        # telling the generator WHAT to prioritize (e.g. definitions / claims /
+        # trends, ignore figures) without forking the whole prompt.
+        card_focus = processing_config.get("card_focus")
+        if card_focus:
+            regular_prompt += f"\n\nCONTENT FOCUS FOR THIS DOCUMENT (overrides the generic priorities above where they conflict):\n{card_focus}"
+
         regular_result = run_agent(
             card_gen_agent,
             regular_prompt,

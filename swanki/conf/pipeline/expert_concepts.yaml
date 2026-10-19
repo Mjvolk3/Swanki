@@ -1,0 +1,57 @@
+# Dense, text-only card profile for figure-heavy documents (proposals, prelims,
+# reviews) where the figures are packed multi-panel composites that OCR cannot
+# turn into clean cards. Image cards are OFF; the density comes from the text:
+# ~4000-char segments at 6 cards each lands a 20-page document near 100 cards
+# (before the correctness gate). `card_focus` is appended to the segment card
+# prompt (pipeline.py `_generate_cards_for_segment`) and steers WHAT gets
+# carded: definitions, claims, trends, and the major concepts a world expert
+# on the subject would probe -- never figure layout.
+#
+# NOTE: pipeline configs are full group replacements -- every key the pipeline
+# reads must be present (omitted keys fall back to hardcoded code defaults, NOT
+# to default.yaml).
+processing:
+  segmentation: char
+  context_radius: 1
+  cards_per_segment: 6
+  cloze_per_segment: 0
+  blocking_audio: true
+  confirm_before_generation: false
+  char_segmentation:
+    target_chars: 4000
+  image_cards:
+    enabled: false
+    cards_per_image: 0
+    image_on_front: false
+    image_on_back: false
+    require_math_content: false
+    placement_strategy: prefer_front
+    front_back_ratio: 0.5
+  card_focus: |-
+    This document is a research proposal / preliminary examination document. Generate cards a
+    WORLD EXPERT on these subjects (machine learning for biology, systems and synthetic biology,
+    metabolic engineering, automated laboratories) would ask a candidate defending it.
+
+    PRIORITIZE, in this order:
+    1. DEFINITIONS of technical terms and named concepts introduced or relied on in the text
+       (what the term means, what distinguishes it from its nearest neighbor).
+    2. CLAIMS the document makes: the thesis, hypotheses, stated contributions, and the
+       reasoning or evidence offered for each. Ask what is claimed AND why it is argued to hold.
+    3. TRENDS and quantitative statements: scaling behaviors, orders of magnitude, measured
+       numbers, dataset sizes, throughput figures, cost/time comparisons. Keep the numbers.
+    4. MAJOR CONCEPTS and design choices: why a method, architecture, data source, or
+       experimental loop was chosen over alternatives; its assumptions, limitations, and failure
+       modes; how the pieces fit into the overall system.
+    5. Open questions, risks, and proposed next steps as stated in the text.
+
+    IGNORE FIGURES ENTIRELY:
+    - Do NOT write cards about figure panels, layouts, captions, colors, axes, or "what is shown".
+    - Treat image references (e.g. ![](...) lines, "Figure 3", "panel b") as absent. If a concept
+      only appears in a caption, card the CONCEPT from the caption text, never the figure.
+    - Never ask the student to recall what a figure depicts.
+
+    QUALITY BAR:
+    - Each card tests one idea an expert would consider load-bearing; skip filler, boilerplate,
+      section headers, acknowledgments, and formatting artifacts.
+    - Prefer "why" and "how" over "what is the name of"; include the reasoning in the answer.
+    - When the document contrasts approaches, write comparison cards that state both sides.
