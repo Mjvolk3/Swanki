@@ -9,6 +9,10 @@
             "path": "../iBioFoundry-AI"
         },
         {
+            "name": "torchcell",
+            "path": "../torchcell"
+        },
+        {
             "name": "Zendron",
             "path": "../Zendron"
         },
@@ -35,6 +39,14 @@
         {
             "name": "openai-python",
             "path": "../openai-python"
+        },
+        {
+            "name": "🪦 deprecated (scratch graveyard)",
+            "path": "/scratch/projects/torchcell-deprecated"
+        },
+        {
+            "name": "📥 shared files (tmp)",
+            "path": "/tmp/screenshots"
         },
     ],
     "settings": {

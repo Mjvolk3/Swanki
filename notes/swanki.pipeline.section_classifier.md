@@ -52,3 +52,29 @@ Fix is **trigger-only** — the sticky cascade itself is load-bearing (real pape
 2. Positional tail guard in `_heading_classify`: the back_matter flip additionally requires `i >= int(total * 0.8)` (last ~20% of pages). A stray real heading mid-document can't start a back_matter run; a genuine tail heading still flips and cascades through the rest of the back-matter.
 
 Benign-vs-malignant trade: a real but un-promoted (no `#`) back-matter line now falls to `main_content` (a few extra reference-list cards — benign) instead of dropping a content page (malignant); the LLM fallback still covers genuinely ambiguous middles. Stickiness, confidence model, `_pair_answer_keys`, review/theory/chapter regexes, and all configs unchanged. Verified: re-classifying ch04's `clean-md-singles` now yields all `main_content`; a real paper (`campagneClinicalPharmacokineticsPharmacodynamics2021`, 17 pp) still tags only its last page `back_matter`. Tests in `tests/test_section_classifier.py` (`_heading_classify` cases: mid-prose "index registers" stays main; tail `## References` is back_matter; mid-doc `## References` is rejected by the guard; multi-page tail back-matter stays contiguous; front-matter prose vs heading).
+
+## 2026.11.17 - Front matter must have an exit
+
+The front-matter heuristic is sticky until a chapter or theory heading. A
+report with a `# Preface` on page 2 and no chapter headings (the 31-page
+Moldecule manifesto) was therefore front matter to its last page: 0
+main_content pages, no cards, and three near-empty audio tracks that were
+delivered as if valid. `_heading_classify` now starts a front-matter run only
+when some page carries a chapter or theory heading that can end it.
+
+## 2026.11.21 - LLM fallback samples page head and tail
+
+`_llm_classify` sent only the first 1500 characters of each page. On
+`brixiGenomeModellingDesign2026` the first page opens with a ~2000-character
+author list, so the model saw no abstract, labelled the page `front_matter`,
+and the abstract and introduction were dropped from the cards and all audio.
+`_page_sample` now sends the first and last 1500 characters, so the body of a
+page with a long header is visible to the classifier.
+
+## 2026.11.27 - Abstract pages, page joins and the body text on a back-matter page
+
+Three faults found while regenerating readings for the whole-cell papers:
+
+- The LLM fallback labelled a title-and-abstract page `front_matter`, so the abstract was skipped. `_keep_abstract_pages` forces a page that holds an abstract (an abstract heading, or page 0 with a paragraph of 600 characters or more) back to `main_content`.
+- `join_pages` glued a page that begins with a heading onto the previous page's last paragraph. A page that starts with `#` now starts a new block.
+- A page is labelled as a whole. On `elsemmanWholecellModelingYeast2022` the last page holds the end of the Methods followed by References; it was labelled `back_matter` and about 40 sentences of proteomics methods were never read. `main_content_with_body_remainder` appends the text that precedes the first body-ending heading (References, Data availability, Acknowledgements and similar) on the first back-matter page, when it is at least 400 characters, written to `body-remainder/`. The reading and lecture now use it.

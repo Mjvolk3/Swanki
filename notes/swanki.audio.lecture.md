@@ -260,3 +260,10 @@ botched, especially the larger numbers", 2026-07-09 20:02) predates the surgical
 numeral->words `edit_chunk` pass run at 21:05 the same evening (chunks 3/5/10/12)
 and is already addressed; only `200` and `66` remain as numerals in that
 lecture's chunk manifest.
+
+## 2026.11.17 - Drop chunks with nothing to speak
+
+After `append_chunk_pause`, a chunk that was only a pause tag is empty. S2-Pro
+hallucinated noise on it; Drama 3 rejects it with HTTP 400, which killed a
+one-hour run on its 72nd reading chunk. Jobs whose text is empty once bracket
+tags are stripped are now filtered out before TTS ([[swanki.audio._common]]).

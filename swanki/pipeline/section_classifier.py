@@ -113,7 +113,9 @@ def classify_sections(
                 f"Heading classifier confidence {heading_result.confidence:.2f} below "
                 f"{min_confidence}; invoking LLM fallback"
             )
-            result = _llm_classify(clean_md_files, config)
+            result = _keep_abstract_pages(
+                _llm_classify(clean_md_files, config), clean_md_files
+            )
 
     if output_dir is not None:
         out_path = output_dir / "section-classification.yaml"
@@ -123,6 +125,51 @@ def classify_sections(
     return result
 
 
+_ABSTRACT_HEADING = re.compile(
+    r"^#{1,6}\s*(?:Abstract|Summary|In brief|Highlights|Author summary)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+# An abstract with no heading of its own (Nature-style) is still a long
+# paragraph on the document's first page, which no cover or title page has.
+_ABSTRACT_PARAGRAPH_CHARS = 600
+
+
+def _holds_abstract(page_idx: int, text: str) -> bool:
+    """True when a page carries an abstract, headed or not."""
+    if _ABSTRACT_HEADING.search(text):
+        return True
+    return page_idx == 0 and any(
+        len(block) >= _ABSTRACT_PARAGRAPH_CHARS for block in text.split("\n\n")
+    )
+
+
+def _keep_abstract_pages(
+    result: ClassificationResult, clean_md_files: list[Path]
+) -> ClassificationResult:
+    """Relabel a front-matter page that holds the abstract as main content.
+
+    The LLM fallback labelled a paper's first page -- title, author block and
+    abstract -- ``front_matter`` while noting that it held the abstract, so the
+    reading opened mid-abstract on page 2. A journal's metadata is removed from
+    the reading block by block ([[swanki.audio.front_matter]]); the page itself
+    must stay.
+    """
+    labels = [
+        label.model_copy(update={"kind": "main_content"})
+        if label.kind == "front_matter"
+        and _holds_abstract(label.page_idx, clean_md_files[label.page_idx].read_text())
+        else label
+        for label in result.page_labels
+    ]
+    if labels == result.page_labels:
+        return result
+    return ClassificationResult(
+        page_labels=labels, confidence=result.confidence, method=result.method
+    )
+
+
 def _heading_classify(clean_md_files: list[Path]) -> ClassificationResult:
     """Pure heading-driven classification. One PageLabel per page."""
     page_labels: list[PageLabel] = []
@@ -130,6 +177,12 @@ def _heading_classify(clean_md_files: list[Path]) -> ClassificationResult:
     total = len(texts)
     current_kind: SectionKind = "main_content"
     current_anchor: str | None = None
+    # Front matter only ends at a chapter or theory heading. A document with
+    # neither (a report whose page 2 is a "# Preface") would otherwise be
+    # front matter to its last page and yield no cards and empty audio.
+    front_matter_ends = any(
+        _CHAPTER_HEADER.search(t) or _THEORY_HEADING.search(t) for t in texts
+    )
 
     for i, text in enumerate(texts):
         # Check for transitions on this page. Order matters: review_exercises
@@ -178,7 +231,8 @@ def _heading_classify(clean_md_files: list[Path]) -> ClassificationResult:
         # Front-matter heuristic — first few pages with Preface/TOC text and
         # no chapter header.
         if (
-            i < 5
+            front_matter_ends
+            and i < 5
             and _FRONT_MATTER.search(text)
             and not _CHAPTER_HEADER.search(text)
             and not _THEORY_HEADING.search(text)
@@ -269,19 +323,30 @@ def _pair_answer_keys(
     return page_labels
 
 
+_SAMPLE_CHARS = 1500
+
+
+def _page_sample(text: str) -> str:
+    """Head and tail of a page, so a long author list cannot hide the body."""
+    if len(text) <= 2 * _SAMPLE_CHARS:
+        return text
+    return f"{text[:_SAMPLE_CHARS]}\n[...]\n{text[-_SAMPLE_CHARS:]}"
+
+
 def _llm_classify(
     clean_md_files: list[Path], config: dict[str, Any]
 ) -> ClassificationResult:
     """Fallback: ask section_classifier_agent to produce ClassificationResult.
 
-    Sends the first ~1500 chars of each page (a sample) along with the schema
-    description from the prompt config. Used when the heading-driven pass has
-    low confidence.
+    Sends a head-and-tail sample of each page along with the schema description
+    from the prompt config. Used when the heading-driven pass has low confidence.
     """
     prompts_root = config.get("prompts", {}).get("prompts", {})
     sm_prompts = prompts_root.get("solution_manual", {})
     system_prompt = sm_prompts.get("section_classifier", "")
-    sample = "\n\n--- PAGE ---\n\n".join(f.read_text()[:1500] for f in clean_md_files)
+    sample = "\n\n--- PAGE ---\n\n".join(
+        _page_sample(f.read_text()) for f in clean_md_files
+    )
     models_config = config.get("models", {}).get("models", {}).get("llm", {})
     result = section_classifier_agent.run_sync(
         sample,
@@ -317,7 +382,9 @@ def join_pages(texts: list[str]) -> str:
             continue
         if not out:
             out = text
-        elif _SENTENCE_TERMINAL_RE.search(out):
+        elif _SENTENCE_TERMINAL_RE.search(out) or text.startswith("#"):
+            # A page that opens on a heading starts a new block even when the
+            # previous page ended without punctuation (a bullet list).
             out += "\n\n" + text
         else:
             out += " " + text
@@ -356,3 +423,49 @@ def original_page_indices(page_labels: list[PageLabel], kind: SectionKind) -> li
     summary lookup in the main-content card-gen path.
     """
     return [p.page_idx for p in page_labels if p.kind == kind]
+
+
+# Headings that end a paper's body. A page is labelled as a whole, so when the
+# methods run onto the page that holds the references, that page's opening is
+# body text the page label would throw away.
+_BODY_END_HEADING = re.compile(
+    r"^#{1,6}\s+(?:References|Bibliography|Index|Glossary|Data availability|"
+    r"Code availability|Acknowledge?ments|Author contributions|"
+    r"Competing interests|Additional information)\b",
+    re.IGNORECASE | re.MULTILINE,
+)
+_BODY_REMAINDER_MIN_CHARS = 400
+
+
+def body_before_back_matter(text: str) -> str:
+    """Text of a page that precedes its first body-ending heading."""
+    match = _BODY_END_HEADING.search(text)
+    return text[: match.start()].strip() if match else ""
+
+
+def main_content_with_body_remainder(
+    clean_md_files: list[Path], page_labels: list[PageLabel], out_dir: Path
+) -> list[Path]:
+    """Main-content files, plus the body text opening the first back-matter page.
+
+    Args:
+        clean_md_files: Cleaned per-page markdown, in document order.
+        page_labels: One label per page.
+        out_dir: Where the trimmed page is written.
+
+    Returns:
+        The main-content files, followed by a file holding the remainder when
+        the back matter starts mid-page after a main-content page.
+    """
+    files = filter_files_by_kind(clean_md_files, page_labels, "main_content")
+    for prev, label in zip(page_labels, page_labels[1:], strict=False):
+        if prev.kind == "main_content" and label.kind == "back_matter":
+            page = clean_md_files[label.page_idx]
+            body = body_before_back_matter(page.read_text())
+            if len(body) >= _BODY_REMAINDER_MIN_CHARS:
+                out_dir.mkdir(parents=True, exist_ok=True)
+                remainder = out_dir / page.name
+                remainder.write_text(body)
+                files.append(remainder)
+            break
+    return files

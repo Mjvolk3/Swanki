@@ -1,0 +1,19 @@
+# Fish Audio Drama 3 (int4) served by SGLang-Omni, british-prof seminar voice.
+#
+# Inherits everything from fish_speech.yaml (LLM tiers, preprocessor, chunking,
+# postprocessor) and changes only how audio is requested: `api: sglang_omni`
+# posts to /v1/audio/speech with the reference clip and its transcript inline,
+# because SGLang-Omni has no /v1/references registry. S2-Pro pause tags are
+# stripped on this path (Drama 3 renders them as unbounded silence).
+#
+# Under SLURM set SWANKI_TTS_BACKEND=drama3 so scripts/swanki_job.sbatch
+# launches `sgl-omni serve` instead of the Fish S2-Pro .sif.
+defaults:
+  - fish_speech
+  - _self_
+models:
+  tts:
+    api: sglang_omni
+    server_url: http://localhost:8200
+    reference_audio_path: /home/michaelvolk/Documents/projects/fish-speech/references/british-prof/sample.wav
+    reference_text: 'Causal inference asks What happens to X if we intervene on Y, a fundamentally different question from predicting X from Y. Correlations can be spurious, confounded, but causal structure supports counterfactual reasoning, policy decisions, scientific explanation, and responsible ML, for example fairness. A widely used causal representation is the Bayesian network, a directed acyclic graph whose edges encode direct cause effect links and whose structure implies a set of conditional independencies.'

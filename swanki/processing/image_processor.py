@@ -282,7 +282,7 @@ Context around the image: {image_info["context"]}
             image_description_agent,
             [prompt, image_content],
             model=self.model,
-            model_settings={"max_tokens": 8000, "temperature": 0.3},
+            model_settings={"max_tokens": 8000},
             tier=GENERATION,
             label="image description",
         )

@@ -9,6 +9,10 @@
             "path": "../iBioFoundry-AI"
         },
         {
+            "name": "torchcell",
+            "path": "../torchcell"
+        },
+        {
             "name": "Zendron",
             "path": "../Zendron"
         },
@@ -36,7 +40,14 @@
             "name": "openai-python",
             "path": "../openai-python"
         },
-        
+        {
+            "name": "🪦 deprecated (tmp graveyard)",
+            "path": "/tmp/torchcell-deprecated"
+        },
+        {
+            "name": "📥 shared files (tmp)",
+            "path": "/tmp/screenshots"
+        },
     ],
     "settings": {
         "dendron.rootDir": ".",

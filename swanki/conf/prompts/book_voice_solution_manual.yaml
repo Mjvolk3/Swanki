@@ -1,0 +1,9 @@
+# First-person author narration (book_voice) for a chapter that also carries
+# end-of-chapter exercises with worked solutions (solution_manual). The two are
+# separate choices of the same group, so a book chapter packed with its
+# solutions needs both: solution_manual supplies the problem pairing and
+# problem card prompts, book_voice then overrides the card and lecture prompts.
+defaults:
+  - solution_manual
+  - book_voice
+  - _self_

@@ -12,6 +12,7 @@ contract. Fresh every run -- no idempotency short-circuit.
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,7 @@ from typing import Any
 
 from pypdf import PdfReader
 
+from swanki.ocr.text_layer import backfill_from_text_layer
 from swanki.processing.markdown_cleaner import _natural_sort_key
 
 logger = logging.getLogger(__name__)
@@ -30,6 +32,27 @@ logger = logging.getLogger(__name__)
 _SKIP_TYPES = frozenset(
     {"discarded", "header", "footer", "page_number", "page_footnote", "aside_text"}
 )
+
+# MinerU also files the tail of a figure legend that runs past its figure under
+# "discarded" (Cell: the legend of Figure 5 resumes at "(J) Scaled protein
+# count ..." and was never read), and sometimes a whole legend (Cell Systems:
+# "Figure 5. Comparisons between simulations ..."). Such a block opens with a
+# panel or figure label and is long prose, which no running head or footer is.
+_PANEL_LABEL = re.compile(
+    r"^(?:\(?[A-Z](?:\s*(?:and|to|[-–,])\s*[A-Z])*\)\s"
+    r"|(?:Figure|Fig\.?|Table|Scheme)\s+S?\d+[.:|]?\s)"
+)
+_CAPTION_TAIL_MIN_CHARS = 150
+
+
+def is_caption_continuation(block: dict[str, Any]) -> bool:
+    """True for a discarded block that is the continuation of a figure legend."""
+    text = str(block.get("text", "")).strip()
+    return (
+        block.get("type") == "discarded"
+        and len(text) >= _CAPTION_TAIL_MIN_CHARS
+        and _PANEL_LABEL.match(text) is not None
+    )
 
 
 def _resolve_mineru_python(ocr_config: dict[str, Any]) -> str:
@@ -163,6 +186,11 @@ def convert_pdf_mineru(
         raw_dir / f"{stem}_content_list.json", raw_dir, output_base, num_pages
     )
     logger.info(f"MinerU produced {len(pages)} page markdown files")
+    if ocr_config.get("text_layer_backfill", True):
+        recovered = backfill_from_text_layer(
+            pdf_path, pages, output_base / "ocr-backfill.json"
+        )
+        logger.info(f"Text-layer backfill recovered {recovered} sentences")
     return sorted(pages, key=_natural_sort_key)
 
 
@@ -173,6 +201,8 @@ def _render_block(block: dict[str, Any], raw_dir: Path, images_dir: Path) -> str
     image resolution (output_base/images/...) finds them.
     """
     btype = block.get("type")
+    if is_caption_continuation(block):
+        return str(block["text"]).strip()
     if btype in _SKIP_TYPES:
         return None
 

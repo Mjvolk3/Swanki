@@ -106,3 +106,31 @@ retrofits the scrubber onto a lecture rendered before it existed — no LLM
 re-run, no re-chunking, and no risk of the `add_tts_pauses` double-stacking that
 the `new_text` path would cause. Pass the full index range and let it skip the
 clean chunks.
+
+## 2026.10.06 - Cutting chunks, not just re-voicing them (Hamming CH08 recap)
+
+A listener flagged the AI-II / AI-III lectures as repetitive. The book's CH08 opens
+with a nine-bullet recap of CH07 (Samuel's checkers, the isosceles proof, logical vs
+psychological novelty, how-vs-what), one line each; the lecture generator inflated
+those bullets into ~450 words that re-taught CH07, and the fixed length target
+(2,200 words from a 900-word chapter) is what forced the padding. The fix was
+surgical, no LLM re-run:
+
+1. **Manifest surgery to remove chunks.** `edit_chunk` can only replace a chunk, but
+   `restitch_from_chunks` just walks `manifest["chunks"]` and tolerates gaps in the
+   index numbering, so chunks 2-5 were archived to `_edits/` (mp3 + text +
+   `manifest_<stamp>_pre-recap-cut.json`, logged as `action: remove_chunks`) and
+   dropped from the manifest by a small script. Indices stay as they were (0, 1, 6,
+   7, ...); `chunk_time_window` looks up by index so nothing else needs renumbering.
+2. **One `new_text` edit on chunk 1** via `swanki_audio_edit.sbatch` (job 3341, ~5.5
+   min incl. Fish bring-up) with a name-check paragraph tracking Hamming's own
+   bullets. The restitch after that single edit also applied the removal. 12:40 →
+   11:35; the new chunk sits at 0:43-1:25. Listen-check by API transcription
+   (`gpt-4o-mini-transcribe`) matched the supplied prose word for word.
+3. Both saved transcript `.md` files were patched by hand to match the manifest;
+   `edit_chunk` does not touch them.
+
+Delivery followed the load-bearing order (Zotero → stamp → `targeted_refresh` with a
+scratch `projections.yml` carrying `mv-ra`) and landed in michaelvolk, mv-rp and
+mv-ra. See [[project_merge_aware_delivery]] for the Zotero mishap on the way: the
+unrebased merge-aware worktree silently failed the upload and pruned the old bundle.

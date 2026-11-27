@@ -137,3 +137,98 @@ def test_front_matter_heading_is_front_matter(tmp_path):
     ).page_labels
     assert labels[0].kind == "front_matter"
     assert labels[1].kind == "main_content"
+
+
+def test_front_matter_heading_without_chapters_keeps_content(tmp_path):
+    # A report with a "# Preface" page and no chapter headings: nothing would
+    # ever end the front-matter run, so the heuristic must not start one.
+    texts = ["Cover.", "# Preface\n\nWhy this report."] + [
+        f"# 4.{i} Topic\n\nBody." for i in range(5)
+    ]
+    labels = _heading_classify(_pages(tmp_path, texts)).page_labels
+    assert all(label.kind == "main_content" for label in labels)
+
+
+def test_page_sample_keeps_tail_of_long_page():
+    from swanki.pipeline.section_classifier import _page_sample
+
+    page = "AUTHOR " * 800 + "Here we present the abstract."
+    sample = _page_sample(page)
+    assert sample.startswith("AUTHOR")
+    assert sample.endswith("Here we present the abstract.")
+    assert len(sample) < len(page)
+    assert _page_sample("short page") == "short page"
+
+
+def test_front_matter_page_holding_the_abstract_is_kept(tmp_path):
+    from swanki.models.sections import ClassificationResult, PageLabel
+    from swanki.pipeline.section_classifier import _keep_abstract_pages
+
+    pages = [tmp_path / "page-1.md", tmp_path / "page-2.md", tmp_path / "page-3.md"]
+    pages[0].write_text(
+        "RESEARCH ARTICLE\n\n# Title\n\n# Abstract\n\nCells are organised."
+    )
+    pages[1].write_text("# Preface\n\nThanks to everyone.")
+    pages[2].write_text("# 1 Introduction\n\nBody.")
+    result = ClassificationResult(
+        page_labels=[
+            PageLabel(
+                page_idx=0, kind="front_matter", overlap_density=0.0, confidence=0.9
+            ),
+            PageLabel(
+                page_idx=1, kind="front_matter", overlap_density=0.0, confidence=0.9
+            ),
+            PageLabel(
+                page_idx=2, kind="main_content", overlap_density=0.0, confidence=0.9
+            ),
+        ],
+        confidence=0.9,
+        method="llm",
+    )
+    kept = _keep_abstract_pages(result, pages)
+    assert [p.kind for p in kept.page_labels] == [
+        "main_content",
+        "front_matter",
+        "main_content",
+    ]
+    assert [(s.kind, s.start_page, s.end_page) for s in kept.sections] == [
+        ("main_content", 0, 0),
+        ("front_matter", 1, 1),
+        ("main_content", 2, 2),
+    ]
+
+
+def test_unheaded_abstract_on_first_page_counts():
+    from swanki.pipeline.section_classifier import _holds_abstract
+
+    assert _holds_abstract(
+        0, "# Title\n\nA. One, B. Two\n\n" + "Cells rewire metabolism. " * 30
+    )
+    assert not _holds_abstract(0, "# A Book\n\nSecond edition")
+    assert not _holds_abstract(1, "# Preface\n\n" + "Thanks to everyone. " * 40)
+
+
+def test_body_remainder_recovers_methods_before_references(tmp_path):
+    from swanki.pipeline.section_classifier import (
+        PageLabel,
+        main_content_with_body_remainder,
+    )
+
+    body = "The mass spectrometer was operated in data-dependent mode. " * 10
+    pages = [tmp_path / "page-1.md", tmp_path / "page-2.md"]
+    pages[0].write_text("# Methods\n\nCells were grown.")
+    pages[1].write_text(
+        f"{body}\n\n# Data availability\n\nOn request.\n\n# References\n\n1. A."
+    )
+    labels = [
+        PageLabel(page_idx=0, kind="main_content", confidence=1.0),
+        PageLabel(page_idx=1, kind="back_matter", confidence=1.0),
+    ]
+    files = main_content_with_body_remainder(pages, labels, tmp_path / "rem")
+    assert files[0] == pages[0]
+    assert files[1].read_text() == body.strip()
+
+    pages[1].write_text("# References\n\n1. A.")
+    assert main_content_with_body_remainder(pages, labels, tmp_path / "rem") == [
+        pages[0]
+    ]

@@ -62,3 +62,23 @@ def test_split_copies_images_and_rewrites_path(tmp_path):
     assert "<table>" in page2
     # page_number noise skipped
     assert page2.strip() != "2"
+
+
+def test_legend_continuation_in_discarded_bucket_is_kept():
+    from swanki.ocr.mineru import is_caption_continuation
+
+    legend = (
+        "(J) Scaled protein count shows the model comes slightly short of doubling. "
+        * 3
+    )
+    assert is_caption_continuation({"type": "discarded", "text": legend})
+    assert not is_caption_continuation({"type": "discarded", "text": "Cell Article"})
+    whole = "Figure 5. Comparisons between simulations with and without operons. " * 3
+    assert is_caption_continuation({"type": "discarded", "text": whole})
+    assert not is_caption_continuation(
+        {
+            "type": "discarded",
+            "text": "Please cite this article in press as: X et al. " * 5,
+        }
+    )
+    assert not is_caption_continuation({"type": "text", "text": legend})

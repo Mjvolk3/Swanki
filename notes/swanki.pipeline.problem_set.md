@@ -109,3 +109,29 @@ Fixtures added under `tests/fixtures/problem_set/`: `schaum_mineru_back_of_book.
 **Regression.** Offline harness over the real MinerU dumps: CH01 still 49/49, CH03 still fully pairs (51/51), CH05 now 0-unsolved — all pass `audit_coverage(allow_unsolved=False)`.
 
 Fixture added: `schaum_orphan_spill.md` — Chapter 5 forward content (two `Matching.` sets) followed by an answer key that LEADS with a foreign chapter's headerless `# Completion` + `# Matching` spill, then `# Chapter 4`, `# Chapter 5` (two `# Matching` sets), `# Chapter 6`. `TestOrphanPreFirstChapterSpill` asserts the orphan is discarded from the partition (`["4","5","6"]`), no duplicate Matching IDs, `MAT-CH5-2-1 -> "(d) Thermophile"`, every Matching item single-solution, and that no problem statement carries the orphan `nanometer` answer text.
+
+## 2026.11.25 - Whole-chapter index, bare equation citations, per-problem gate evidence
+
+Three changes so a packed book chapter (body + Exercises + solutions slice) can
+run under `mode=full` with the correctness gate on.
+
+- **Index over the whole chapter.** `run_solution_manual_override` takes
+  `index_files`; `mode=full` passes every page, because it previously indexed
+  only the exercise pages and the equations exercises cite live in the body.
+  The index now also uses [[swanki.pipeline.chapter_index]] `layout_equations`
+  and is written to `<output>/chapter-index.yaml`, which is what a later
+  chapter's `pipeline.solution_manual.chapter_indexes` list points at.
+- **Bare `(N.M)` citations.** `_REF_EQUATION` requires the word "equation";
+  Bishop writes `(2.115)` alone. `resolve_references` now collects every bare
+  citation that the index knows into `ProblemUnit.referenced_equations`, and the
+  card prompt lists them under "Referenced equations". They are listed beside
+  the problem, not spliced into the sentence, because one equation is often
+  cited several times.
+- **Per-problem gate evidence.** Problem cards had no mapped excerpt, so the
+  gate re-read the whole packed chapter for every card (about 40k tokens x 41
+  cards on CH02). Each problem's cards are now registered with
+  `problem_evidence`: statement, paired solution and referenced equations.
+
+`prompts=book_voice_solution_manual` composes the two prompt files a book
+chapter with solutions needs; `book_voice` and `solution_manual` are otherwise
+exclusive choices of one Hydra group.

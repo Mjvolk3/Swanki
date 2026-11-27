@@ -6,11 +6,16 @@ https://github.com/Mjvolk3/Swanki/tree/main/swanki/audio/_common.py
 Shared TTS utilities: chunking, speech synthesis, audio combination, and metadata filtering.
 """
 
+import difflib
+import io
 import json
 import logging
 import math
 import os
 import re
+import shlex
+import subprocess
+import tempfile
 import threading as _threading
 import time
 from collections.abc import Sequence
@@ -659,6 +664,20 @@ _ROMAN_NUMERAL_WORDS = {
 _SECTION_BREAK_TTS_MASK = "\x00\x00swanki-section-break\x00\x00"
 
 
+_CAPS_WORD_RE = re.compile(r"[A-Z]{2,}")
+
+
+def _title_case_caps_line(line: str) -> str:
+    """Title-case a heading typeset in capitals so its words are not spelled out.
+
+    A line with two or more capitalised words and no lowercase letter is a
+    display heading ("THE PATH FORWARD"), not a run of initialisms.
+    """
+    if any(c.islower() for c in line) or len(_CAPS_WORD_RE.findall(line)) < 2:
+        return line
+    return _CAPS_WORD_RE.sub(lambda m: m.group(0).capitalize(), line)
+
+
 def expand_acronyms_for_tts(text: str, allowlist: set[str] | None = None) -> str:
     """Rewrite standalone uppercase tokens as letter-by-letter for Fish Speech.
 
@@ -693,6 +712,7 @@ def expand_acronyms_for_tts(text: str, allowlist: set[str] | None = None) -> str
     # scrubber-pipeline order (acronym expand before split_transcript_by_
     # sections) is intentional and documented; this keeps it intact.
     masked = text.replace(SECTION_BREAK_MARKER, _SECTION_BREAK_TTS_MASK)
+    masked = "\n".join(_title_case_caps_line(ln) for ln in masked.split("\n"))
     expanded = _STANDALONE_ACRONYM_RE.sub(_sub, masked)
     return expanded.replace(_SECTION_BREAK_TTS_MASK, SECTION_BREAK_MARKER)
 
@@ -1133,8 +1153,11 @@ def _discover_fish_speech_servers(base_url: str, force: bool = False) -> list[st
     for port in _FISH_SPEECH_PORTS:
         url = f"{host}:{port}"
         try:
-            r = httpx.get(f"{url}/v1/health", timeout=10.0)
-            if r.status_code == 200:
+            # Fish api_server answers /v1/health; SGLang-Omni (Drama 3) /health.
+            if any(
+                httpx.get(f"{url}{path}", timeout=10.0).status_code == 200
+                for path in ("/v1/health", "/health")
+            ):
                 healthy.append(url)
         except httpx.HTTPError:
             continue
@@ -1163,6 +1186,279 @@ def _pick_fish_speech_server(base_url: str) -> str:
     return server
 
 
+# S2-Pro pacing tags ([pause], [short pause], [long pause], emotion cues). Drama 3
+# does not speak them but renders them as unbounded silence: one [short pause]
+# measured 20.6 s. Its untagged prosody already breathes at sentence ends.
+_BRACKET_TAG_RE = re.compile(r"[ \t]*\[[A-Za-z][A-Za-z ,'-]{1,40}\][ \t]*")
+_DRAMA3_MAX_SILENCE_MS = 1200
+# Drama 3 in the british-prof voice speaks ~13 chars/s. A take running faster
+# than this many chars/s has dropped text (it can fall silent mid-chunk and
+# return early), so it is rejected and re-sampled.
+_DRAMA3_MAX_CHARS_PER_S = 22.0
+# ...and one running slower than this (after silences are capped) has padded
+# the text with non-speech: a table read-out measured 7.6 chars/s against a
+# 10.5-16.2 range over 47 clean takes.
+_DRAMA3_MIN_CHARS_PER_S = 9.0
+_DRAMA3_MIN_CHECK_CHARS = 80
+
+
+def strip_bracket_tags(text: str) -> str:
+    """Remove every inline ``[tag]`` and flatten the text to one line.
+
+    Newlines go too: Drama 3 turns a line break into a long stall and, in one
+    of two takes of the same three sentences, stopped speaking after it.
+    Paragraph beats are supplied between chunks at assembly instead.
+    """
+    text = _BRACKET_TAG_RE.sub(" ", text)
+    text = re.sub(r"\s*\n\s*", " ", text)
+    text = re.sub(r"[ \t]+([.,;:!?])", r"\1", text)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
+def cap_silences(data: bytes, audio_format: str, max_ms: int) -> bytes:
+    """Shorten every silent run longer than ``max_ms`` to ``max_ms``.
+
+    Safety net for Drama 3, which can stall mid-utterance; inter-chunk pauses
+    are added deterministically at assembly, so nothing inside one chunk should
+    be silent for longer than a paragraph beat.
+    """
+    from pydub.silence import detect_silence
+
+    seg = AudioSegment.from_file(io.BytesIO(data), format=audio_format)
+    runs = detect_silence(
+        seg, min_silence_len=max_ms + 100, silence_thresh=max(seg.dBFS - 30, -55.0)
+    )
+    if not runs:
+        return data
+    out, cursor = AudioSegment.empty(), 0
+    for start, end in runs:
+        out += seg[cursor : start + max_ms]
+        cursor = end
+    out += seg[cursor:]
+    logger.warning(
+        f"Capped {len(runs)} silence(s) > {max_ms} ms "
+        f"({(len(seg) - len(out)) / 1000:.1f} s removed)"
+    )
+    buf = io.BytesIO()
+    out.export(buf, format=audio_format)
+    return buf.getvalue()
+
+
+def drama3_truncation(text: str, data: bytes, audio_format: str) -> str:
+    """Describe a take whose length cannot match ``text``; ``""`` when plausible."""
+    if len(text) < _DRAMA3_MIN_CHECK_CHARS:
+        return ""
+    seconds = len(AudioSegment.from_file(io.BytesIO(data), format=audio_format)) / 1000
+    rate = len(text) / max(seconds, 0.1)
+    if _DRAMA3_MIN_CHARS_PER_S <= rate <= _DRAMA3_MAX_CHARS_PER_S:
+        return ""
+    kind = "truncated" if rate > _DRAMA3_MAX_CHARS_PER_S else "padded"
+    return f"{kind} take: {len(text)} chars in {seconds:.1f} s of audio"
+
+
+# Take verification, for both Fish backends. The length heuristics above cannot
+# tell a good take from a garbled one on table-like text (a read-out of a
+# two-column table came out right in about one take in four, at ordinary
+# durations), so when a transcriber is configured every take is transcribed and
+# scored against its text. SWANKI_TTS_VERIFY_CMD is a command that prints the
+# transcript of the audio file appended to it (scripts/tts_verify_asr.py).
+#
+# S2-Pro needs it as much as Drama 3: transcribing 336 delivered reading chunks
+# (Wu 2026, Elsemman 2022) found about one in twenty stopped before the end of
+# its text -- an 18-line algorithm block lost its last four lines -- which a
+# listener hears as a snippet cut short.
+_TTS_VERIFY_CMD = os.getenv("SWANKI_TTS_VERIFY_CMD", "")
+# Garbled takes scored 0.03-0.52; correct ones 0.71+ (number-heavy text loses
+# points to "three hundred ten" vs "310", not to errors).
+_DRAMA3_ACCEPT_MATCH = 0.65
+_DRAMA3_TAKES = 3
+_DRAMA3_SPLIT_CHARS = 220
+_WORD_RE = re.compile(r"[a-z0-9]+")
+# A take must reach this far into its text; below it the ending was not spoken.
+_SPOKEN_THROUGH_MIN = 0.85
+# Too short to judge: a heading has no run of three words to anchor on.
+_SPOKEN_THROUGH_MIN_WORDS = 8
+# Score ceiling for a take that stopped early, so it is never accepted.
+_TRUNCATED_SCORE_CAP = 0.5
+
+
+def _verify_words(text: str) -> list[str]:
+    """Words to compare: no bracket tags, letter-spelled runs joined.
+
+    The TTS text spells an initialism ("R-D-M-E") where the transcriber writes
+    "RDME" or "R D M E"; joining runs of single letters makes all three equal.
+    """
+    words: list[str] = []
+    run = ""
+    for word in _WORD_RE.findall(re.sub(r"\[[^\]]*\]", " ", text).lower()):
+        if len(word) == 1 and word.isalpha():
+            run += word
+            continue
+        if run:
+            words.append(run)
+            run = ""
+        words.append(word)
+    return [*words, run] if run else words
+
+
+def transcript_match(text: str, transcript: str) -> float:
+    """Word-sequence similarity of a transcript to the text it should say."""
+    return difflib.SequenceMatcher(
+        None, _verify_words(text), _verify_words(transcript)
+    ).ratio()
+
+
+def spoken_through(text: str, transcript: str) -> float:
+    """How far into ``text`` the transcript gets, as a fraction of its words.
+
+    A take that stops early matches the opening of its text and nothing after;
+    the end of the last run of three or more matching words marks where it
+    stopped. Short runs are ignored so a stray "the" cannot hide a cut.
+    """
+    ref = _verify_words(text)
+    hyp = _verify_words(transcript)
+    # A take that stopped early is also short. One as long as its text said
+    # all of it, however the transcriber spelled the closing words (a byline
+    # of surnames never matches three words in a row).
+    if len(ref) < _SPOKEN_THROUGH_MIN_WORDS or len(hyp) >= _SPOKEN_THROUGH_MIN * len(
+        ref
+    ):
+        return 1.0
+    blocks = difflib.SequenceMatcher(None, ref, hyp).get_matching_blocks()
+    ends = [b.a + b.size for b in blocks if b.size >= 3]
+    return max(ends) / len(ref) if ends and ref else 0.0
+
+
+def _take_match(text: str, data: bytes, audio_format: str) -> float:
+    """Transcribe one take with the configured command and score it."""
+    with tempfile.NamedTemporaryFile(suffix=f".{audio_format}") as f:
+        f.write(data)
+        f.flush()
+        result = subprocess.run(
+            [*shlex.split(_TTS_VERIFY_CMD), f.name],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+    match = transcript_match(text, result.stdout)
+    if spoken_through(text, result.stdout) < _SPOKEN_THROUGH_MIN:
+        return min(match, _TRUNCATED_SCORE_CAP)
+    return match
+
+
+def split_sentences(text: str, max_chars: int) -> list[str]:
+    """Group whole sentences into pieces of at most ``max_chars`` where possible."""
+    pieces: list[str] = []
+    current = ""
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if current and len(current) + 1 + len(sentence) > max_chars:
+            pieces.append(current)
+            current = sentence
+        else:
+            current = f"{current} {sentence}".strip()
+    return [*pieces, current] if current else pieces
+
+
+def _payload_text_key(payload: dict) -> str:
+    """Field holding the text: ``input`` on SGLang-Omni, ``text`` on S2-Pro."""
+    return "input" if "input" in payload else "text"
+
+
+def _drama3_best_take(
+    url: str, endpoint: str, payload: dict, audio_format: str
+) -> tuple[float, bytes]:
+    """Sample up to ``_DRAMA3_TAKES`` takes; return the best (match, audio)."""
+    best: tuple[float, bytes] = (-1.0, b"")
+    key = _payload_text_key(payload)
+    for _ in range(_DRAMA3_TAKES):
+        with httpx.Client(timeout=httpx.Timeout(1800.0, connect=60.0)) as client:
+            response = client.post(f"{url}{endpoint}", json=payload)
+        response.raise_for_status()
+        content = response.content
+        if key == "input":  # only Drama 3 stalls into long silences
+            content = cap_silences(content, audio_format, _DRAMA3_MAX_SILENCE_MS)
+        match = _take_match(payload[key], content, audio_format)
+        if match > best[0]:
+            best = (match, content)
+        if match >= _DRAMA3_ACCEPT_MATCH:
+            break
+    return best
+
+
+def _drama3_verified(
+    url: str, endpoint: str, payload: dict, audio_format: str
+) -> bytes:
+    """Render ``payload``, keeping only takes that say their text to the end.
+
+    Serves both backends despite the name. A chunk whose best take still falls
+    short is re-rendered sentence group by sentence group -- short requests are
+    far more stable on fragmentary text -- and the better of the two renderings
+    is kept. Nothing is dropped: the best available audio always ships, with a
+    warning when it is suspect.
+    """
+    key = _payload_text_key(payload)
+    text = payload[key]
+    match, content = _drama3_best_take(url, endpoint, payload, audio_format)
+    pieces = split_sentences(text, _DRAMA3_SPLIT_CHARS)
+    if match < _DRAMA3_ACCEPT_MATCH and len(pieces) > 1:
+        joined = AudioSegment.empty()
+        for piece in pieces:
+            _m, data = _drama3_best_take(
+                url, endpoint, {**payload, key: piece}, audio_format
+            )
+            joined += AudioSegment.from_file(io.BytesIO(data), format=audio_format)
+            joined += AudioSegment.silent(duration=300)
+        buf = io.BytesIO()
+        joined.export(buf, format=audio_format)
+        split_match = _take_match(text, buf.getvalue(), audio_format)
+        logger.warning(
+            f"TTS chunk matched {match:.2f}; re-rendered in {len(pieces)} "
+            f"pieces -> {split_match:.2f}"
+        )
+        if split_match > match:
+            match, content = split_match, buf.getvalue()
+    if match < _DRAMA3_ACCEPT_MATCH:
+        logger.warning(f"Keeping suspect TTS take (match {match:.2f}): {text[:80]!r}")
+    return content
+
+
+def _fish_request(
+    api: str,
+    text: str,
+    reference_id: str | None,
+    reference_audio_path: str,
+    reference_text: str,
+    temperature: float,
+    audio_format: str,
+) -> tuple[str, dict]:
+    """Endpoint path and JSON body for one TTS call on the configured server."""
+    if api == "sglang_omni":
+        payload: dict = {
+            "input": strip_bracket_tags(text),
+            "response_format": audio_format,
+            "temperature": temperature,
+        }
+        if reference_audio_path:
+            payload["references"] = [
+                {
+                    "audio_path": str(Path(reference_audio_path).expanduser()),
+                    "text": reference_text,
+                }
+            ]
+        return "/v1/audio/speech", payload
+    payload = {
+        "text": text,
+        "format": audio_format,
+        "temperature": temperature,
+        "streaming": False,
+        "chunk_length": 200,
+        "max_new_tokens": 4096,
+    }
+    if reference_id:
+        payload["reference_id"] = reference_id
+    return "/v1/tts", payload
+
+
 def _tts_fish_speech(
     text: str,
     output_path: Path,
@@ -1171,8 +1467,14 @@ def _tts_fish_speech(
     temperature: float,
     audio_format: str,
     speed: float,
+    api: str = "fish",
+    reference_audio_path: str = "",
+    reference_text: str = "",
 ) -> None:
-    """Fish Speech S2 Pro TTS backend.
+    """Fish Audio TTS backend: S2-Pro (``api="fish"``) or Drama 3 on SGLang-Omni.
+
+    Drama 3 (``api="sglang_omni"``) takes the voice reference inline on every
+    request instead of a pre-registered ``reference_id``.
 
     Resilient to a server that drops the connection mid-generation or returns a
     transient 5xx: retries up to ``_FISH_TTS_MAX_ATTEMPTS`` with backoff,
@@ -1182,16 +1484,15 @@ def _tts_fish_speech(
     clean_text = _strip_ssml(text)
     clean_text = _normalize_fish_speech_punct(clean_text)
 
-    payload: dict = {
-        "text": clean_text,
-        "format": audio_format,
-        "temperature": temperature,
-        "streaming": False,
-        "chunk_length": 200,
-        "max_new_tokens": 4096,
-    }
-    if reference_id:
-        payload["reference_id"] = reference_id
+    endpoint, payload = _fish_request(
+        api,
+        clean_text,
+        reference_id,
+        reference_audio_path,
+        reference_text,
+        temperature,
+        audio_format,
+    )
 
     last_err: str = "unknown"
     for attempt in range(_FISH_TTS_MAX_ATTEMPTS):
@@ -1202,12 +1503,34 @@ def _tts_fish_speech(
         else:
             url = _discover_fish_speech_servers(server_url, force=True)[0]
         try:
-            with httpx.Client(timeout=httpx.Timeout(1800.0, connect=60.0)) as client:
-                response = client.post(f"{url}/v1/tts", json=payload)
-            if response.status_code == 200:
-                _apply_speed(response.content, output_path, speed)
+            if _TTS_VERIFY_CMD:
+                content = _drama3_verified(url, endpoint, payload, audio_format)
+                _apply_speed(content, output_path, speed)
                 return
-            last_err = f"HTTP {response.status_code}: {response.text[:200]}"
+            with httpx.Client(timeout=httpx.Timeout(1800.0, connect=60.0)) as client:
+                response = client.post(f"{url}{endpoint}", json=payload)
+            if response.status_code == 200:
+                content = response.content
+                truncated = ""
+                if api == "sglang_omni":
+                    content = cap_silences(
+                        content, audio_format, _DRAMA3_MAX_SILENCE_MS
+                    )
+                    truncated = drama3_truncation(
+                        payload["input"], content, audio_format
+                    )
+                # The rate check is a heuristic: a take that still looks off
+                # on the last attempt ships with a warning instead of sinking
+                # an hours-long run over one chunk.
+                final = attempt == _FISH_TTS_MAX_ATTEMPTS - 1
+                if truncated and final:
+                    logger.warning(f"Keeping suspect Drama 3 take ({truncated})")
+                if not truncated or final:
+                    _apply_speed(content, output_path, speed)
+                    return
+                last_err = truncated
+            else:
+                last_err = f"HTTP {response.status_code}: {response.text[:200]}"
         except httpx.HTTPError as e:
             last_err = f"{type(e).__name__}: {e}"
 
@@ -1310,6 +1633,9 @@ def text_to_speech(
             temperature=float(tts_kwargs.get("temperature", 0.8)),
             audio_format=str(tts_kwargs.get("format", "mp3")),
             speed=speed,
+            api=str(tts_kwargs.get("api", "fish")),
+            reference_audio_path=str(tts_kwargs.get("reference_audio_path", "")),
+            reference_text=str(tts_kwargs.get("reference_text", "")),
         )
     else:
         _tts_elevenlabs(text, voice_id, output_path, api_key, speed, tts_model)
@@ -1493,7 +1819,7 @@ def filter_metadata(content: str) -> str:
     section_skip_patterns = [
         r"^##?\s*References?\s*$",
         r"^##?\s*Competing\s+interests?\s*$",
-        r"^##?\s*Author\s+",
+        r"^##?\s*Author\s+(?!summary\b)",
         r"^##?\s*Acknowledg(?:e)?ments?\s*$",
         r"^\\author\{",
         r"^\\end\{document\}",

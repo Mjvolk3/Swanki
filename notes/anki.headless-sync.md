@@ -87,6 +87,20 @@ Card GUID stability matters: if the Swanki generator assigns stable GUIDs per so
 - **Service won't start, Xvfb error about `/tmp/.X99-lock`**: stale lock from a crash. The wrapper removes both `/tmp/.X99-lock` and `/tmp/.X11-unix/X99` on startup.
 - **Harmless DBus warning** in journal (`Failed to connect to socket /run/dbus/system_bus_socket`): expected -- flatpak runs without the system bus. No functional impact.
 - **AnkiConnect returns nothing**: confirm Anki process is actually up (`systemctl --user status anki-headless`); the addon only binds the port once Anki's main loop is running.
+- **`sync failed: your email address needs to be (re)confirmed`** (seen 2026-08-26): a
+  server-side AnkiWeb block, *not* a logout. Nothing local changed -- service had
+  `NRestarts=0` since 2026-08-12, Anki still 25.09.04, and the error quotes the stored
+  address back, so credentials are intact. AnkiWeb requires periodic re-verification of
+  the account email and refuses sync until it is done. `importPackage` still succeeds,
+  so decks keep landing in the local collection; only the push to AnkiWeb is blocked and
+  the whole backlog flushes on the first sync after the fix. Every swanki job will still
+  exit non-zero at the delivery step while it persists -- the generation, Zotero upload,
+  and local import are all fine, so **do not regenerate**.
+  Fix (needs a GUI, hence VNC): `~/bin/anki-vnc-attach.sh`, forward 6080, open
+  `http://localhost:6080/vnc.html?host=localhost&port=6080&path=websockify`, then
+  Tools -> Preferences -> Syncing and complete the confirmation. `~/bin/anki-vnc-detach.sh`
+  when done. Re-test with
+  `curl -s -X POST http://localhost:8765 -d '{"action":"sync","version":6}'`.
 
 ## Related
 

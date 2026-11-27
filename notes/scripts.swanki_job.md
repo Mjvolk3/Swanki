@@ -124,3 +124,18 @@ Same change as [[scripts.swanki_audio_edit]]: the header `--output` fallback now
 points at `/home/michaelvolk/.swanki-queue/logs/slurm-%j.log` so direct sbatch
 submissions stop dumping logs into the repo root; enqueue-driven submissions
 already overrode it to the same dir.
+
+## 2026.11.17 - `SWANKI_TTS_BACKEND=drama3`
+
+Selects the in-job TTS server. Default `fish` is the S2-Pro `.sif`; `drama3`
+launches `sgl-omni serve` from the `sglang-omni` conda env on the derived port
+with `fishaudio/drama-3-int4` (GPU fractions 0.55 engine / 0.15 vocoder, about
+32 GB idle on a 46 GB card, alongside MinerU). Pair it with
+`--voice fish_drama3`. `SGLANG_OMNI_STARTUP_TIMEOUT=7200` covers the first
+start, which JIT-compiles a kernel for over 10 minutes; later starts take
+about 70 s. The job also exports `SWANKI_TTS_VERIFY_CMD` so every take is
+ASR-verified ([[swanki.audio._common]]).
+
+## 2026.11.27 - Take verification on for both TTS backends
+
+The job exports `SWANKI_TTS_VERIFY_CMD` for S2-Pro as well as Drama 3, unless `SWANKI_TTS_VERIFY=0`. See [[swanki.audio._common]].

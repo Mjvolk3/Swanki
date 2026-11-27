@@ -35,6 +35,7 @@ from ._common import (
     generate_bookend_audio,
     humanize_latex,
     split_transcript_by_sections,
+    strip_bracket_tags,
     strip_chapter_filename_slug,
     strip_forbidden_fish_tags,
     text_to_speech,
@@ -485,6 +486,9 @@ def generate_reading_audio(
         (sec_idx, append_chunk_pause(text, provider), chunk_path, boundary)
         for sec_idx, text, chunk_path, boundary in all_jobs
     ]
+    # A chunk that was only pause tags has nothing left to speak: S2-Pro
+    # hallucinates noise on it and Drama 3 rejects it with HTTP 400.
+    all_jobs = [job for job in all_jobs if strip_bracket_tags(job[1])]
 
     if is_fish and len(all_jobs) > 1:
         tts_pairs = [(text, path) for _, text, path, _ in all_jobs]

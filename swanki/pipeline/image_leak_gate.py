@@ -121,7 +121,7 @@ def _rewrite(
         image_description_agent,
         [REWRITE_PROMPT.format(question=card.front.text, extra=extra), image],
         model=model,
-        model_settings={"max_tokens": 8000, "temperature": 0.3},
+        model_settings={"max_tokens": 8000},
         tier=GENERATION,
         label="image leak rewrite",
     )

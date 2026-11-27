@@ -41,6 +41,7 @@ from .chapter_index import (
     ChapterIndex,
     build_chapter_index,
     load_chapter_index,
+    write_chapter_index,
 )
 
 logger = logging.getLogger(__name__)
@@ -194,6 +195,8 @@ _FORWARD_CHAPTER_HEADER = re.compile(
 
 # Reference-resolution patterns
 _REF_EQUATION = re.compile(r"equation\s*\(([0-9]+\.[0-9]+)\)", re.IGNORECASE)
+# Bishop-style bare citation "(2.115)", with no "equation" word in front.
+_REF_BARE_EQUATION = re.compile(r"\(([0-9]+\.[0-9]+)\)")
 _REF_FIGURE = re.compile(r"Figure\s+([0-9]+\.[0-9]+)", re.IGNORECASE)
 _REF_THEOREM = re.compile(r"Theorem\s+([0-9]+\.[0-9]+)", re.IGNORECASE)
 
@@ -940,6 +943,16 @@ def resolve_references(
         text = _REF_THEOREM.sub(_repl_thm, text)
         return text
 
+    # Bare "(N.M)" citations are listed beside the problem, not spliced into
+    # the sentence: one equation is often cited several times.
+    for m in _REF_BARE_EQUATION.finditer(
+        f"{problem.statement}\n{problem.solution or ''}"
+    ):
+        eq = equations.get(m.group(1))
+        entry = f"({m.group(1)}): $${eq.latex}$$" if eq else ""
+        if entry and entry not in problem.referenced_equations:
+            problem.referenced_equations.append(entry)
+
     problem.statement = _inline(problem.statement)
     if problem.solution:
         problem.solution = _inline(problem.solution)
@@ -982,6 +995,20 @@ def classify_card_plan(problem: ProblemUnit, sm_config: dict[str, Any]) -> CardP
     return CardPlan(n_cards=1, include_main=True)
 
 
+def _referenced_equations_block(problem: ProblemUnit) -> str:
+    """The numbered equations a problem cites, one per line."""
+    return "\n".join(problem.referenced_equations) or "(none)"
+
+
+def problem_evidence(problem: ProblemUnit) -> str:
+    """Everything a problem's cards were written from, for the correctness gate."""
+    return (
+        f"Problem {problem.problem_id}\n\nStatement:\n{problem.statement}\n\n"
+        f"Solution:\n{problem.solution or '(no printed solution available)'}\n\n"
+        f"Referenced equations:\n{_referenced_equations_block(problem)}"
+    )
+
+
 def _format_problem_card_prompt(
     problem: ProblemUnit,
     plan: CardPlan,
@@ -1010,6 +1037,8 @@ def _format_problem_card_prompt(
         f"Subtype: {problem.subtype}\n\n"
         f"Statement (cross-references already inlined):\n{problem.statement}\n\n"
         f"Solution:\n{problem.solution or '(no printed solution available)'}\n\n"
+        f"Referenced equations (write the equation itself on the card, never "
+        f"its bare number):\n{_referenced_equations_block(problem)}\n\n"
         f"Subproblem labels to break out: {plan.subproblem_labels}\n"
         f"Requested card_subtype values in order: {requested_subtypes}\n\n"
         f"Required tags on every card: {required_tags}\n"
@@ -1151,6 +1180,7 @@ def run_solution_manual_override(
     cleaned_files: list[Path],
     doc_summary: DocumentSummary,
     strict: bool = True,
+    index_files: list[Path] | None = None,
 ) -> tuple[list[PlainCard], ProvenanceLog]:
     """Whole-document problem-set runner.
 
@@ -1166,6 +1196,9 @@ def run_solution_manual_override(
             warn and return empty results — a section may genuinely lack
             ``N.M``-numbered theory-problems (e.g. Schaum's MC review which
             uses ``1.`` / ``2.`` / ... numbering).
+        index_files: Pages to index numbered equations/figures/theorems from.
+            Defaults to ``cleaned_files``; ``mode=full`` passes the whole
+            chapter, because exercises cite equations from the chapter body.
 
     Returns:
         ``(all_cards, provenance_log)``.
@@ -1180,8 +1213,22 @@ def run_solution_manual_override(
     for path_str in sm_config.get("chapter_indexes", []) or []:
         prior_indexes.append(load_chapter_index(Path(path_str)))
 
-    # Build current chapter's index from the cleaned markdown.
-    current_index = build_chapter_index(cleaned_files, chapter_id=chapter_id)
+    # Build current chapter's index, numbering MinerU's unlabelled display
+    # equations from the PDF text layer when that OCR output is present.
+    middle_json = next(
+        (pipeline.output_base / "mineru-raw").glob("*_middle.json"), None
+    )
+    current_index = build_chapter_index(
+        index_files or cleaned_files,
+        chapter_id=chapter_id,
+        middle_json=middle_json,
+        pdf_path=pipeline.source_pdf_path,
+    )
+    write_chapter_index(current_index, pipeline.output_base / "chapter-index.yaml")
+    logger.info(
+        f"Chapter index: {len(current_index.equations)} numbered equations, "
+        f"{len(current_index.figures)} figures, {len(current_index.theorems)} theorems"
+    )
 
     # Enumerate → pair → resolve refs → plan → generate.
     problems = enumerate_problems(cleaned_files, chapter_id=chapter_id)
@@ -1210,6 +1257,8 @@ def run_solution_manual_override(
             problem, plan, doc_summary, citation_key, config
         )
         all_cards.extend(cards)
+        # The gate judges each card against its own problem, not the chapter.
+        pipeline._record_card_evidence(cards, problem_evidence(problem))
         if prov is not None:
             provenance_entries.append(prov)
 

@@ -17,3 +17,22 @@ Foundation extractor that pairs with solution-manual mode's reference resolver. 
 Persisted to `<output_dir>/chapter-index.yaml` for downstream solution-manual runs to consume via `solution_manual.chapter_indexes` config (cross-chapter resolution from prior runs).
 
 In v1 the chapter-index emission only runs in `mode=full`. `mode=solution_manual` builds an in-memory index from the current run's content but does not persist it (the override path treats the entire input as problem-set content with no separate "chapter content" to index).
+
+## 2026.11.25 - Number display equations from the PDF text layer
+
+`build_chapter_index` found zero equations on every MinerU run: MinerU keeps
+each display equation but drops its `(N.M)` label, and the index only knew the
+Mathpix forms (`$$..$$ (N.M)` and `\tag{N.M}`). On Bishop CH02 that left all 42
+equation numbers cited by the exercises unresolved.
+
+`layout_equations(middle_json, pdf_path)` recovers the labels. MinerU's
+`*_middle.json` has a bounding box for every `interline_equation` block, and
+`pdftotext -bbox` gives every `(N.M)` word with its position. A word is a label
+when it sits to the right of the block's right edge and inside its vertical
+extent; the same `(N.M)` cited in prose fails one of the two. MinerU merges
+stacked equations into one block, so a block can carry several labels and each
+maps to the whole block. `build_chapter_index` takes the two paths as optional
+arguments and adds whatever the markdown did not already number.
+
+Checked on the 2026-05-24 CH02 OCR: 130 of 130 equations numbered, all 42
+cited ones resolved. Tests in `tests/test_chapter_index_layout.py`.

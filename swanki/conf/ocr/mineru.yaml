@@ -15,3 +15,7 @@ backend: pipeline          # pipeline | vlm-auto-engine | hybrid-auto-engine
 lang: en
 method: auto               # auto | txt | ocr
 timeout: 3600
+# Re-insert prose that MinerU left out of every block, taken from the PDF's own
+# text layer (swanki/ocr/text_layer.py); what was added is logged to
+# ocr-backfill.json. A scanned PDF has no text layer and is unaffected.
+text_layer_backfill: true

@@ -15,7 +15,8 @@ prompts:
       - review_exercises: end-of-chapter sections labeled Multiple Choice, Matching, True/False,
         Completion, Review Questions, Problems, Exercises, Practice — i.e., assessment material
         with paired or appended solutions. Set overlap_density=1.0.
-      - front_matter: Copyright, Preface, Table of Contents, Dedication.
+      - front_matter: Copyright, Preface, Table of Contents, Dedication. The first page of a
+        research paper (title, authors, abstract) is main_content, not front_matter.
       - back_matter: Index, Glossary, Bibliography UNLESS the back-matter contains an
         "Answers to Review Questions" / "Solutions" block, in which case re-classify that span
         as review_exercises and set its paired_answer_section to the index of the corresponding
@@ -63,7 +64,8 @@ prompts:
       with the requested card_subtype values in order.
 
       Each card must be self-contained: every referenced equation, theorem, or figure is already
-      inlined in the statement/solution text — do NOT add bare references like "see equation (1.2)".
+      inlined in the statement/solution text or listed under "Referenced equations" — write the
+      equation itself and do NOT add bare references like "see equation (1.2)" or "(2.115)".
       Carry book-numbering as a label on the front ("Problem 1.7: ...") and as a tag (see required tags).
       Respect the 500-char limit on every back text.
 

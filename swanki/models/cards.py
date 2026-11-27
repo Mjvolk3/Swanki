@@ -827,6 +827,12 @@ class PlainCard(BaseModel):
     user_feedback: str = Field(
         "", description="User-authored feedback for review-time triage"
     )
+    # Rendered concept graph of the answer, set by the concept-diagram stage
+    # ([[swanki.pipeline.concept_diagrams]]). Kept apart from back.image_path:
+    # that field means a source figure and drives spoken image summaries.
+    diagram_path: str | None = Field(
+        None, description="Path to a rendered concept diagram shown after the answer"
+    )
 
     @field_validator("tags", mode="before")
     def validate_tags(cls, v):
@@ -1225,6 +1231,8 @@ class PlainCard(BaseModel):
                 md += f"![Image]({self.back.image_path})\n\n"
 
             md += f"{self.back.text}\n\n"
+            if self.diagram_path:
+                md += f"![Concept diagram]({self.diagram_path})\n\n"
             if self.user_feedback:
                 md += f"<!-- user-feedback: {self.user_feedback} -->\n\n"
             if formatted_tags:
@@ -1242,6 +1250,8 @@ class PlainCard(BaseModel):
             # Add back image if present
             if self.back.image_path:
                 md += f"![Image]({self.back.image_path})\n\n"
+            if self.diagram_path:
+                md += f"![Concept diagram]({self.diagram_path})\n\n"
 
             if self.user_feedback:
                 md += f"<!-- user-feedback: {self.user_feedback} -->\n\n"

@@ -1760,3 +1760,10 @@ def test_verbalize_large_numbers_scales():
     assert verbalize_large_numbers("6476") == "six thousand four hundred seventy-six"
     assert verbalize_large_numbers("1,000,000") == "one million"
     assert verbalize_large_numbers("100") == "one hundred"
+
+
+def test_expand_acronyms_title_cases_all_caps_heading():
+    from swanki.audio._common import expand_acronyms_for_tts
+
+    out = expand_acronyms_for_tts("6. THE PATH FORWARD\n\nThe DSP cost.")
+    assert out == "6. The Path Forward\n\nThe D-S-P cost."

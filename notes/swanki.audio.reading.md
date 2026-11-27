@@ -182,3 +182,14 @@ and repaired the hardcoded reading rule 10 (`:248`): the example list `(e.g. 0, 
 numerals," licensing the LLM to digit-spell ordinary tens. Trimmed `10` from the example
 and named `10/100/1000` in the carve-out. Full rationale + CH10 evidence in
 [[swanki.audio._common]] (same date) and [[plan.scope-binary-codeword-tts.2026.06.06]].
+
+## 2026.11.17 - Drop chunks with nothing to speak
+
+After `append_chunk_pause`, a chunk that was only a pause tag is empty. S2-Pro
+hallucinated noise on it; Drama 3 rejects it with HTTP 400, which killed a
+one-hour run on its 72nd reading chunk. Jobs whose text is empty once bracket
+tags are stripped are now filtered out before TTS ([[swanki.audio._common]]).
+
+## 2026.11.27 - Front matter filtered before the pages are joined
+
+`_gen_reading` in [[swanki.pipeline.pipeline]] now passes the reading's pages through [[swanki.audio.front_matter]] before `join_pages`, and writes `reading-source-checks.json` after generation ([[swanki.audio.reading_checks]]).

@@ -8,6 +8,7 @@ Centralized pydantic-ai agent registry — one agent per output type.
 
 from pydantic_ai import Agent
 
+from ..diagrams.concept_graph import CardDiagramDecision
 from ..models.cards import (
     AudioTranscriptFeedback,
     CardCorrectnessAssessment,
@@ -18,7 +19,7 @@ from ..models.cards import (
     LectureFactualAssessment,
     LectureTranscriptFeedback,
 )
-from ..models.document import DocumentSummary, ImageDescription
+from ..models.document import DocumentSummary, FrontMatterPlan, ImageDescription
 from ..models.glossary import (
     DefinitionCardBatchResponse,
     GlossaryEnumerationResponse,
@@ -30,6 +31,7 @@ from ..models.problem_set import (
     ProblemPairingResponse,
 )
 from ..models.sections import ClassificationResult
+from ..models.styling import StyledCardText
 
 # ── Structured-output agents ───────────────────────────────────────────
 document_summary_agent: Agent[None, DocumentSummary] = Agent(
@@ -62,6 +64,9 @@ image_description_agent: Agent[None, ImageDescription] = Agent(
 image_leak_judge_agent: Agent[None, ImageLeakVerdict] = Agent(
     output_type=ImageLeakVerdict, retries=2
 )
+front_matter_agent: Agent[None, FrontMatterPlan] = Agent(
+    output_type=FrontMatterPlan, retries=2
+)
 
 # ── Solution-manual mode agents ────────────────────────────────────────
 section_classifier_agent: Agent[None, ClassificationResult] = Agent(
@@ -86,6 +91,14 @@ glossary_enumeration_agent: Agent[None, GlossaryEnumerationResponse] = Agent(
 )
 definition_card_gen_agent: Agent[None, DefinitionCardBatchResponse] = Agent(
     output_type=DefinitionCardBatchResponse, retries=3
+)
+
+# ── Card enrichment agents (post-hoc passes over delivered cards) ─────
+card_styling_agent: Agent[None, StyledCardText] = Agent(
+    output_type=StyledCardText, retries=2
+)
+concept_diagram_agent: Agent[None, CardDiagramDecision] = Agent(
+    output_type=CardDiagramDecision, retries=3
 )
 
 # ── Raw-text agent (shared across all plain-text calls) ───────────────

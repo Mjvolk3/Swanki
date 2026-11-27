@@ -1,0 +1,32 @@
+concept_diagrams:
+  # Post-gate stage: an LLM classifies each final card for whether its answer is
+  # a network / pathway / causal chain that reads faster as a graph, and where it
+  # is, a typed concept graph is rendered in the fixed visual grammar
+  # (notes/design.concept-graph-language.md) and appended to the card back, key
+  # included in the PNG. One model call per eligible card. Cards are never
+  # dropped or reworded; outcomes land in concept-diagram-assessment.json.
+  # OFF by default; enable per run with `concept_diagrams=on` or
+  # `concept_diagrams.concept_diagrams.enabled=true`.
+  enabled: false
+  # Optional model override (pydantic-ai string). Null reuses models.llm.
+  model: null
+  # Concurrency bound for per-card classifier calls.
+  max_workers: 8
+  # How readily the classifier says yes: strict | balanced | generous.
+  # strict = mechanism/causal structure is the whole point of the answer;
+  # generous = any three related entities, including high-level concept chains.
+  selectivity: balanced
+  # The prompt dial above is weak on mechanism-heavy sources (a review full of
+  # "why/how" cards moved 81% -> 75% from balanced to strict). These two act on
+  # the emitted graph and are exact.
+  # Drop graphs with fewer nodes than this (a 3-node chain is the sentence redrawn).
+  min_nodes: 4
+  # Hard cap on the share of a document's cards that get a diagram (e.g. 0.3);
+  # the graphs with the most structure (reconvergent paths, feedback, mixed edge
+  # kinds) are kept. null = no cap.
+  max_fraction: null
+  # Leave cards that already carry a source figure alone (one image per card).
+  skip_cards_with_image: true
+  # Free-text domain guidance appended to the classifier prompt, e.g. which
+  # kinds of graphs to expect in this source. Empty = none.
+  focus: ""

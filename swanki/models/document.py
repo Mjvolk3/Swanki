@@ -322,3 +322,29 @@ class DocumentSummary(BaseModel):
         if words > 1500:
             raise ValueError(f"Summary too long: {words} words (maximum 1500)")
         return v
+
+
+class FrontMatterPlan(BaseModel):
+    """Which opening blocks of a document a read-aloud should leave out."""
+
+    drop_blocks: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Numbers of the blocks that are publication metadata, not the "
+            "document's own content."
+        ),
+    )
+    byline_block: int | None = Field(
+        default=None,
+        description=(
+            "Number of the block holding the author list, or null if there is "
+            "none. If the list appears more than once, the fullest one."
+        ),
+    )
+    author_names: list[str] = Field(
+        default_factory=list,
+        description=(
+            "The authors' names in order, as plain names with no affiliation "
+            "numbers, symbols or degrees."
+        ),
+    )

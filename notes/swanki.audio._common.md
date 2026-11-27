@@ -646,3 +646,50 @@ chains in `lecture.py`, `reading.py`, and `summary.py`. Knob documented in
 Two `preprocess_for_tts` tests that asserted on `110` were switched to the
 sub-100 codeword `11` so they still test bit-string opt-in without the new
 default-on scrubber confounding them.
+
+## 2026.11.17 - Fish Audio Drama 3 (SGLang-Omni) as a second Fish backend
+
+`models=fish_drama3` (`models.tts.api: sglang_omni`) sends the same chunks to
+`sgl-omni serve` at `/v1/audio/speech` instead of the S2-Pro `/v1/tts`.
+`_fish_request` builds either payload; the voice is passed per request as
+`references: [{audio_path, text}]`, so nothing is registered on the server.
+S2-Pro stays the default.
+
+Drama 3 needed four guards that S2-Pro does not:
+
+- **Bracket tags and newlines.** It renders `[pause]` / `[short pause]` as up
+  to 20 s of silence, and a newline can make it stall or stop speaking.
+  `strip_bracket_tags` removes every `[tag]` and flattens to one line.
+- **Silence cap.** `cap_silences` trims any silence over 1200 ms. On the 34-card
+  Montaño López paper it fired 95 times, so stalling is routine, not rare.
+- **Transcript verification.** Sampling occasionally garbles a chunk
+  (number-heavy table text most often); temperature does not fix it and the
+  server rejects `repetition_penalty`. With `SWANKI_TTS_VERIFY_CMD` set
+  ([[scripts.tts_verify_asr]]), each take is transcribed and scored against its
+  text (`transcript_match`); best of 3 takes, accept at 0.65 (correct
+  number-heavy takes score about 0.71). A chunk still below that is re-rendered
+  in sentence groups of at most 220 chars and the better rendering kept. The
+  best audio always ships; a `Keeping suspect Drama 3 take` warning marks it.
+- **Empty chunks.** The server returns HTTP 400 for empty input, and a chunk
+  that was only a pause tag is empty after stripping. The long-form tracks now
+  drop such chunks before TTS (see [[swanki.audio.reading]]).
+
+Known false alarm: one-word headings ("Halophiles") and citation-prefix lines
+score 0.00-0.50 because one spelling difference is the whole score. Re-checked
+by ear/ASR, they are spoken correctly.
+
+Measured on 48 chunks, word accuracy equals S2-Pro (median 0.958 vs 0.960).
+Health discovery now probes `/health` as well as `/v1/health`.
+
+## 2026.11.17 - All-caps headings are not initialisms
+
+`expand_acronyms_for_tts` letter-spelled every 2-6 letter capital token, so a
+display heading read "T-H-E P-A-T-H FORWARD". A line with two or more
+capitalised words and no lowercase letter is now title-cased first; real
+initialisms in body text are unaffected.
+
+## 2026.11.27 - Verify every Fish take; catch takes that stop early
+
+About 1 delivered reading chunk in 20 stopped before the end of its text (for example the algorithm lines of `wuSpatiallyResolvedReaction2026`, which were in the transcript but never spoken). Take verification, written for the Drama 3 backend, now also runs for S2-Pro whenever `SWANKI_TTS_VERIFY_CMD` is set: each take is transcribed, the best of three is kept, and a chunk that still fails is split.
+
+`spoken_through` measures how far into the text the transcription reaches (end of the last matching run of three or more words). A take that covers less than 85% is capped at a score of 0.5, so it is retaken even when the words it did say match well. Short texts and takes whose transcription is nearly as long as the text are exempt, which removed false alarms on bylines and numbered lines. `_verify_words` strips bracket tags and joins letter-spelled runs before comparing. `filter_metadata` no longer removes an "Author summary" heading.

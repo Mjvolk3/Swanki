@@ -56,6 +56,28 @@ COMPILE="${SWANKI_FISH_COMPILE:-1}"  # torch.compile ON by default: ~10x TTS
                                      # throughput (uncompiled s2-pro ~3.6 tok/s
                                      # => ~1.3h/chapter). Warmup adds ~60-90s.
                                      # Set SWANKI_FISH_COMPILE=0 for short jobs.
+# TTS server for this job: `fish` = S2-Pro from the baked .sif (default);
+# `drama3` = Drama 3 int4 on SGLang-Omni, native in its own conda env. Pair
+# `drama3` with a voice config that sets `tts.api: sglang_omni` (fish_drama3).
+TTS_BACKEND="${SWANKI_TTS_BACKEND:-fish}"
+DRAMA_ENV_BIN="${SWANKI_DRAMA_ENV_BIN:-$HOME/miniconda3/envs/sglang-omni/bin}"
+DRAMA_MODEL="${SWANKI_DRAMA_MODEL:-$FISH_REPO/checkpoints/drama-3-int4}"
+# Shares of one 46 GB card. The weights are 20.5 GB; the defaults (0.70 / 0.10)
+# leave nothing for MinerU, which runs on the same GPU while the server is up.
+DRAMA_ENGINE_FRACTION="${SWANKI_DRAMA_ENGINE_FRACTION:-0.55}"
+DRAMA_VOCODER_FRACTION="${SWANKI_DRAMA_VOCODER_FRACTION:-0.15}"
+HEALTH_PATH="/v1/health"
+if [ "$TTS_BACKEND" = "drama3" ]; then
+    HEALTH_PATH="/health"
+fi
+# Every take, on either backend, is transcribed and scored against its text
+# (swanki/audio/_common.py:_drama3_verified): S2-Pro stops before the end of
+# about one chunk in twenty, and only a transcript shows it. faster-whisper
+# lives in the SGLang-Omni env, not the swanki env. SWANKI_TTS_VERIFY=0 turns
+# it off.
+if [ "${SWANKI_TTS_VERIFY:-1}" = "1" ]; then
+    export SWANKI_TTS_VERIFY_CMD="${SWANKI_TTS_VERIFY_CMD:-$DRAMA_ENV_BIN/python $REPO/scripts/tts_verify_asr.py}"
+fi
 ANKI_URL="${SWANKI_ANKICONNECT_URL:-http://127.0.0.1:8765}"
 QUEUE_DIR="${SWANKI_QUEUE_DIR:-$HOME/.swanki-queue}"
 ANKI_LOCK="${SWANKI_ANKI_LOCK:-$QUEUE_DIR/anki.lock}"
@@ -108,6 +130,15 @@ CRASH_LOG="$QUEUE_DIR/logs/swanki-job-$job-fish-crash.log"
 # supervisor) decides whether that is fatal. Reused verbatim for every respawn so
 # a restarted Fish is identical to the original (same .sif, port, checkpoints).
 start_fish() {
+    if [ "$TTS_BACKEND" = "drama3" ]; then
+        # Native, not apptainer: SGLang-Omni JIT-builds its int4 kernels with
+        # ninja + nvcc on first use, so the env's bin dir must lead PATH. That
+        # build outlasts the server's default 600 s startup allowance.
+        PATH="$DRAMA_ENV_BIN:$PATH" SGLANG_OMNI_STARTUP_TIMEOUT=7200 \
+            "$DRAMA_ENV_BIN/sgl-omni" serve --model-path "$DRAMA_MODEL" --port "$port" \
+                --tts_engine.gpu_memory_fraction "$DRAMA_ENGINE_FRACTION" \
+                --vocoder.gpu_memory_fraction "$DRAMA_VOCODER_FRACTION" &
+    else
     apptainer exec --nv "${tmpfs_flag[@]}" --pwd /app \
         --bind "$FISH_REPO/checkpoints:/app/checkpoints,$FISH_REPO/references:/app/references" \
         --env "COMPILE=$COMPILE" \
@@ -116,10 +147,12 @@ start_fish() {
             --llama-checkpoint-path checkpoints/s2-pro \
             --decoder-checkpoint-path checkpoints/s2-pro/codec.pth \
             --decoder-config-name modded_dac_vq "${compile_flag[@]}" &
+    fi
     fish_pid=$!
-    local i
-    for i in $(seq 1 "${SWANKI_FISH_HEALTH_TIMEOUT:-300}"); do
-        if curl -sf -m 3 "http://127.0.0.1:$port/v1/health" >/dev/null 2>&1; then
+    local i health_timeout="${SWANKI_FISH_HEALTH_TIMEOUT:-300}"
+    [ "$TTS_BACKEND" = "drama3" ] && health_timeout="${SWANKI_FISH_HEALTH_TIMEOUT:-3600}"
+    for i in $(seq 1 "$health_timeout"); do
+        if curl -sf -m 3 "http://127.0.0.1:$port$HEALTH_PATH" >/dev/null 2>&1; then
             return 0
         fi
         kill -0 "$fish_pid" 2>/dev/null || return 1   # Fish died before health

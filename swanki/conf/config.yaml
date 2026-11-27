@@ -11,6 +11,7 @@ defaults:
 - zotero: default
 - card_correctness_gate: default
 - image_leak_gate: default
+- concept_diagrams: default
 - audio_correctness_gate: default
 - delivery: default
 pdf_path: null
@@ -29,6 +30,7 @@ refinement: null
 zotero: null
 card_correctness_gate: null
 image_leak_gate: null
+concept_diagrams: null
 audio_correctness_gate: null
 delivery: null
 hydra:

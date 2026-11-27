@@ -45,3 +45,20 @@ zero. Prices move out of band; `merge_overrides` lets a run correct a stale
 entry from config without a code change.
 
 See [[swanki.pipeline.usage_ledger]].
+
+## 2026.11.25 - gpt-6.2-sol becomes the generation model
+
+All seven `swanki/conf/models/*.yaml` generation tiers moved from `gpt-5.6-sol`
+($5.00/$30.00 per 1M) to `gpt-6.2-sol` ($2.00/$10.00, cached input $0.10), and
+`PRICES` gained `gpt-6.2-sol` and `gpt-6.1-sol` rows (source:
+developers.openai.com pricing page, 2026-11-25). The trigger was the end of
+`gpt-5.6-sol` promotional pricing on 2026-11-30. The utility tier stays on
+`gpt-5.6-luna`: `gpt-6-luna` is listed by the API but had no published price row,
+and an unpriced model would turn the ledger's utility cost into `None`.
+
+`gpt-6.2-sol` rejects the `temperature` parameter with a 400 (`gpt-5.6-sol`
+accepted it). The three call sites that passed `temperature: 0.3` -- image
+description ([[swanki.processing.image_processor]]), table summary
+([[swanki.processing.table_processor]]) and the image-leak rewrite
+([[swanki.pipeline.image_leak_gate]]) -- no longer send it. The
+`models.llm.temperature` config key is not read by any LLM call.

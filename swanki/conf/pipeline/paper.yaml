@@ -1,0 +1,35 @@
+# Card-density profile for journal papers (option A from the 2026-09-01
+# density review of the microbe-seq batch).
+#
+# The default profile forces 2 cards per 6000-char segment and 2 per figure,
+# which measured at 2.9 cards/page across 8 papers (327 cards / 114 pp). The
+# second card of each pair is usually a restatement or a front/back variant of
+# the same figure. Dropping to 1 per segment and 1 per figure, with the segment
+# size unchanged, models at ~1.3 cards/page (~18 per paper), a ~56% cut, and
+# roughly halves the per-card correctness-gate spend.
+#
+# Segments are deliberately left at 6000 chars: papers pack more distinct ideas
+# per page than trade books, so widening (book.yaml uses 10000) starts merging
+# unrelated sub-topics into one vague card. The lever here is the forced
+# pairing, not the segment size.
+#
+# NOTE: pipeline configs are full group replacements -- every key the pipeline
+# reads must be present (omitted keys fall back to hardcoded code defaults, NOT
+# to default.yaml).
+processing:
+  segmentation: char
+  context_radius: 2
+  cards_per_segment: 1
+  cloze_per_segment: 0
+  blocking_audio: true
+  confirm_before_generation: false
+  char_segmentation:
+    target_chars: 6000
+  image_cards:
+    enabled: true
+    cards_per_image: 1
+    image_on_front: true
+    image_on_back: true
+    require_math_content: false
+    placement_strategy: prefer_front
+    front_back_ratio: 0.5

@@ -11,7 +11,8 @@ buried in code with no provenance rots silently and then reports confident wrong
 numbers. When a model is absent from the table its cost is reported as ``None``
 rather than guessed -- an unpriced call must be visibly unpriced.
 
-Source: https://developers.openai.com/api/docs/pricing, fetched 2026-08-11.
+Source: https://developers.openai.com/api/docs/pricing, fetched 2026-08-11
+(gpt-6.x rows fetched 2026-11-25).
 USD per 1M tokens, standard (non-batch, non-flex) tier.
 """
 
@@ -31,6 +32,8 @@ class Price(NamedTuple):
 
 # Longest prefix wins, so a specific variant is matched before its family.
 PRICES: dict[str, Price] = {
+    "gpt-6.2-sol": Price(2.00, 0.10, 10.00),
+    "gpt-6.1-sol": Price(2.00, 0.10, 10.00),
     "gpt-5.6-sol": Price(5.00, 0.50, 30.00),
     "gpt-5.6-terra": Price(2.00, 0.20, 12.00),
     "gpt-5.6-luna": Price(0.20, 0.02, 1.20),

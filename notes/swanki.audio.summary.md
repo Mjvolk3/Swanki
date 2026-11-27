@@ -99,3 +99,10 @@ scrubber), so added a scoped rule 10 to the hardcoded system prompt: digit-spell
 codewords (`e.g. 0, 110, 1011`) but keep ordinary quantities like `10, 100, 1000` as
 numerals. Rationale + CH10 evidence in [[swanki.audio._common]] (same date) and
 [[plan.scope-binary-codeword-tts.2026.06.06]].
+
+## 2026.11.17 - Drop chunks with nothing to speak
+
+After `append_chunk_pause`, a chunk that was only a pause tag is empty. S2-Pro
+hallucinated noise on it; Drama 3 rejects it with HTTP 400, which killed a
+one-hour run on its 72nd reading chunk. Jobs whose text is empty once bracket
+tags are stripped are now filtered out before TTS ([[swanki.audio._common]]).

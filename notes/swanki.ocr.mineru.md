@@ -59,3 +59,7 @@ Added `: str` annotation on `configured` so mypy stops flagging the two `return 
 ## 2026.06.06 — GPU pin honors the ambient allocation (SLURM)
 
 Dropped the hardcoded `CUDA_VISIBLE_DEVICES="3"` default. New `_ocr_gpu_pin(ocr_config)` returns the configured `cuda_visible_devices` only when explicitly set, else `None` so the subprocess inherits the ambient `CUDA_VISIBLE_DEVICES`. Under SLURM `--gres=gpu:1` the cgroup exposes the allocated card as local index 0, so a baked-in "3" was out of range; inheriting is correct. `mineru.yaml` sets `cuda_visible_devices: null` (inherit) and fixes the stale `~/opt/miniconda3` `python_bin` default to `~/miniconda3` per [[reference_gilahyper_conda_paths]]. Tested in `tests/test_ocr_mineru_gpu_pin.py` (no implicit "3", explicit pin honored). Part of [[plan.slurm-native-serverless-fish.2026.06.06]] / [[runbook.slurm-cutover]].
+
+## 2026.11.27 - Keep figure-legend tails; backfill from the text layer
+
+On Cell-format papers MinerU files the tail of a long figure legend, and sometimes a whole legend, under `discarded`, which `_render_block` dropped. `is_caption_continuation` now keeps a `discarded` block that starts with a panel label such as `(J)` or with `Figure N.`/`Fig.`/`Table`/`Scheme` and is at least 150 characters long. Regions MinerU leaves out of every block are recovered afterwards by [[swanki.ocr.text_layer]], called from `convert_pdf_mineru` when `ocr.text_layer_backfill` is true.

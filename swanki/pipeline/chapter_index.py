@@ -9,7 +9,9 @@ equations, figures, and theorems extracted from a chapter's cleaned markdown.
 Used by solution-manual mode to inline cross-chapter references onto cards.
 """
 
+import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Literal
 
@@ -29,6 +31,14 @@ _FIGURE_BLOCK = re.compile(
     r"!\[([^\]]*)\]\(([^)]+)\)\s*\n+\s*(?:Fig\.|Figure)\s+([0-9]+\.[0-9]+)\s*[:|]\s*([^\n]+)",
     re.MULTILINE,
 )
+# An equation label in the PDF text layer: a word that is exactly "(N.M)".
+_LABEL_WORD = re.compile(
+    r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="[\d.]+" yMax="([\d.]+)">'
+    r"\(([0-9]+\.[0-9]+)\)</word>"
+)
+_PAGE_TAG = re.compile(r'<page width="([\d.]+)" height="([\d.]+)">')
+# Slack, in MinerU page units, when testing a label against an equation box.
+_LABEL_SLACK = 3.0
 
 
 class NumberedEquation(BaseModel):
@@ -67,12 +77,80 @@ class ChapterIndex(BaseModel):
     theorems: list[NumberedTheorem] = Field(default_factory=list)
 
 
-def build_chapter_index(clean_md_files: list[Path], chapter_id: str) -> ChapterIndex:
+def layout_equations(middle_json: Path, pdf_path: Path) -> list[NumberedEquation]:
+    """Number MinerU's display equations from the PDF's own text layer.
+
+    MinerU keeps every display equation but drops its ``(N.M)`` label, so the
+    markdown alone yields no numbered equations. The label survives in the text
+    layer, to the right of the equation and inside its vertical extent, which
+    separates it from the same ``(N.M)`` cited in running prose.
+
+    Args:
+        middle_json: MinerU ``*_middle.json`` (equation boxes per page).
+        pdf_path: The PDF that was OCR'd.
+
+    Returns:
+        One NumberedEquation per label found on a display equation.
+    """
+    bbox_xml = subprocess.run(
+        ["pdftotext", "-bbox", str(pdf_path), "-"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    text_pages = bbox_xml.split("<page ")[1:]
+    equations: list[NumberedEquation] = []
+    for page in json.loads(middle_json.read_text())["pdf_info"]:
+        page_xml = "<page " + text_pages[page["page_idx"]]
+        tag = _PAGE_TAG.search(page_xml)
+        assert tag is not None, "pdftotext -bbox page without width/height"
+        sx = page["page_size"][0] / float(tag.group(1))
+        sy = page["page_size"][1] / float(tag.group(2))
+        labels = [
+            (float(x) * sx, (float(y0) + float(y1)) / 2 * sy, eq_id)
+            for x, y0, y1, eq_id in _LABEL_WORD.findall(page_xml)
+        ]
+        for block in page["para_blocks"]:
+            if block["type"] != "interline_equation":
+                continue
+            x0, y0, x1, y1 = block["bbox"]
+            hits = [
+                eq_id
+                for x, y, eq_id in labels
+                if x >= x1 - _LABEL_SLACK
+                and y0 - _LABEL_SLACK <= y <= y1 + _LABEL_SLACK
+            ]
+            if not hits:
+                continue
+            latex = " ".join(
+                span["content"]
+                for line in block["lines"]
+                for span in line["spans"]
+                if span.get("content")
+            )
+            # MinerU merges a run of stacked equations into one block, so a
+            # block can carry several labels; each one maps to the whole block.
+            equations.extend(
+                NumberedEquation(id=eq_id, latex=latex, page_idx=page["page_idx"])
+                for eq_id in hits
+            )
+    return equations
+
+
+def build_chapter_index(
+    clean_md_files: list[Path],
+    chapter_id: str,
+    middle_json: Path | None = None,
+    pdf_path: Path | None = None,
+) -> ChapterIndex:
     """Extract numbered equations, figures, and theorems from cleaned markdown.
 
     Args:
         clean_md_files: Per-page cleaned markdown (output of MarkdownCleaner).
         chapter_id: Identifier like 'bishop2024_CH01'.
+        middle_json: MinerU ``*_middle.json``; with ``pdf_path``, equations the
+            markdown left unnumbered are numbered from the PDF text layer.
+        pdf_path: The PDF that was OCR'd.
 
     Returns:
         Populated ChapterIndex.
@@ -116,6 +194,12 @@ def build_chapter_index(clean_md_files: list[Path], chapter_id: str) -> ChapterI
                     page_idx=page_idx,
                 )
             )
+
+    if middle_json is not None and pdf_path is not None:
+        seen = {eq.id for eq in equations}
+        equations.extend(
+            eq for eq in layout_equations(middle_json, pdf_path) if eq.id not in seen
+        )
 
     return ChapterIndex(
         chapter_id=chapter_id,

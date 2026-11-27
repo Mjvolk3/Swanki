@@ -310,6 +310,7 @@ class Pipeline:
             from .section_classifier import (
                 classify_sections,
                 filter_files_by_kind,
+                main_content_with_body_remainder,
                 merge_main_content,
                 original_page_indices,
             )
@@ -547,7 +548,11 @@ class Pipeline:
                 # problems (e.g. Schaum's MC review which uses 1./2./... numbering)
                 # warns and skips instead of aborting the whole pipeline.
                 problem_set_cards, provenance_log = run_solution_manual_override(
-                    self, review_files, doc_summary, strict=False
+                    self,
+                    review_files,
+                    doc_summary,
+                    strict=False,
+                    index_files=cleaned_files,
                 )
                 all_cards.extend(problem_set_cards)
 
@@ -591,8 +596,10 @@ class Pipeline:
             # paths fall back to all cleaned_files.
             main_content_files: list[Path] | None = None
             if mode in {"full", "audio_only"}:
-                main_content_files = filter_files_by_kind(
-                    cleaned_files, classification.page_labels, "main_content"
+                main_content_files = main_content_with_body_remainder(
+                    cleaned_files,
+                    classification.page_labels,
+                    self.output_base / "body-remainder",
                 )
             self.generate_audio(
                 all_cards,
@@ -2092,6 +2099,37 @@ The graph demonstrates that smaller learning rates lead to slower but more stabl
             write_audit(audit, output_dir / "image-leak-assessment.json")
         return cards
 
+    def _apply_concept_diagrams(
+        self, cards: list[PlainCard], summary: DocumentSummary, output_dir: Path
+    ) -> list[PlainCard]:
+        """Attach rendered concept graphs to cards whose answers warrant one.
+
+        No-op unless ``concept_diagrams.enabled`` is set. Sets
+        ``card.diagram_path`` in place; no card is dropped or reworded. Writes
+        the per-card outcome to ``concept-diagram-assessment.json``.
+        """
+        cfg = self.config.get("concept_diagrams", {}).get("concept_diagrams", {})
+        if not cfg.get("enabled", False) or not cards:
+            return cards
+
+        from .concept_diagrams import run_concept_diagrams, write_audit
+
+        llm_config = self.config.get("models", {}).get("models", {}).get("llm", {})
+        cards, audit = run_concept_diagrams(
+            cards,
+            cfg.get("model") or get_model_string(llm_config),
+            output_dir,
+            source=f"{summary.title} ({summary.main_topic})",
+            focus=cfg.get("focus", ""),
+            selectivity=cfg.get("selectivity", "balanced"),
+            skip_cards_with_image=cfg.get("skip_cards_with_image", True),
+            min_nodes=cfg.get("min_nodes", 4),
+            max_fraction=cfg.get("max_fraction"),
+            max_workers=cfg.get("max_workers", 8),
+        )
+        write_audit(audit, output_dir / "concept-diagram-assessment.json")
+        return cards
+
     def generate_outputs(
         self, cards: list[PlainCard], summary: DocumentSummary, output_dir: Path
     ) -> tuple[dict[str, Path], list[PlainCard]]:
@@ -2140,6 +2178,11 @@ The graph demonstrates that smaller learning rates lead to slower but more stabl
         # card's own answer now that both are final, and rewrite question-aware.
         # Runs after the correctness gate so dropped cards are never assessed.
         cards = self._apply_image_leak_gate(cards, output_dir)
+
+        # Concept diagrams (opt-in): classify the final card text and attach a
+        # rendered graph where the answer is a network or causal chain. Last,
+        # so nothing is drawn for a card a gate drops or rewrites.
+        cards = self._apply_concept_diagrams(cards, summary, output_dir)
 
         # Get output config
         output_config = self.config.get("output", {}).get("output", {})
@@ -2316,7 +2359,10 @@ The graph demonstrates that smaller learning rates lead to slower but more stabl
             ref_audio_path = tts_config.get("reference_audio_path", "")
             ref_text = tts_config.get("reference_text", "")
 
-            if reference_id and ref_audio_path:
+            # Drama 3 on SGLang-Omni has no reference registry: the clip and
+            # its transcript ride on every request instead.
+            tts_api = tts_config.get("api", "fish")
+            if tts_api == "fish" and reference_id and ref_audio_path:
                 ensure_fish_speech_reference(
                     server_url=server_url,
                     reference_id=reference_id,
@@ -2330,6 +2376,9 @@ The graph demonstrates that smaller learning rates lead to slower but more stabl
                 "provider": "fish_speech",
                 "server_url": server_url,
                 "reference_id": reference_id,
+                "api": tts_api,
+                "reference_audio_path": ref_audio_path,
+                "reference_text": ref_text,
                 "temperature": tts_config.get("temperature", 0.8),
                 "format": tts_config.get("format", "mp3"),
                 "preprocessor": prep_cfg,
@@ -2479,12 +2528,17 @@ The graph demonstrates that smaller learning rates lead to slower but more stabl
             logger.info("Generating reading audio...")
             # Filtered main_content (excludes review_exercises) when provided
             # by the classifier dispatch; otherwise fall back to all pages.
+            # The reading drops journal sidebar and affiliations from the
+            # opening, page by page, before the pages are joined (cards and
+            # the other tracks keep the unfiltered text).
+            from ..audio.front_matter import strip_front_matter_pages
             from .section_classifier import join_pages
 
-            full_content = (
-                main_content_text
-                if main_content_text is not None
-                else join_pages([f.read_text() for f in cleaned_files])
+            reading_files = (
+                main_content_files if main_content_files is not None else cleaned_files
+            )
+            full_content = join_pages(
+                strip_front_matter_pages([f.read_text() for f in reading_files], model)
             )
             reading_audio_path = (
                 self.output_base / f"{self.audio_prefix}-reading-audio.mp3"
@@ -2527,6 +2581,42 @@ The graph demonstrates that smaller learning rates lead to slower but more stabl
                     reading_collector.chunk_fidelities,
                     reading_collector.acronym_findings,
                     self.output_base / "reading-correctness-assessment.json",
+                )
+            # Report-only checks on the reading's source: text the OCR lost
+            # relative to the PDF, and sentences repeated more often than the
+            # PDF repeats them. Both signal bad OCR or earlier processing.
+            from ..audio.reading_checks import (
+                check_reading_source,
+                pdf_text,
+                write_reading_source_checks,
+            )
+
+            source_pdf = getattr(self, "source_pdf_path", None)
+            transcript_path = (
+                self.output_base
+                / "full_read"
+                / f"{reading_audio_path.stem}_transcript.md"
+            )
+            source_checks = check_reading_source(
+                "\n\n".join(f.read_text() for f in reading_files),
+                pdf_text(Path(source_pdf)) if source_pdf else None,
+                transcript_path.read_text(),
+            )
+            write_reading_source_checks(
+                source_checks, self.output_base / "reading-source-checks.json"
+            )
+            if (
+                source_checks.excess_repeats_in_ocr
+                or source_checks.missing_fraction > 0.08
+            ):
+                logger.warning(
+                    "Reading source checks: %d of %d PDF sentences missing from "
+                    "the OCR (%.1f%%); %d sentences repeated more often than in "
+                    "the PDF -- see reading-source-checks.json",
+                    len(source_checks.missing_from_ocr),
+                    source_checks.pdf_sentences,
+                    100 * source_checks.missing_fraction,
+                    source_checks.excess_repeats_in_ocr,
                 )
             print(f"Generated reading audio: {reading_audio_path.name}")
 
