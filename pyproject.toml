@@ -7,7 +7,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "swanki"
 version = "2.29.1"
-description = "An example package"
+description = "Turn PDFs, papers and book chapters into Anki flashcards with summary, lecture and reading audio"
 readme = "README.md"
 authors = [{ name = "Michael Volk", email = "michaeljvolk7@gmail.com" }]
 license = "MIT"
@@ -15,7 +15,7 @@ classifiers = [
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
 ]
-keywords = ["An example package", "starving artist"]
+keywords = ["anki", "flashcards", "spaced repetition", "pdf", "ocr", "text-to-speech", "zotero", "audiobookshelf"]
 requires-python = ">=3.13"
 dependencies = [
     "python-dotenv",
@@ -103,30 +103,34 @@ version_variables = [
     "swanki/__version__.py:__version__",
 ]
 branch = "main"
-upload_to_pypi = "true"
-commit_parser = "scipy"
+# Built inside the semantic-release action on a release-producing push; the
+# publish steps in .github/workflows/semantic-release.yaml then upload dist/* to
+# the GitHub release and to PyPI (trusted publishing, no token). `upload_to_pypi`
+# was a python-semantic-release v7 option that later versions ignore, which is
+# why PyPI sat at 2.0.0 while GitHub tags reached v2.29.1.
+build_command = "python -m pip install build && python -m build"
+# The conventional parser reads the `type(scope): subject` form the repo writes.
+# The `scipy` parser used until 2026-11-27 accepts only `TAG: subject`, so none
+# of the 79 commits after v2.29.1 produced a release.
+commit_parser = "conventional"
 
 [tool.semantic_release.commit_parser_options]
+# A version bump is a deliberate act, never a side effect of landing work
+# (notes/versioning.md). Only two tags bump: REL (minor, a source release) and
+# PATCH (patch, a small correction that has to reach PyPI). "!" after the type or
+# a "BREAKING CHANGE:" paragraph on any tag forces a major. Everything else,
+# feat and fix included, parses with no bump, so main stays "latest" between
+# releases. Tags are case-sensitive; both spellings in the history are listed.
+minor_tags = ["REL"]
+patch_tags = ["PATCH"]
 allowed_tags = [
-    "API",
-    "DEP",
-    "ENH",
-    "REV",
-    "BUG",
-    "MAINT",
-    "BENCH",
-    "BLD",
-    "DEV",
-    "DOC",
-    "STY",
-    "TST",
-    "REL",
-    "FEAT",
-    "TEST",
+    "REL", "PATCH",
+    "feat", "fix", "perf", "docs", "notes", "plan", "chore", "test", "style",
+    "refactor", "build", "ci",
+    "FEAT", "FIX", "ENH", "BUG", "MAINT", "DOC", "DOCS", "TST", "TEST", "STY",
+    "DEP", "REV", "BLD", "DEV", "BENCH", "API",
 ]
-major_tags = ["API"]
-minor_tags = ["DEP", "DEV", "ENH", "REV", "FEAT"]
-patch_tags = ["BLD", "BUG", "MAINT"]
+default_bump_level = 0
 
 [tool.mypy]
 python_version = "3.13"
