@@ -890,17 +890,22 @@ class AnkiProcessor:
         int or None
             Note ID if successful, None if failed
         """
-        note = {
+        note: dict[str, Any] = {
             "deckName": deck_name,
             "modelName": model_name,
             "fields": fields,
             "tags": tags,
         }
 
+        payload: dict[str, Any] = {
+            "action": "addNote",
+            "version": 6,
+            "params": {"note": note},
+        }
         try:
             response = requests.post(
                 self.url,
-                json={"action": "addNote", "version": 6, "params": {"note": note}},
+                json=payload,
             )
             result = response.json()
             if result.get("error"):

@@ -9,6 +9,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The deploy step pushes the built site to the `pages` branch.
+    permissions:
+      contents: write
     steps:
     - name: Checkout source
       uses: actions/checkout@v4
