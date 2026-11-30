@@ -1,0 +1,51 @@
+<h1 id="sync"><a aria-hidden="true" class="anchor-heading icon-link" href="#sync"></a>Sync</h1>
+<h2 id="20260609---zotero---disk-audio-sync-port-of-scriptsswanki_abs_syncpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---zotero---disk-audio-sync-port-of-scriptsswanki_abs_syncpy"></a>2026.06.09 - Zotero -> disk audio sync (port of scripts/swanki_abs_sync.py)</h2>
+<p>Near-verbatim port of the deleted <code>scripts/swanki_abs_sync.py</code> (see
+<a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a> for its history). The load-bearing idempotency
+rules are preserved exactly: skip mp3s whose timestamped+hashed filename is
+already on disk; replace stale same-<code>(key, audio_type)</code> files on republish
+(otherwise ABS shows both as separate chapters); skip Zotero attachments whose
+file is missing (stale metadata) with a warning instead of aborting.</p>
+<ul>
+<li><code>replace_stale</code> is factored out so the targeted refresh's local-file drop
+reuses the same replacement rule as the zip-extract path.</li>
+<li>The Zotero client now comes from <code>make_zotero_client</code> (hardened read
+timeout) instead of a bare <code>zotero.Zotero</code>.</li>
+<li><code>MP3_PATTERN</code> gained a named <code>ts</code> group so newest-per-(key, type) selection
+can sort republishes without re-parsing.</li>
+</ul>
+<h2 id="20260820---fall-through-cards-only-zips-to-the-newest-audio-bearing-bundle"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260820---fall-through-cards-only-zips-to-the-newest-audio-bearing-bundle"></a>2026.08.20 - Fall through cards-only zips to the newest audio-bearing bundle</h2>
+<p>Standing up the <code>mv-rp</code> projection surfaced a silent data loss: MV-RP came out
+missing Hamming CH04-CH10 in all three audio types while <code>michaelvolk</code> looked
+complete. Cause is upstream of this module -- <code>latest_zips</code> keeps only the
+newest zip per content-prefix, and the 2026.08.17 correctness-gate re-runs
+(<code>ecea5d4</code>) emitted <strong>cards-only</strong> zips (one <code>.apkg</code>, no mp3s) for exactly
+those chapters. A fresh projection therefore extracted nothing for them; the
+existing tree only looked fine because it had extracted the audio months
+earlier and nothing deletes it.</p>
+<p><code>sync_projection</code> now walks <code>zips_by_prefix</code> (see <a href="/Dendron-Template/notes/y5xkew19psckx3cbn44a2y7">Artifacts</a>)
+newest-first and stops at the first bundle that actually carries audio.</p>
+<ul>
+<li><code>extract_audio</code> returns <code>ExtractResult(written, found)</code> instead of an int.
+<strong><code>found</code> is pre-filter and that is load-bearing</strong>: "wrote nothing" is wrong
+as a stop signal (a re-run with everything already on disk writes zero and
+would re-walk every historical zip forever), and post-filter types are wrong
+too (a lecture-only projection would never see <code>summary</code>/<code>reading</code> and would
+walk to the end of history for every chapter). Pre-filter <code>found</code> stops at
+the first audio-bearing zip in the common case -- no extra downloads -- and
+only falls through when a zip genuinely has no audio at all.</li>
+<li>A prefix with no audio-bearing zip anywhere now logs
+<code>warn: no audio-bearing zip for &#x3C;prefix></code> rather than vanishing silently.</li>
+</ul>
+<p>Backfilled MV-RP's 21 missing files by hand via <code>targeted_refresh</code> per chapter
+key before this landed; the fix is what stops it recurring on the next new
+projection.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a></li>
+<li><a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+<li><a href="/Dendron-Template/notes/y5xkew19psckx3cbn44a2y7">Artifacts</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

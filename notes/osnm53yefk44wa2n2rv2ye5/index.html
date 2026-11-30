@@ -1,0 +1,338 @@
+<!DOCTYPE html><html><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width"/><link rel="icon" href="/Dendron-Template/favicon.ico"/><title>Surgical single-card replacement + gate propagation fix</title><meta name="robots" content="index,follow"/><meta name="googlebot" content="index,follow"/><meta name="description" content="Personal knowledge space"/><meta property="og:title" content="Surgical single-card replacement + gate propagation fix"/><meta property="og:description" content="Personal knowledge space"/><meta property="og:url" content="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/osnm53yefk44wa2n2rv2ye5/"/><meta property="og:type" content="article"/><meta property="article:published_time" content="7/8/2026"/><meta property="article:modified_time" content="7/8/2026"/><link rel="canonical" href="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/osnm53yefk44wa2n2rv2ye5/"/><meta name="next-head-count" content="14"/><link rel="preload" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" as="style"/><link rel="stylesheet" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" data-n-g=""/><noscript data-n-css=""></noscript><script defer="" nomodule="" src="/Dendron-Template/_next/static/chunks/polyfills-c67a75d1b6f99dc8.js"></script><script src="/Dendron-Template/_next/static/chunks/webpack-624b11f43c1f33aa.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/framework-28c999baf2863c3d.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/main-32fc4c34b9ccfaca.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/_app-afe7bbeaba3a3d86.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/935-4dee79e80b8641c6.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/6-50972def09142ee2.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/notes/%5Bid%5D-78d472fa3b924116.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_buildManifest.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_ssgManifest.js" defer=""></script></head><body><div id="__next" data-reactroot=""><section class="ant-layout" style="width:100%;min-height:100%"><header class="ant-layout-header" style="position:fixed;isolation:isolate;z-index:1;width:100%;border-bottom:1px solid #d4dadf;height:64px;padding:0 24px 0 2px"><div class="ant-row ant-row-center" style="max-width:992px;justify-content:space-between;margin:0 auto"><div style="display:flex" class="ant-col ant-col-xs-20 ant-col-sm-4"></div><div class="ant-col gutter-row ant-col-xs-0 ant-col-sm-20 ant-col-md-20 ant-col-lg-19"><div class="ant-select ant-select-lg ant-select-auto-complete ant-select-single ant-select-allow-clear ant-select-show-search" style="width:100%"><div class="ant-select-selector"><span class="ant-select-selection-search"><input type="search" autoComplete="off" class="ant-select-selection-search-input" role="combobox" aria-haspopup="listbox" aria-owns="undefined_list" aria-autocomplete="list" aria-controls="undefined_list" aria-activedescendant="undefined_list_0" value=""/></span><span class="ant-select-selection-placeholder">For full text search please use the &#x27;?&#x27; prefix. e.g. ? Onboarding</span></div></div></div><div style="display:none;align-items:center;justify-content:center" class="ant-col ant-col-xs-4 ant-col-sm-4 ant-col-md-0 ant-col-lg-0"><span role="img" aria-label="menu" style="font-size:24px" tabindex="-1" class="anticon anticon-menu"><svg viewBox="64 64 896 896" focusable="false" data-icon="menu" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M904 160H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0 624H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0-312H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8z"></path></svg></span></div></div></header><section class="ant-layout" style="margin-top:64px;display:flex;flex-direction:row"><div class="site-layout-sidebar" style="flex:0 0 auto;width:calc(max((100% - 992px) / 2, 0px) + 200px);min-width:200px;padding-left:calc((100% - 992px) / 2)"><aside class="ant-layout-sider ant-layout-sider-dark" style="position:fixed;overflow:auto;height:calc(100vh - 64px);background-color:transparent;flex:0 0 200px;max-width:200px;min-width:200px;width:200px"><div class="ant-layout-sider-children"></div></aside></div><main class="ant-layout-content side-layout-main" style="max-width:1200px;min-width:0;display:block"><div style="padding:0 24px"><div class="main-content" role="main"><div class="ant-row"><div class="ant-col ant-col-24"><div class="ant-row" style="margin-left:-10px;margin-right:-10px"><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-24 ant-col-md-18"><div><h1 id="surgical-single-card-replacement--gate-propagation-fix"><a aria-hidden="true" class="anchor-heading icon-link" href="#surgical-single-card-replacement--gate-propagation-fix"></a>Surgical single-card replacement + gate propagation fix</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Two coupled problems. First, a <strong>capability gap</strong>: swanki can surgically edit one
+chunk of one card side (<code>edit_card_chunk</code>, PR46, stable since 2026-06-16) but has
+no first-class way to replace an ENTIRE card one-for-one — new front text, new back
+text, both audio sides regenerated, patched in place in the live headless Anki
+collection with GUID and scheduling preserved. Today that requires a full paper
+regen (expensive, re-mints card GUIDs, orphans scheduling) or hand-editing the
+collection. We want a <code>replace_card</code> orchestrator that mirrors the STABLE
+<code>card_edit</code> trio and swaps a card wholesale without a reimport.</p>
+<p>Second, a <strong>latent correctness-gate wiring bug</strong> that motivates the first real use.
+<code>generate_outputs</code> (<code>pipeline.py:1968</code>) applies <code>_apply_correctness_gate</code> to a LOCAL
+<code>cards</code> variable, correctly writes the gated list to <code>cards-plain.md</code> and the first
+<code>.apkg</code>, but <strong>returns only a <code>paths</code> dict</strong> (<code>pipeline.py:2089</code>). All three call
+sites (<code>533</code> full, <code>337</code> solution_manual, <code>359</code> glossary) keep their pre-gate
+<code>all_cards</code> and pass it onward — so <code>generate_audio</code> (<code>cards-with-audio.md</code>, line
+<code>2450</code>), the stage-9b apkg re-export, and <code>send_to_anki</code> all ship the UNcorrected
+cards. Cards the gate dropped or that were meant to be corrected still reach Anki.
+This shipped 5 wrong alcamo cards (CH01, CH03, CH04 x2, CH05). The fix makes the
+gate's kept list the single source of truth; <code>replace_card</code> then cleans up the 5
+already-live cards without a full regen.</p>
+<p>Scope boundary: <code>replace_card</code> is a <strong>live-collection patch only</strong> — <code>updateNoteFields</code></p>
+<ul>
+<li><code>storeMediaFile</code> + one AnkiWeb <code>sync</code>. It deliberately does NOT re-export a full
+<code>.apkg</code> to Zotero; that GUID-divergence boundary stays paused (see
+<code>project_card_unify_regen</code>). No ABS step: per-card complementary audio ships inside
+the apkg <code>[sound:]</code>, not an ABS projection.</li>
+</ul>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/audio/card_replace.py</code></td><td>NEW</td><td>Thin orchestrator: locate live note, regen both sides, rebuild fields, patch collection, update md files</td><td>n-a</td></tr><tr><td><code>scripts/swanki_replace_card.py</code></td><td>NEW</td><td>SLURM CLI; mirrors <code>swanki_card_edit.py</code> (Fish ref setup, <code>build_fish_tts_kwargs</code>, <code>swap_anki_media</code>)</td><td>n-a</td></tr><tr><td><code>scripts/swanki_replace_card.sbatch</code></td><td>NEW</td><td>In-job Fish bring-up; mirrors <code>swanki_card_edit.sbatch</code></td><td>n-a</td></tr><tr><td><code>tests/test_audio_card_replace.py</code></td><td>NEW</td><td>Unit tests mirroring <code>test_audio_card_edit.py</code> (patch TTS/combine)</td><td>n-a</td></tr><tr><td><code>notes/swanki.audio.card_replace.md</code></td><td>NEW</td><td>Paired dendron note for the orchestrator</td><td>n-a</td></tr><tr><td><code>notes/scripts.swanki_replace_card.md</code></td><td>NEW</td><td>Paired dendron note for the CLI</td><td>n-a</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>MODIFY</td><td><code>generate_outputs</code> returns the kept list; reassign <code>all_cards</code> at <code>337</code>/<code>359</code>/<code>533</code></td><td>in-flux</td></tr><tr><td><code>swanki/audio/card_edit.py</code></td><td>REFERENCE</td><td>Reuse <code>_whole_side_retts</code> (111-173) via <code>edit_card_chunk</code> whole-side fallback (176) with explicit <code>new_text</code></td><td>stable</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>REFERENCE</td><td>Manifest + filename shape: <code>{key}_{uuid}_{side}.mp3</code>, <code>card_chunks/{uuid}_manifest.json</code> (367-591)</td><td>stable</td></tr><tr><td><code>swanki/audio/comment_edit.py</code></td><td>REFERENCE</td><td><code>edit_chunk</code>, <code>_SPEED_BY_AUDIO_TYPE</code> (card=1.6)</td><td>stable</td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>REFERENCE</td><td><code>text_to_speech</code>, <code>chunk_text</code>, <code>append_chunk_pause</code>, <code>combine_audio</code>, <code>ensure_fish_speech_reference</code></td><td>stable</td></tr><tr><td><code>swanki/processing/anki_processor.py</code></td><td>REFERENCE</td><td>Import <code>prepare_for_anki</code> (540); <code>process_content</code> (470) — both pure, do NOT modify</td><td>stable-but-note-stale</td></tr><tr><td><code>swanki/delivery/targets/anki.py</code></td><td>REFERENCE</td><td><code>ankiconnect_call</code> (57, fail-fast), <code>default_ankiconnect_url</code> (109)</td><td>stable</td></tr><tr><td><code>scripts/swanki_audio_edit.py</code></td><td>REFERENCE</td><td><code>build_fish_tts_kwargs</code> source pattern</td><td>stable</td></tr><tr><td><code>swanki/models/cards.py</code></td><td>REFERENCE</td><td><code>to_md</code> citation prefix (1072-1083); <code>model_copy</code> preserves <code>card_id</code></td><td>in-flux</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Fix the gate bug by RETURNING the kept list, not by hoisting a second gate
+call.</strong> <code>generate_outputs</code> already runs <code>_apply_correctness_gate</code> internally at
+the correct point (before any markdown/apkg is written). Make it <code>return outputs, cards</code> (or attach the kept list to the returned structure) and reassign
+<code>all_cards = ...</code> at all three call sites. Rejected: calling the gate a second
+time in <code>run()</code> before <code>generate_audio</code>. The gate is <strong>non-idempotent</strong> — it
+fires parallel LLM calls (cost), and it clobbers <code>correctness-assessment.json</code>.
+A second call would double-charge and could yield a different filtered set,
+diverging <code>cards-plain.md</code> from <code>cards-with-audio.md</code>. Running it exactly once
+and threading its output is the only consistent fix.</p>
+</li>
+<li>
+<p><strong><code>replace_card</code> is a live-collection patch, never <code>importPackage</code>.</strong> Anki GUID
+is <code>sha256(Front, Back, Feedback)</code>. <code>updateNoteFields</code> freezes the OLD note's
+GUID onto NEW content; the note keeps its <code>id</code>/GUID/scheduling. If we instead
+rebuilt an apkg and <code>importPackage</code>d it, the recomputed GUID would differ from
+the frozen one and Anki would treat the corrected card as a NEW note — orphaning
+review history as a duplicate. So the replace path is strictly <code>updateNoteFields</code></p>
+<ul>
+<li><code>storeMediaFile</code> (x2) + one <code>sync</code>, and it does NOT re-export/re-sync a full
+apkg to Zotero (that is the deliberately-paused unify-regen boundary). It DOES
+patch <code>cards-with-audio.md</code> / <code>cards-plain.md</code> on disk via <code>model_copy</code> (safe:
+uuid preserved, no GUID recompute happens from a markdown edit alone).</li>
+</ul>
+</li>
+<li>
+<p><strong>Reuse the whole-side re-TTS path once per side; do not add a both-sides
+helper.</strong> <code>edit_card_chunk(..., new_text=...)</code> already falls back to
+<code>_whole_side_retts</code> when a side has no editable tts chunks, and <code>_whole_side_retts</code>
+honors an explicit <code>new_text</code> that overrides the recovered transcript. Call it
+twice (front, then back) with the new text for each side. Rejected: writing a new
+<code>regen_both_sides</code> helper — it would duplicate the STABLE PR46 chunk/pause/preprocess/
+citation-prepend/<code>combine_audio(crossfade_ms=0)</code> assembly. Back <code>.chunks</code> can be
+empty; always pass <code>new_text</code> so the fallback never tries to recover a transcript.
+This absorbs the retired <code>regen_card_audio_side.py</code> stopgap — do not resurrect it.</p>
+</li>
+<li>
+<p><strong>Rebuild Front and Back fields INDEPENDENTLY via imported <code>prepare_for_anki</code>.</strong>
+<code>prepare_for_anki</code> extracts <code>[audio-front]</code>/<code>[audio-back]</code> markdown links, runs
+<code>process_content</code>, then appends <code>[sound:basename]</code> at the end. If handed one
+combined card string it would append BOTH sound tags to a single field. So build
+the front md (carrying <code>[audio-front](...)</code> + the <code>@citation:</code> prefix) and the
+back md (carrying <code>[audio-back](...)</code>, NO citation prefix) separately, call
+<code>prepare_for_anki</code> on each, and map to the note's Front / Back fields. Note:
+<code>process_content</code> leaves newlines literal (no <code>&#x3C;br></code> conversion) and passes
+remote <code>&#x3C;img src></code> through verbatim — do NOT reimplement md->html; just import the
+pure function.</p>
+</li>
+<li>
+<p><strong>Locate the live note by uuid-regex, assert exactly one match.</strong> The mp3
+filenames embed the card uuid (<code>{key}_{uuid}_front.mp3</code>), which appears inside
+the field's <code>[sound:...]</code> tag. Query <code>findNotes</code> with <code>Front:re:{uuid}</code> /
+<code>Back:re:{uuid}</code>, assert the hit count is exactly 1 (fail on 0 or >1), confirm via
+<code>notesInfo</code>. Rejected as the only path: requiring the caller to pass a numeric
+note-id — brittle and unknowable from the manifest alone. But we DO accept an
+optional <code>--note-id</code> override for the text-only degrade case, where no <code>[sound:]</code>
+uuid exists in the field to match on.</p>
+</li>
+<li>
+<p><strong><code>storeMediaFile</code> under the byte-stable uuid filename; never mint a new uuid.</strong>
+Filenames embed the uuid, not the text, so re-TTS overwrites <code>{key}_{uuid}_side.mp3</code>
+in place and <code>storeMediaFile</code> overwrites the collection media entry under the same
+basename — the <code>[sound:]</code> tag in the field stays valid without a rename. Minting a
+new uuid for a replacement would strand the old media and force a field rewrite for
+no benefit.</p>
+</li>
+<li>
+<p><strong>Reuse <code>ankiconnect_call</code> (fail-fast), not the <code>AnkiProcessor</code> try/except
+wrappers.</strong> <code>delivery/targets/anki.ankiconnect_call</code> raises on any error (per repo
+fail-fast rule). The <code>AnkiProcessor</code> methods wrap AnkiConnect in try/except; we do
+not touch or call those. Feedback field (ord 2) MUST be present in the Basic note's
+fields dict passed to <code>updateNoteFields</code> or AnkiConnect rejects — preserve the
+existing Feedback verbatim (do not regenerate it).</p>
+</li>
+<li>
+<p><strong>Branch on manifest existence.</strong> Manifest present (<code>card_chunks/{uuid}_manifest.json</code>):
+full audio + field regen. Manifest absent: text-only field update, and require
+<code>--note-id</code> (no uuid <code>[sound:]</code> to match). This keeps the tool usable for
+audio-less cards without special-casing inside the audio path.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><code>card_replace.py</code> is a <strong>thin orchestrator over stable parts</strong>. The public entry —
+<code>replace_card(card_manifest_path, *, new_front_text, new_back_text, note_id=None, citation_key, tts_kwargs, ankiconnect_url, ...)</code> — executes in this order:</p>
+<ol>
+<li><strong>Load + validate.</strong> Parse the nested manifest; derive <code>audio_dir = manifest.parent.parent</code>, uuid = <code>manifest["card_id"]</code>. Assert the front/back mp3
+paths resolve. <code>ensure_fish_speech_reference</code> + a Fish health-gate before any TTS.</li>
+<li><strong>Regen both sides.</strong> Call the <code>card_edit</code> whole-side re-TTS path once per side
+with explicit <code>new_text</code> (front = <code>new_front_text</code>, back = <code>new_back_text</code>). Front
+re-prepends the citation audio; back does not. Both use <code>combine_audio(crossfade_ms=0)</code>
+and speed 1.6. Side mp3s are overwritten in place under their uuid filenames.</li>
+<li><strong>Rebuild fields.</strong> Construct front md (<code>@{citation_key}: {new_front_text}</code> +
+<code>[audio-front]({front_mp3})</code>) and back md (<code>{new_back_text}</code> +
+<code>[audio-back]({back_mp3})</code>) independently; run each through the imported
+<code>prepare_for_anki</code>. Preserve the existing Feedback field from <code>notesInfo</code>.</li>
+<li><strong>Locate the note.</strong> If <code>note_id</code> was passed, use it; else <code>findNotes</code> on
+<code>Front:re:{uuid} OR Back:re:{uuid}</code>, assert exactly one, confirm via <code>notesInfo</code>.</li>
+<li><strong>Patch collection.</strong> <code>updateNoteFields</code> with the full <code>{Front, Back, Feedback}</code>
+dict (whole-field overwrite). Then <code>storeMediaFile</code> each mp3 under its uuid
+basename (read bytes, base64).</li>
+<li><strong>Update on-disk md.</strong> Load the card from <code>cards-plain.md</code>/<code>cards-with-audio.md</code>
+by uuid, <code>model_copy</code> with new front/back text (uuid preserved), rewrite both
+files. This keeps the markdown source of truth consistent with the live note.</li>
+<li><strong>One AnkiWeb <code>sync</code>.</strong></li>
+</ol>
+<p>Text-only degrade (no manifest): skip steps 1-2 and the audio parts of 3/5; require
+<code>note_id</code>; <code>updateNoteFields</code> with rebuilt text-only fields; one <code>sync</code>.</p>
+<p><code>swanki_replace_card.py</code> mirrors <code>swanki_card_edit.py</code>: arg parsing, <code>build_fish_tts_kwargs</code>,
+<code>ensure_fish_speech_reference</code>, <code>swap_anki_media</code> helper, then calls <code>replace_card</code>.
+<code>swanki_replace_card.sbatch</code> mirrors <code>swanki_card_edit.sbatch</code>: brings up in-job Fish
+on the single allocated GPU (<code>apptainer --nv</code>), <code>COMPILE=0</code> (short edit, compile cost
+not amortized), teardown via a bash <code>trap</code> (not the SLURM epilog).</p>
+<p><strong>Out of scope:</strong> retuning the correctness gate (factual-only high-acceptance is a
+documented rule — the bug is wiring, not judgment); full-apkg re-export or Zotero
+re-sync; ABS refresh; any new TTS engine; minting new card ids; touching the
+<code>AnkiProcessor</code> try/except wrappers or <code>process_content</code>/<code>prepare_for_anki</code> internals.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong>GUID content-hash divergence</strong> — full-apkg re-export recomputes
+<code>sha256(Front,Back,Feedback)</code> and <code>importPackage</code> orphans scheduling; sidestep +
+rationale in Decision 2.</li>
+<li><strong><code>updateNoteFields</code> overwrites the whole field.</strong> Partial edits are impossible;
+rebuild the complete field HTML including the <code>[sound:]</code>/<code>&#x3C;img></code> tags via
+<code>prepare_for_anki</code>. Sidestep: always construct the full field string.</li>
+<li><strong><code>prepare_for_anki</code> appends BOTH sound tags to one string</strong> — build Front and Back
+md separately, one <code>[audio-*]</code> link each (Decision 4).</li>
+<li><strong><code>process_content</code> leaves newlines literal</strong> (no <code>&#x3C;br></code>) — reuse the pure function
+unchanged, do not reimplement md->html (Decision 4).</li>
+<li><strong>Empty back <code>.chunks</code></strong> — always pass <code>new_text</code> so the whole-side fallback re-TTS
+without needing transcript recovery (Decision 3).</li>
+<li><strong>Citation prefix + audio prepend are front-only; <code>crossfade_ms=0</code></strong> — branch on
+side in both field build and the re-TTS call (Decision 4, Approach step 2).</li>
+<li><strong>Note-match ambiguity</strong> — uuid-regex must assert exactly 1 hit (0 or >1 hard-fail);
+confirm via <code>notesInfo</code>, allow <code>--note-id</code> override (Decision 5).</li>
+<li><strong>Byte-stable filenames only</strong> — never mint a new uuid; overwrite
+<code>{key}_{uuid}_side.mp3</code> so <code>storeMediaFile</code> and the <code>[sound:]</code> tag stay valid
+(Decision 6).</li>
+<li><strong>Fish readiness.</strong> <code>ensure_fish_speech_reference</code> + health-gate before TTS;
+<code>COMPILE=0</code> for short edits.</li>
+<li><strong>SLURM epilog reaps GPU procs on job end.</strong> In-job Fish sidesteps cross-job kills;
+tear Fish down via a bash <code>trap</code> in the sbatch, not the epilog.</li>
+<li><strong>Manifest-absent path</strong> — requires <code>--note-id</code>, text-only field update (Decision 8).</li>
+<li><strong>Feedback field (ord 2) required</strong> in the <code>updateNoteFields</code> fields dict or
+AnkiConnect rejects; preserve the existing value, do not regenerate it (Decision 7).</li>
+<li><strong>Issue <code>#22</code>: remote <code>&#x3C;img></code> URLs pass through <code>process_content</code> verbatim.</strong> A
+replaced field can inherit an unbundled remote Mathpix image reference; note the
+risk, do not solve it here.</li>
+<li><strong>Unpinned deps</strong> (pydantic>=2, pydantic-ai>=0.1, requests unpinned,
+requires-python>=3.13). Verify against installed versions rather than trusting
+floors when running tests locally.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><strong>Unit tests (<code>tests/test_audio_card_replace.py</code>, NEW):</strong> mirror
+<code>tests/test_audio_card_edit.py</code> — patch <code>text_to_speech</code> and <code>combine_audio</code> so NO
+Fish/TTS runs in tests. Cover: (a) both-sides regen calls the whole-side re-TTS
+path with explicit <code>new_text</code> per side; (b) Front field carries <code>@citation:</code> prefix
+<ul>
+<li>one <code>[sound:front]</code>, Back field has no prefix + one <code>[sound:back]</code>; (c)
+uuid-regex note-match asserts exactly one, raises on 0/>1; (d) <code>updateNoteFields</code>
+fields dict includes Feedback (preserved); (e) manifest-absent degrades to text-only
+and requires <code>note_id</code>; (f) <code>cards-plain.md</code>/<code>cards-with-audio.md</code> updated via
+<code>model_copy</code> with uuid preserved.</li>
+</ul>
+</li>
+<li><strong>Gate regression (<code>tests/test_card_correctness.py</code>, extend):</strong> assert that after
+<code>generate_outputs</code>, the reassigned <code>all_cards</code> equals the gated kept list, and that
+<code>cards-with-audio.md</code> + the note pushed to Anki reflect the gated list (not the
+pre-gate <code>all_cards</code>). Assert the gate runs exactly once (no second invocation).</li>
+<li><strong>Commands:</strong>
+<ul>
+<li><code>~/opt/miniconda3/envs/swanki/bin/Swanki python -m pytest tests/test_audio_card_replace.py tests/test_card_correctness.py -q</code></li>
+<li><code>mypy</code> on changed files: <code>swanki/audio/card_replace.py swanki/pipeline/pipeline.py scripts/swanki_replace_card.py</code></li>
+<li><code>ruff check</code> on the same changed files.</li>
+</ul>
+</li>
+<li><strong>Manual smoke:</strong> the FIRST real run is the 5 mis-shipped alcamo cards (CH01, CH03,
+CH04 x2, CH05). Before running, verify each of the 5 has a comp-audio manifest
+(<code>card_chunks/{uuid}_manifest.json</code> present -> audio+field path) vs text-only
+(<code>--note-id</code> required). Run one card end-to-end via <code>swanki_replace_card.sbatch</code>
+against SLURM in-job Fish, confirm the note updates in place (same id/GUID/scheduling),
+media overwrites under the uuid filename, and one AnkiWeb sync lands.</li>
+</ul>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li><strong>Text-only match</strong> — defaulting to requiring <code>--note-id</code> when no manifest exists,
+unless told otherwise.</li>
+<li><strong>Feedback field</strong> — defaulting to preserving the existing Feedback on replace (not
+regenerating), unless told otherwise.</li>
+<li><strong>Zotero backup apkg</strong> — defaulting to leaving <code>replace_card</code> live-only and letting
+the Zotero backup apkg lag until a separate deliberate re-export, unless told otherwise.</li>
+<li><strong>ABS</strong> — defaulting to no ABS step (comp audio ships inside the apkg <code>[sound:]</code>,
+not an ABS projection), unless told otherwise.</li>
+<li><strong>Alcamo pre-flight</strong> — defaulting to verifying each of the 5 cards' manifest/audio
+presence before the first run rather than assuming all 5 are audio-backed, unless
+told otherwise.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/hrgpekoh09ylrxvjuhdufoc">Swanki_replace_card</a></li>
+<li><a href="/Dendron-Template/notes/b6rige2nzfcmz777j7m15wh">Card_replace</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul></div></div><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-0 ant-col-md-6"><div><div class=""><div class="ant-anchor-wrapper dendron-toc" style="max-height:calc(100vh - 64px);z-index:1"><div class="ant-anchor"><div class="ant-anchor-ink"><span class="ant-anchor-ink-ball"></span></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#context" title="Context">Context</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#relevant-files" title="Relevant Files">Relevant Files</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#key-design-decisions" title="Key Design Decisions">Key Design Decisions</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#approach" title="Approach">Approach</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#gotchas" title="Gotchas">Gotchas</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#verification" title="Verification">Verification</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#open-questions" title="Open Questions">Open Questions</a></div></div></div></div></div></div></div></div></div></div></div><div class="ant-divider ant-divider-horizontal" role="separator"></div><footer class="ant-layout-footer" style="padding:0 24px 24px"></footer></main></section></section></div><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"note":{"id":"osnm53yefk44wa2n2rv2ye5","title":"Surgical single-card replacement + gate propagation fix","desc":"","updated":1783473071229,"created":1783473071229,"custom":{},"fname":"plan.surgical-card-replacement.2026.07.07","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"aa4c0b6823ceaf907ea1473818f26021","links":[{"from":{"id":"hrgpekoh09ylrxvjuhdufoc","fname":"scripts.swanki_replace_card","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":7,"column":1,"offset":286},"end":{"line":7,"column":46,"offset":331},"indent":[]},"value":"plan.surgical-card-replacement.2026.07.07","alias":"plan.surgical-card-replacement.2026.07.07"},{"from":{"id":"b6rige2nzfcmz777j7m15wh","fname":"swanki.audio.card_replace","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":8,"column":33,"offset":441},"end":{"line":8,"column":78,"offset":486},"indent":[]},"value":"plan.surgical-card-replacement.2026.07.07","alias":"plan.surgical-card-replacement.2026.07.07"},{"from":{"id":"gc296t2rsgc6sx28n224rgq","fname":"swanki.pipeline.pipeline","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":18,"column":29,"offset":1214},"end":{"line":18,"column":74,"offset":1259},"indent":[]},"value":"plan.surgical-card-replacement.2026.07.07","alias":"plan.surgical-card-replacement.2026.07.07"},{"from":{"id":"swk22wk5planservsync27a","fname":"user.mjvolk3.swanki.tasks.weekly.2026.22","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":98,"column":1078,"offset":20676},"end":{"line":98,"column":1123,"offset":20721},"indent":[]},"value":"plan.surgical-card-replacement.2026.07.07","alias":"plan.surgical-card-replacement.2026.07.07"},{"from":{"id":"swk22wk5planservsync27a","fname":"user.mjvolk3.swanki.tasks.weekly.2026.22","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":99,"column":768,"offset":21551},"end":{"line":99,"column":813,"offset":21596},"indent":[]},"value":"plan.surgical-card-replacement.2026.07.07","alias":"plan.surgical-card-replacement.2026.07.07"}],"anchors":{"context":{"type":"header","text":"Context","value":"context","line":8,"column":0,"depth":2},"relevant-files":{"type":"header","text":"Relevant Files","value":"relevant-files","line":38,"column":0,"depth":2},"key-design-decisions":{"type":"header","text":"Key Design Decisions","value":"key-design-decisions","line":58,"column":0,"depth":2},"approach":{"type":"header","text":"Approach","value":"approach","line":131,"column":0,"depth":2},"gotchas":{"type":"header","text":"Gotchas","value":"gotchas","line":172,"column":0,"depth":2},"verification":{"type":"header","text":"Verification","value":"verification","line":207,"column":0,"depth":2},"open-questions":{"type":"header","text":"Open Questions","value":"open-questions","line":233,"column":0,"depth":2}},"children":[],"parent":"8p0rou0wrtfxro87ibugqbm","data":{}},"body":"\u003ch1 id=\"surgical-single-card-replacement--gate-propagation-fix\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#surgical-single-card-replacement--gate-propagation-fix\"\u003e\u003c/a\u003eSurgical single-card replacement + gate propagation fix\u003c/h1\u003e\n\u003ch2 id=\"context\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#context\"\u003e\u003c/a\u003eContext\u003c/h2\u003e\n\u003cp\u003eTwo coupled problems. First, a \u003cstrong\u003ecapability gap\u003c/strong\u003e: swanki can surgically edit one\nchunk of one card side (\u003ccode\u003eedit_card_chunk\u003c/code\u003e, PR46, stable since 2026-06-16) but has\nno first-class way to replace an ENTIRE card one-for-one — new front text, new back\ntext, both audio sides regenerated, patched in place in the live headless Anki\ncollection with GUID and scheduling preserved. Today that requires a full paper\nregen (expensive, re-mints card GUIDs, orphans scheduling) or hand-editing the\ncollection. We want a \u003ccode\u003ereplace_card\u003c/code\u003e orchestrator that mirrors the STABLE\n\u003ccode\u003ecard_edit\u003c/code\u003e trio and swaps a card wholesale without a reimport.\u003c/p\u003e\n\u003cp\u003eSecond, a \u003cstrong\u003elatent correctness-gate wiring bug\u003c/strong\u003e that motivates the first real use.\n\u003ccode\u003egenerate_outputs\u003c/code\u003e (\u003ccode\u003epipeline.py:1968\u003c/code\u003e) applies \u003ccode\u003e_apply_correctness_gate\u003c/code\u003e to a LOCAL\n\u003ccode\u003ecards\u003c/code\u003e variable, correctly writes the gated list to \u003ccode\u003ecards-plain.md\u003c/code\u003e and the first\n\u003ccode\u003e.apkg\u003c/code\u003e, but \u003cstrong\u003ereturns only a \u003ccode\u003epaths\u003c/code\u003e dict\u003c/strong\u003e (\u003ccode\u003epipeline.py:2089\u003c/code\u003e). All three call\nsites (\u003ccode\u003e533\u003c/code\u003e full, \u003ccode\u003e337\u003c/code\u003e solution_manual, \u003ccode\u003e359\u003c/code\u003e glossary) keep their pre-gate\n\u003ccode\u003eall_cards\u003c/code\u003e and pass it onward — so \u003ccode\u003egenerate_audio\u003c/code\u003e (\u003ccode\u003ecards-with-audio.md\u003c/code\u003e, line\n\u003ccode\u003e2450\u003c/code\u003e), the stage-9b apkg re-export, and \u003ccode\u003esend_to_anki\u003c/code\u003e all ship the UNcorrected\ncards. Cards the gate dropped or that were meant to be corrected still reach Anki.\nThis shipped 5 wrong alcamo cards (CH01, CH03, CH04 x2, CH05). The fix makes the\ngate's kept list the single source of truth; \u003ccode\u003ereplace_card\u003c/code\u003e then cleans up the 5\nalready-live cards without a full regen.\u003c/p\u003e\n\u003cp\u003eScope boundary: \u003ccode\u003ereplace_card\u003c/code\u003e is a \u003cstrong\u003elive-collection patch only\u003c/strong\u003e — \u003ccode\u003eupdateNoteFields\u003c/code\u003e\u003c/p\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003estoreMediaFile\u003c/code\u003e + one AnkiWeb \u003ccode\u003esync\u003c/code\u003e. It deliberately does NOT re-export a full\n\u003ccode\u003e.apkg\u003c/code\u003e to Zotero; that GUID-divergence boundary stays paused (see\n\u003ccode\u003eproject_card_unify_regen\u003c/code\u003e). No ABS step: per-card complementary audio ships inside\nthe apkg \u003ccode\u003e[sound:]\u003c/code\u003e, not an ABS projection.\u003c/li\u003e\n\u003c/ul\u003e\n\u003ch2 id=\"relevant-files\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#relevant-files\"\u003e\u003c/a\u003eRelevant Files\u003c/h2\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003ePath\u003c/th\u003e\u003cth\u003eAction\u003c/th\u003e\u003cth\u003ePurpose\u003c/th\u003e\u003cth\u003eStance\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/card_replace.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eThin orchestrator: locate live note, regen both sides, rebuild fields, patch collection, update md files\u003c/td\u003e\u003ctd\u003en-a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/swanki_replace_card.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eSLURM CLI; mirrors \u003ccode\u003eswanki_card_edit.py\u003c/code\u003e (Fish ref setup, \u003ccode\u003ebuild_fish_tts_kwargs\u003c/code\u003e, \u003ccode\u003eswap_anki_media\u003c/code\u003e)\u003c/td\u003e\u003ctd\u003en-a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/swanki_replace_card.sbatch\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eIn-job Fish bring-up; mirrors \u003ccode\u003eswanki_card_edit.sbatch\u003c/code\u003e\u003c/td\u003e\u003ctd\u003en-a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etests/test_audio_card_replace.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eUnit tests mirroring \u003ccode\u003etest_audio_card_edit.py\u003c/code\u003e (patch TTS/combine)\u003c/td\u003e\u003ctd\u003en-a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003enotes/swanki.audio.card_replace.md\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003ePaired dendron note for the orchestrator\u003c/td\u003e\u003ctd\u003en-a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003enotes/scripts.swanki_replace_card.md\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003ePaired dendron note for the CLI\u003c/td\u003e\u003ctd\u003en-a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/pipeline.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e\u003ccode\u003egenerate_outputs\u003c/code\u003e returns the kept list; reassign \u003ccode\u003eall_cards\u003c/code\u003e at \u003ccode\u003e337\u003c/code\u003e/\u003ccode\u003e359\u003c/code\u003e/\u003ccode\u003e533\u003c/code\u003e\u003c/td\u003e\u003ctd\u003ein-flux\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/card_edit.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eReuse \u003ccode\u003e_whole_side_retts\u003c/code\u003e (111-173) via \u003ccode\u003eedit_card_chunk\u003c/code\u003e whole-side fallback (176) with explicit \u003ccode\u003enew_text\u003c/code\u003e\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/card.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eManifest + filename shape: \u003ccode\u003e{key}_{uuid}_{side}.mp3\u003c/code\u003e, \u003ccode\u003ecard_chunks/{uuid}_manifest.json\u003c/code\u003e (367-591)\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/comment_edit.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003eedit_chunk\u003c/code\u003e, \u003ccode\u003e_SPEED_BY_AUDIO_TYPE\u003c/code\u003e (card=1.6)\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/_common.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003etext_to_speech\u003c/code\u003e, \u003ccode\u003echunk_text\u003c/code\u003e, \u003ccode\u003eappend_chunk_pause\u003c/code\u003e, \u003ccode\u003ecombine_audio\u003c/code\u003e, \u003ccode\u003eensure_fish_speech_reference\u003c/code\u003e\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/processing/anki_processor.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eImport \u003ccode\u003eprepare_for_anki\u003c/code\u003e (540); \u003ccode\u003eprocess_content\u003c/code\u003e (470) — both pure, do NOT modify\u003c/td\u003e\u003ctd\u003estable-but-note-stale\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/delivery/targets/anki.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003eankiconnect_call\u003c/code\u003e (57, fail-fast), \u003ccode\u003edefault_ankiconnect_url\u003c/code\u003e (109)\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/swanki_audio_edit.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003ebuild_fish_tts_kwargs\u003c/code\u003e source pattern\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/models/cards.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003eto_md\u003c/code\u003e citation prefix (1072-1083); \u003ccode\u003emodel_copy\u003c/code\u003e preserves \u003ccode\u003ecard_id\u003c/code\u003e\u003c/td\u003e\u003ctd\u003ein-flux\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003ch2 id=\"key-design-decisions\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#key-design-decisions\"\u003e\u003c/a\u003eKey Design Decisions\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eFix the gate bug by RETURNING the kept list, not by hoisting a second gate\ncall.\u003c/strong\u003e \u003ccode\u003egenerate_outputs\u003c/code\u003e already runs \u003ccode\u003e_apply_correctness_gate\u003c/code\u003e internally at\nthe correct point (before any markdown/apkg is written). Make it \u003ccode\u003ereturn outputs, cards\u003c/code\u003e (or attach the kept list to the returned structure) and reassign\n\u003ccode\u003eall_cards = ...\u003c/code\u003e at all three call sites. Rejected: calling the gate a second\ntime in \u003ccode\u003erun()\u003c/code\u003e before \u003ccode\u003egenerate_audio\u003c/code\u003e. The gate is \u003cstrong\u003enon-idempotent\u003c/strong\u003e — it\nfires parallel LLM calls (cost), and it clobbers \u003ccode\u003ecorrectness-assessment.json\u003c/code\u003e.\nA second call would double-charge and could yield a different filtered set,\ndiverging \u003ccode\u003ecards-plain.md\u003c/code\u003e from \u003ccode\u003ecards-with-audio.md\u003c/code\u003e. Running it exactly once\nand threading its output is the only consistent fix.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003ereplace_card\u003c/code\u003e is a live-collection patch, never \u003ccode\u003eimportPackage\u003c/code\u003e.\u003c/strong\u003e Anki GUID\nis \u003ccode\u003esha256(Front, Back, Feedback)\u003c/code\u003e. \u003ccode\u003eupdateNoteFields\u003c/code\u003e freezes the OLD note's\nGUID onto NEW content; the note keeps its \u003ccode\u003eid\u003c/code\u003e/GUID/scheduling. If we instead\nrebuilt an apkg and \u003ccode\u003eimportPackage\u003c/code\u003ed it, the recomputed GUID would differ from\nthe frozen one and Anki would treat the corrected card as a NEW note — orphaning\nreview history as a duplicate. So the replace path is strictly \u003ccode\u003eupdateNoteFields\u003c/code\u003e\u003c/p\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003estoreMediaFile\u003c/code\u003e (x2) + one \u003ccode\u003esync\u003c/code\u003e, and it does NOT re-export/re-sync a full\napkg to Zotero (that is the deliberately-paused unify-regen boundary). It DOES\npatch \u003ccode\u003ecards-with-audio.md\u003c/code\u003e / \u003ccode\u003ecards-plain.md\u003c/code\u003e on disk via \u003ccode\u003emodel_copy\u003c/code\u003e (safe:\nuuid preserved, no GUID recompute happens from a markdown edit alone).\u003c/li\u003e\n\u003c/ul\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eReuse the whole-side re-TTS path once per side; do not add a both-sides\nhelper.\u003c/strong\u003e \u003ccode\u003eedit_card_chunk(..., new_text=...)\u003c/code\u003e already falls back to\n\u003ccode\u003e_whole_side_retts\u003c/code\u003e when a side has no editable tts chunks, and \u003ccode\u003e_whole_side_retts\u003c/code\u003e\nhonors an explicit \u003ccode\u003enew_text\u003c/code\u003e that overrides the recovered transcript. Call it\ntwice (front, then back) with the new text for each side. Rejected: writing a new\n\u003ccode\u003eregen_both_sides\u003c/code\u003e helper — it would duplicate the STABLE PR46 chunk/pause/preprocess/\ncitation-prepend/\u003ccode\u003ecombine_audio(crossfade_ms=0)\u003c/code\u003e assembly. Back \u003ccode\u003e.chunks\u003c/code\u003e can be\nempty; always pass \u003ccode\u003enew_text\u003c/code\u003e so the fallback never tries to recover a transcript.\nThis absorbs the retired \u003ccode\u003eregen_card_audio_side.py\u003c/code\u003e stopgap — do not resurrect it.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eRebuild Front and Back fields INDEPENDENTLY via imported \u003ccode\u003eprepare_for_anki\u003c/code\u003e.\u003c/strong\u003e\n\u003ccode\u003eprepare_for_anki\u003c/code\u003e extracts \u003ccode\u003e[audio-front]\u003c/code\u003e/\u003ccode\u003e[audio-back]\u003c/code\u003e markdown links, runs\n\u003ccode\u003eprocess_content\u003c/code\u003e, then appends \u003ccode\u003e[sound:basename]\u003c/code\u003e at the end. If handed one\ncombined card string it would append BOTH sound tags to a single field. So build\nthe front md (carrying \u003ccode\u003e[audio-front](...)\u003c/code\u003e + the \u003ccode\u003e@citation:\u003c/code\u003e prefix) and the\nback md (carrying \u003ccode\u003e[audio-back](...)\u003c/code\u003e, NO citation prefix) separately, call\n\u003ccode\u003eprepare_for_anki\u003c/code\u003e on each, and map to the note's Front / Back fields. Note:\n\u003ccode\u003eprocess_content\u003c/code\u003e leaves newlines literal (no \u003ccode\u003e\u0026#x3C;br\u003e\u003c/code\u003e conversion) and passes\nremote \u003ccode\u003e\u0026#x3C;img src\u003e\u003c/code\u003e through verbatim — do NOT reimplement md-\u003ehtml; just import the\npure function.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eLocate the live note by uuid-regex, assert exactly one match.\u003c/strong\u003e The mp3\nfilenames embed the card uuid (\u003ccode\u003e{key}_{uuid}_front.mp3\u003c/code\u003e), which appears inside\nthe field's \u003ccode\u003e[sound:...]\u003c/code\u003e tag. Query \u003ccode\u003efindNotes\u003c/code\u003e with \u003ccode\u003eFront:re:{uuid}\u003c/code\u003e /\n\u003ccode\u003eBack:re:{uuid}\u003c/code\u003e, assert the hit count is exactly 1 (fail on 0 or \u003e1), confirm via\n\u003ccode\u003enotesInfo\u003c/code\u003e. Rejected as the only path: requiring the caller to pass a numeric\nnote-id — brittle and unknowable from the manifest alone. But we DO accept an\noptional \u003ccode\u003e--note-id\u003c/code\u003e override for the text-only degrade case, where no \u003ccode\u003e[sound:]\u003c/code\u003e\nuuid exists in the field to match on.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003estoreMediaFile\u003c/code\u003e under the byte-stable uuid filename; never mint a new uuid.\u003c/strong\u003e\nFilenames embed the uuid, not the text, so re-TTS overwrites \u003ccode\u003e{key}_{uuid}_side.mp3\u003c/code\u003e\nin place and \u003ccode\u003estoreMediaFile\u003c/code\u003e overwrites the collection media entry under the same\nbasename — the \u003ccode\u003e[sound:]\u003c/code\u003e tag in the field stays valid without a rename. Minting a\nnew uuid for a replacement would strand the old media and force a field rewrite for\nno benefit.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eReuse \u003ccode\u003eankiconnect_call\u003c/code\u003e (fail-fast), not the \u003ccode\u003eAnkiProcessor\u003c/code\u003e try/except\nwrappers.\u003c/strong\u003e \u003ccode\u003edelivery/targets/anki.ankiconnect_call\u003c/code\u003e raises on any error (per repo\nfail-fast rule). The \u003ccode\u003eAnkiProcessor\u003c/code\u003e methods wrap AnkiConnect in try/except; we do\nnot touch or call those. Feedback field (ord 2) MUST be present in the Basic note's\nfields dict passed to \u003ccode\u003eupdateNoteFields\u003c/code\u003e or AnkiConnect rejects — preserve the\nexisting Feedback verbatim (do not regenerate it).\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eBranch on manifest existence.\u003c/strong\u003e Manifest present (\u003ccode\u003ecard_chunks/{uuid}_manifest.json\u003c/code\u003e):\nfull audio + field regen. Manifest absent: text-only field update, and require\n\u003ccode\u003e--note-id\u003c/code\u003e (no uuid \u003ccode\u003e[sound:]\u003c/code\u003e to match). This keeps the tool usable for\naudio-less cards without special-casing inside the audio path.\u003c/p\u003e\n\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"approach\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#approach\"\u003e\u003c/a\u003eApproach\u003c/h2\u003e\n\u003cp\u003e\u003ccode\u003ecard_replace.py\u003c/code\u003e is a \u003cstrong\u003ethin orchestrator over stable parts\u003c/strong\u003e. The public entry —\n\u003ccode\u003ereplace_card(card_manifest_path, *, new_front_text, new_back_text, note_id=None, citation_key, tts_kwargs, ankiconnect_url, ...)\u003c/code\u003e — executes in this order:\u003c/p\u003e\n\u003col\u003e\n\u003cli\u003e\u003cstrong\u003eLoad + validate.\u003c/strong\u003e Parse the nested manifest; derive \u003ccode\u003eaudio_dir = manifest.parent.parent\u003c/code\u003e, uuid = \u003ccode\u003emanifest[\"card_id\"]\u003c/code\u003e. Assert the front/back mp3\npaths resolve. \u003ccode\u003eensure_fish_speech_reference\u003c/code\u003e + a Fish health-gate before any TTS.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eRegen both sides.\u003c/strong\u003e Call the \u003ccode\u003ecard_edit\u003c/code\u003e whole-side re-TTS path once per side\nwith explicit \u003ccode\u003enew_text\u003c/code\u003e (front = \u003ccode\u003enew_front_text\u003c/code\u003e, back = \u003ccode\u003enew_back_text\u003c/code\u003e). Front\nre-prepends the citation audio; back does not. Both use \u003ccode\u003ecombine_audio(crossfade_ms=0)\u003c/code\u003e\nand speed 1.6. Side mp3s are overwritten in place under their uuid filenames.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eRebuild fields.\u003c/strong\u003e Construct front md (\u003ccode\u003e@{citation_key}: {new_front_text}\u003c/code\u003e +\n\u003ccode\u003e[audio-front]({front_mp3})\u003c/code\u003e) and back md (\u003ccode\u003e{new_back_text}\u003c/code\u003e +\n\u003ccode\u003e[audio-back]({back_mp3})\u003c/code\u003e) independently; run each through the imported\n\u003ccode\u003eprepare_for_anki\u003c/code\u003e. Preserve the existing Feedback field from \u003ccode\u003enotesInfo\u003c/code\u003e.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eLocate the note.\u003c/strong\u003e If \u003ccode\u003enote_id\u003c/code\u003e was passed, use it; else \u003ccode\u003efindNotes\u003c/code\u003e on\n\u003ccode\u003eFront:re:{uuid} OR Back:re:{uuid}\u003c/code\u003e, assert exactly one, confirm via \u003ccode\u003enotesInfo\u003c/code\u003e.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003ePatch collection.\u003c/strong\u003e \u003ccode\u003eupdateNoteFields\u003c/code\u003e with the full \u003ccode\u003e{Front, Back, Feedback}\u003c/code\u003e\ndict (whole-field overwrite). Then \u003ccode\u003estoreMediaFile\u003c/code\u003e each mp3 under its uuid\nbasename (read bytes, base64).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eUpdate on-disk md.\u003c/strong\u003e Load the card from \u003ccode\u003ecards-plain.md\u003c/code\u003e/\u003ccode\u003ecards-with-audio.md\u003c/code\u003e\nby uuid, \u003ccode\u003emodel_copy\u003c/code\u003e with new front/back text (uuid preserved), rewrite both\nfiles. This keeps the markdown source of truth consistent with the live note.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eOne AnkiWeb \u003ccode\u003esync\u003c/code\u003e.\u003c/strong\u003e\u003c/li\u003e\n\u003c/ol\u003e\n\u003cp\u003eText-only degrade (no manifest): skip steps 1-2 and the audio parts of 3/5; require\n\u003ccode\u003enote_id\u003c/code\u003e; \u003ccode\u003eupdateNoteFields\u003c/code\u003e with rebuilt text-only fields; one \u003ccode\u003esync\u003c/code\u003e.\u003c/p\u003e\n\u003cp\u003e\u003ccode\u003eswanki_replace_card.py\u003c/code\u003e mirrors \u003ccode\u003eswanki_card_edit.py\u003c/code\u003e: arg parsing, \u003ccode\u003ebuild_fish_tts_kwargs\u003c/code\u003e,\n\u003ccode\u003eensure_fish_speech_reference\u003c/code\u003e, \u003ccode\u003eswap_anki_media\u003c/code\u003e helper, then calls \u003ccode\u003ereplace_card\u003c/code\u003e.\n\u003ccode\u003eswanki_replace_card.sbatch\u003c/code\u003e mirrors \u003ccode\u003eswanki_card_edit.sbatch\u003c/code\u003e: brings up in-job Fish\non the single allocated GPU (\u003ccode\u003eapptainer --nv\u003c/code\u003e), \u003ccode\u003eCOMPILE=0\u003c/code\u003e (short edit, compile cost\nnot amortized), teardown via a bash \u003ccode\u003etrap\u003c/code\u003e (not the SLURM epilog).\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eOut of scope:\u003c/strong\u003e retuning the correctness gate (factual-only high-acceptance is a\ndocumented rule — the bug is wiring, not judgment); full-apkg re-export or Zotero\nre-sync; ABS refresh; any new TTS engine; minting new card ids; touching the\n\u003ccode\u003eAnkiProcessor\u003c/code\u003e try/except wrappers or \u003ccode\u003eprocess_content\u003c/code\u003e/\u003ccode\u003eprepare_for_anki\u003c/code\u003e internals.\u003c/p\u003e\n\u003ch2 id=\"gotchas\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#gotchas\"\u003e\u003c/a\u003eGotchas\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\u003cstrong\u003eGUID content-hash divergence\u003c/strong\u003e — full-apkg re-export recomputes\n\u003ccode\u003esha256(Front,Back,Feedback)\u003c/code\u003e and \u003ccode\u003eimportPackage\u003c/code\u003e orphans scheduling; sidestep +\nrationale in Decision 2.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003eupdateNoteFields\u003c/code\u003e overwrites the whole field.\u003c/strong\u003e Partial edits are impossible;\nrebuild the complete field HTML including the \u003ccode\u003e[sound:]\u003c/code\u003e/\u003ccode\u003e\u0026#x3C;img\u003e\u003c/code\u003e tags via\n\u003ccode\u003eprepare_for_anki\u003c/code\u003e. Sidestep: always construct the full field string.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003eprepare_for_anki\u003c/code\u003e appends BOTH sound tags to one string\u003c/strong\u003e — build Front and Back\nmd separately, one \u003ccode\u003e[audio-*]\u003c/code\u003e link each (Decision 4).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003eprocess_content\u003c/code\u003e leaves newlines literal\u003c/strong\u003e (no \u003ccode\u003e\u0026#x3C;br\u003e\u003c/code\u003e) — reuse the pure function\nunchanged, do not reimplement md-\u003ehtml (Decision 4).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eEmpty back \u003ccode\u003e.chunks\u003c/code\u003e\u003c/strong\u003e — always pass \u003ccode\u003enew_text\u003c/code\u003e so the whole-side fallback re-TTS\nwithout needing transcript recovery (Decision 3).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eCitation prefix + audio prepend are front-only; \u003ccode\u003ecrossfade_ms=0\u003c/code\u003e\u003c/strong\u003e — branch on\nside in both field build and the re-TTS call (Decision 4, Approach step 2).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eNote-match ambiguity\u003c/strong\u003e — uuid-regex must assert exactly 1 hit (0 or \u003e1 hard-fail);\nconfirm via \u003ccode\u003enotesInfo\u003c/code\u003e, allow \u003ccode\u003e--note-id\u003c/code\u003e override (Decision 5).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eByte-stable filenames only\u003c/strong\u003e — never mint a new uuid; overwrite\n\u003ccode\u003e{key}_{uuid}_side.mp3\u003c/code\u003e so \u003ccode\u003estoreMediaFile\u003c/code\u003e and the \u003ccode\u003e[sound:]\u003c/code\u003e tag stay valid\n(Decision 6).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eFish readiness.\u003c/strong\u003e \u003ccode\u003eensure_fish_speech_reference\u003c/code\u003e + health-gate before TTS;\n\u003ccode\u003eCOMPILE=0\u003c/code\u003e for short edits.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eSLURM epilog reaps GPU procs on job end.\u003c/strong\u003e In-job Fish sidesteps cross-job kills;\ntear Fish down via a bash \u003ccode\u003etrap\u003c/code\u003e in the sbatch, not the epilog.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eManifest-absent path\u003c/strong\u003e — requires \u003ccode\u003e--note-id\u003c/code\u003e, text-only field update (Decision 8).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eFeedback field (ord 2) required\u003c/strong\u003e in the \u003ccode\u003eupdateNoteFields\u003c/code\u003e fields dict or\nAnkiConnect rejects; preserve the existing value, do not regenerate it (Decision 7).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eIssue \u003ccode\u003e#22\u003c/code\u003e: remote \u003ccode\u003e\u0026#x3C;img\u003e\u003c/code\u003e URLs pass through \u003ccode\u003eprocess_content\u003c/code\u003e verbatim.\u003c/strong\u003e A\nreplaced field can inherit an unbundled remote Mathpix image reference; note the\nrisk, do not solve it here.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eUnpinned deps\u003c/strong\u003e (pydantic\u003e=2, pydantic-ai\u003e=0.1, requests unpinned,\nrequires-python\u003e=3.13). Verify against installed versions rather than trusting\nfloors when running tests locally.\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"verification\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#verification\"\u003e\u003c/a\u003eVerification\u003c/h2\u003e\n\u003cul\u003e\n\u003cli\u003e\u003cstrong\u003eUnit tests (\u003ccode\u003etests/test_audio_card_replace.py\u003c/code\u003e, NEW):\u003c/strong\u003e mirror\n\u003ccode\u003etests/test_audio_card_edit.py\u003c/code\u003e — patch \u003ccode\u003etext_to_speech\u003c/code\u003e and \u003ccode\u003ecombine_audio\u003c/code\u003e so NO\nFish/TTS runs in tests. Cover: (a) both-sides regen calls the whole-side re-TTS\npath with explicit \u003ccode\u003enew_text\u003c/code\u003e per side; (b) Front field carries \u003ccode\u003e@citation:\u003c/code\u003e prefix\n\u003cul\u003e\n\u003cli\u003eone \u003ccode\u003e[sound:front]\u003c/code\u003e, Back field has no prefix + one \u003ccode\u003e[sound:back]\u003c/code\u003e; (c)\nuuid-regex note-match asserts exactly one, raises on 0/\u003e1; (d) \u003ccode\u003eupdateNoteFields\u003c/code\u003e\nfields dict includes Feedback (preserved); (e) manifest-absent degrades to text-only\nand requires \u003ccode\u003enote_id\u003c/code\u003e; (f) \u003ccode\u003ecards-plain.md\u003c/code\u003e/\u003ccode\u003ecards-with-audio.md\u003c/code\u003e updated via\n\u003ccode\u003emodel_copy\u003c/code\u003e with uuid preserved.\u003c/li\u003e\n\u003c/ul\u003e\n\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eGate regression (\u003ccode\u003etests/test_card_correctness.py\u003c/code\u003e, extend):\u003c/strong\u003e assert that after\n\u003ccode\u003egenerate_outputs\u003c/code\u003e, the reassigned \u003ccode\u003eall_cards\u003c/code\u003e equals the gated kept list, and that\n\u003ccode\u003ecards-with-audio.md\u003c/code\u003e + the note pushed to Anki reflect the gated list (not the\npre-gate \u003ccode\u003eall_cards\u003c/code\u003e). Assert the gate runs exactly once (no second invocation).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eCommands:\u003c/strong\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003e~/opt/miniconda3/envs/swanki/bin/Swanki python -m pytest tests/test_audio_card_replace.py tests/test_card_correctness.py -q\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003emypy\u003c/code\u003e on changed files: \u003ccode\u003eswanki/audio/card_replace.py swanki/pipeline/pipeline.py scripts/swanki_replace_card.py\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003eruff check\u003c/code\u003e on the same changed files.\u003c/li\u003e\n\u003c/ul\u003e\n\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eManual smoke:\u003c/strong\u003e the FIRST real run is the 5 mis-shipped alcamo cards (CH01, CH03,\nCH04 x2, CH05). Before running, verify each of the 5 has a comp-audio manifest\n(\u003ccode\u003ecard_chunks/{uuid}_manifest.json\u003c/code\u003e present -\u003e audio+field path) vs text-only\n(\u003ccode\u003e--note-id\u003c/code\u003e required). Run one card end-to-end via \u003ccode\u003eswanki_replace_card.sbatch\u003c/code\u003e\nagainst SLURM in-job Fish, confirm the note updates in place (same id/GUID/scheduling),\nmedia overwrites under the uuid filename, and one AnkiWeb sync lands.\u003c/li\u003e\n\u003c/ul\u003e\n\u003ch2 id=\"open-questions\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#open-questions\"\u003e\u003c/a\u003eOpen Questions\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\u003cstrong\u003eText-only match\u003c/strong\u003e — defaulting to requiring \u003ccode\u003e--note-id\u003c/code\u003e when no manifest exists,\nunless told otherwise.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eFeedback field\u003c/strong\u003e — defaulting to preserving the existing Feedback on replace (not\nregenerating), unless told otherwise.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eZotero backup apkg\u003c/strong\u003e — defaulting to leaving \u003ccode\u003ereplace_card\u003c/code\u003e live-only and letting\nthe Zotero backup apkg lag until a separate deliberate re-export, unless told otherwise.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eABS\u003c/strong\u003e — defaulting to no ABS step (comp audio ships inside the apkg \u003ccode\u003e[sound:]\u003c/code\u003e,\nnot an ABS projection), unless told otherwise.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eAlcamo pre-flight\u003c/strong\u003e — defaulting to verifying each of the 5 cards' manifest/audio\npresence before the first run rather than assuming all 5 are audio-backed, unless\ntold otherwise.\u003c/li\u003e\n\u003c/ol\u003e\n\u003chr\u003e\n\u003cstrong\u003eBacklinks\u003c/strong\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/hrgpekoh09ylrxvjuhdufoc\"\u003eSwanki_replace_card\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/b6rige2nzfcmz777j7m15wh\"\u003eCard_replace\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq\"\u003ePipeline\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/swk22wk5planservsync27a\"\u003e22\u003c/a\u003e\u003c/li\u003e\n\u003c/ul\u003e","noteIndex":{"id":"nuyfwd7iokzd7m9oax0cdx5","title":"Root-Dendron-Template","desc":"","updated":1679543378981,"created":1661538521294,"custom":{"nav_order":0,"permalink":"/"},"fname":"root","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"51fb8de5791adddbff6196b651d4ec6b","links":[],"anchors":{"project":{"type":"header","text":"Project","value":"project","line":7,"column":0,"depth":2}},"children":["m7o7r4jqe4jdwgsh3ia8sa4","t4vv7jc6woxmu378jp7kik4","y490a2sq340okmcqu0p5gi9","k0qo53e6jvew0mcyv49bu0e","a25b1nv7s477g0gn1mdztac","n0a9omcqav25docfva2ltv1","1wxyg73dmz9ep0he5rkmkm2","f3hqahyojsdtzrvkv3pm2m9","tv500hd91xmt5yjb3xfuzq7","i38m7ffgdp4r9tv6vamoi0k","363f72w27366rti0hb7yx18","zwem9gvmusqemk9v6vj4ua9","4yap54hc5ouc3wbapk9iic1","neq7gh9hophy6k4uyqpx92x","l2kzcocuui6nfgelweiksdw","sw1aati48kium2f25bi12ip","b5x1a7fxnm9d883sj3e5te0","sdp3zgutebrugpqwc6gpv5g"],"parent":null,"data":{},"body":"## Project\n\n- [Project Repository](https://github.com/Mjvolk3/Dendron-Template)\n"},"collectionChildren":null,"customHeadContent":null,"config":{"version":5,"dev":{"enablePreviewV2":true,"enableExportPodV2":true},"commands":{"lookup":{"note":{"selectionMode":"none","confirmVaultOnCreate":true,"leaveTrace":false,"bubbleUpCreateNew":true,"fuzzThreshold":0.2,"vaultSelectionModeOnCreate":"alwaysPrompt"}},"insertNote":{"initialValue":"templates"},"insertNoteLink":{"aliasMode":"none","enableMultiSelect":false},"insertNoteIndex":{"enableMarker":false},"randomNote":{},"copyNoteLink":{"aliasMode":"none"},"templateHierarchy":"template"},"workspace":{"vaults":[{"fsPath":".","name":"Swanki","selfContained":true}],"journal":{"dailyDomain":"daily","name":"journal","dateFormat":"y.MM.dd","addBehavior":"childOfDomain"},"scratch":{"name":"scratch","dateFormat":"y.MM.dd.HHmmss","addBehavior":"asOwnDomain"},"graph":{"zoomSpeed":1,"createStub":false},"enableAutoCreateOnDefinition":false,"enableXVaultWikiLink":true,"enableRemoteVaultInit":true,"workspaceVaultSyncMode":"noCommit","enableAutoFoldFrontmatter":false,"maxPreviewsCached":10,"maxNoteLength":204800,"task":{"name":"","dateFormat":"","addBehavior":"childOfCurrent","statusSymbols":{"":" ","wip":"w","done":"x","assigned":"a","moved":"m","blocked":"b","delegated":"l","dropped":"d","pending":"y"},"prioritySymbols":{"H":"high","M":"medium","L":"low"},"todoIntegration":false,"createTaskSelectionType":"selection2link","taskCompleteStatus":["done","x"]},"enableUserTags":true,"enableHashTags":true,"dendronVersion":"0.95.0","enableEditorDecorations":true,"enableFullHierarchyNoteTitle":false,"enableSmartRefs":false},"preview":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enableMermaid":true,"enablePrettyRefs":true,"enableKatex":true,"automaticallyShowPreview":false,"enableFrontmatterTags":true,"enableHashesForFMTags":false},"publishing":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enablePrettyRefs":false,"enableKatex":true,"copyAssets":true,"siteHierarchies":["root"],"writeStubs":false,"siteRootDir":"docs","seo":{"title":"Dendron","description":"Personal knowledge space"},"github":{"enableEditLink":true,"editLinkText":"Edit this page on GitHub","editBranch":"main","editViewMode":"tree"},"enableSiteLastModified":true,"enableFrontmatterTags":true,"enableHashesForFMTags":false,"enableRandomlyColoredTags":true,"enableTaskNotes":true,"enablePrettyLinks":true,"searchMode":"lookup","assetsPrefix":"/Dendron-Template","siteUrl":"https://mjvolk3.github.io/Dendron-Template/","duplicateNoteBehavior":{"action":"useVault","payload":["notes"]},"theme":"light","giscus":{"id":"comments","repo":"Mjvolk3/Dendron-Template","repoId":"R_kgDOIfijfA","category":"Announcements","categoryId":"DIC_kwDOIjXV184CTACu","mapping":"pathname","theme":"light","strict":"0","reactionsEnabled":"1","emitMetadata":"0","inputPosition":"bottom","lang":"en","loading":"lazyX"},"enableMermaid":true,"siteFaviconPath":"favicon.ico","siteIndex":"root"}}},"__N_SSG":true},"page":"/notes/[id]","query":{"id":"osnm53yefk44wa2n2rv2ye5"},"buildId":"d6a1jF40T3LwU-LNX4lcF","assetPrefix":"/Dendron-Template","isFallback":false,"gsp":true,"scriptLoader":[]}</script></body></html>

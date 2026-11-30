@@ -1,0 +1,687 @@
+<h1 id="refactor-hydra"><a aria-hidden="true" class="anchor-heading icon-link" href="#refactor-hydra"></a>Refactor Hydra</h1>
+<h1 id="pdf-to-cards-system-refactor-implementation-plan-revised-with-hydra"><a aria-hidden="true" class="anchor-heading icon-link" href="#pdf-to-cards-system-refactor-implementation-plan-revised-with-hydra"></a>PDF-to-Cards System Refactor Implementation Plan (Revised with Hydra)</h1>
+<h2 id="overview"><a aria-hidden="true" class="anchor-heading icon-link" href="#overview"></a>Overview</h2>
+<p>Weekend sprint refactor focusing on:</p>
+<ul>
+<li><strong>Hydra Configuration</strong>: Flexible, user-customizable pipeline with auto-generated defaults</li>
+<li><strong>Structured Output</strong>: Migrate to <code>instructor</code> library with Pydantic models</li>
+<li><strong>Context-Aware Processing</strong>: Summary-first approach for better card/audio quality</li>
+<li><strong>User Control</strong>: Multiple configurable outputs via Hydra</li>
+</ul>
+<h2 id="system-architecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#system-architecture"></a>System Architecture</h2>
+<h3 id="main-pipeline-flow"><a aria-hidden="true" class="anchor-heading icon-link" href="#main-pipeline-flow"></a>Main Pipeline Flow</h3>
+<div class="mermaid">
+  graph TD
+    A[PDF Input] --> B[Split PDF into Pages]
+    B --> C[Convert PDF to Markdown&#x3C;br/>via Mathpix]
+    C --> D[Clean Markdown Files]
+
+    D --> E[Process Images &#x26; Generate&#x3C;br/>Individual Image Summaries]
+    E --> F[Generate Document Summary]
+
+    F --> G[Generate Text Cards&#x3C;br/>with Summary Context]
+    F --> H[Generate Image Cards&#x3C;br/>with Summary Context]
+    F --> L[Generate Summary Audio]
+
+    G --> I[Audio Options]
+    H --> I
+
+    I --> J{Audio Type}
+    J -->|complementary_audio| K[Generate Complementary Audio]
+    J -->|audio_summary| L
+    J -->|audio_reading| M[Generate Reading Audio&#x3C;br/>Audiobook of Document]
+
+    K --> N[Generate Text Card Transcript]
+    K --> O[Generate Image Card Transcript]
+
+    L --> P[Audio Summary Output]
+
+    N --> Q[Enrich Text Cards with Audio]
+    O --> R[Enrich Image Cards with Audio]
+
+    Q --> S[Combine Cards&#x3C;br/>Create Duplicate Cards&#x3C;br/>with Audio Complement]
+    R --> S
+
+    S --> T[Final Output: cards-out.md]
+
+    M --> U[Generate Transcript Input]
+    U --> V[Generate Transcript]
+    V --> W[Clean Reading Transcript]
+    W --> X[Generate Reading Audio Files]
+    X --> Y[Audio Reading Output&#x3C;br/>Full Audiobook]
+</div>
+<h2 id="hydra-configuration-system"><a aria-hidden="true" class="anchor-heading icon-link" href="#hydra-configuration-system"></a>Hydra Configuration System</h2>
+<h3 id="auto-generated-default-configuration-structure"><a aria-hidden="true" class="anchor-heading icon-link" href="#auto-generated-default-configuration-structure"></a>Auto-Generated Default Configuration Structure</h3>
+<pre class="language-python"><code class="language-python"><span class="token comment"># swanki/config_generator.py</span>
+<span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+<span class="token keyword">import</span> yaml
+<span class="token keyword">from</span> typing <span class="token keyword">import</span> Dict<span class="token punctuation">,</span> Any
+
+<span class="token keyword">class</span> <span class="token class-name">ConfigGenerator</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Auto-generates default Hydra configs if not present"""</span>
+
+    DEFAULT_CONFIG_DIR <span class="token operator">=</span> Path<span class="token punctuation">.</span>home<span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token string">".swanki_config"</span>
+
+    <span class="token decorator annotation punctuation">@classmethod</span>
+    <span class="token keyword">def</span> <span class="token function">ensure_configs</span><span class="token punctuation">(</span>cls<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> Path<span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Ensure config directory exists with all defaults"""</span>
+        config_dir <span class="token operator">=</span> cls<span class="token punctuation">.</span>DEFAULT_CONFIG_DIR
+
+        <span class="token keyword">if</span> <span class="token keyword">not</span> config_dir<span class="token punctuation">.</span>exists<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Creating default configs at </span><span class="token interpolation"><span class="token punctuation">{</span>config_dir<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+            config_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>parents<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+            cls<span class="token punctuation">.</span>_generate_all_defaults<span class="token punctuation">(</span>config_dir<span class="token punctuation">)</span>
+
+        <span class="token keyword">return</span> config_dir
+
+    <span class="token decorator annotation punctuation">@classmethod</span>
+    <span class="token keyword">def</span> <span class="token function">_generate_all_defaults</span><span class="token punctuation">(</span>cls<span class="token punctuation">,</span> config_dir<span class="token punctuation">:</span> Path<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Generate all default configuration files"""</span>
+
+        <span class="token comment"># Main config</span>
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>config_dir <span class="token operator">/</span> <span class="token string">"config.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"defaults"</span><span class="token punctuation">:</span> <span class="token punctuation">[</span>
+                <span class="token string">"_self_"</span><span class="token punctuation">,</span>
+                <span class="token string">"pipeline: default"</span><span class="token punctuation">,</span>
+                <span class="token string">"prompts: default"</span><span class="token punctuation">,</span>
+                <span class="token string">"models: default"</span><span class="token punctuation">,</span>
+                <span class="token string">"audio: default"</span><span class="token punctuation">,</span>
+                <span class="token string">"output: default"</span>
+            <span class="token punctuation">]</span><span class="token punctuation">,</span>
+            <span class="token string">"hydra"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"run"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"dir"</span><span class="token punctuation">:</span> <span class="token string">"outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}"</span>
+                <span class="token punctuation">}</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        <span class="token comment"># Pipeline configs</span>
+        pipeline_dir <span class="token operator">=</span> config_dir <span class="token operator">/</span> <span class="token string">"pipeline"</span>
+        pipeline_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>pipeline_dir <span class="token operator">/</span> <span class="token string">"default.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"processing"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"window_size"</span><span class="token punctuation">:</span> <span class="token number">2</span><span class="token punctuation">,</span>
+                <span class="token string">"skip"</span><span class="token punctuation">:</span> <span class="token number">1</span><span class="token punctuation">,</span>
+                <span class="token string">"num_cards_per_page"</span><span class="token punctuation">:</span> <span class="token number">3</span><span class="token punctuation">,</span>
+                <span class="token string">"chunk_size"</span><span class="token punctuation">:</span> <span class="token number">1000</span><span class="token punctuation">,</span>
+                <span class="token string">"overlap"</span><span class="token punctuation">:</span> <span class="token number">200</span><span class="token punctuation">,</span>
+                <span class="token string">"blocking_audio"</span><span class="token punctuation">:</span> <span class="token boolean">True</span>  <span class="token comment"># Based on learnings</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>pipeline_dir <span class="token operator">/</span> <span class="token string">"comprehensive.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"processing"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"window_size"</span><span class="token punctuation">:</span> <span class="token number">3</span><span class="token punctuation">,</span>
+                <span class="token string">"skip"</span><span class="token punctuation">:</span> <span class="token number">1</span><span class="token punctuation">,</span>
+                <span class="token string">"num_cards_per_page"</span><span class="token punctuation">:</span> <span class="token number">5</span><span class="token punctuation">,</span>
+                <span class="token string">"chunk_size"</span><span class="token punctuation">:</span> <span class="token number">1500</span><span class="token punctuation">,</span>
+                <span class="token string">"overlap"</span><span class="token punctuation">:</span> <span class="token number">300</span><span class="token punctuation">,</span>
+                <span class="token string">"blocking_audio"</span><span class="token punctuation">:</span> <span class="token boolean">True</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>pipeline_dir <span class="token operator">/</span> <span class="token string">"fast.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"processing"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"window_size"</span><span class="token punctuation">:</span> <span class="token number">1</span><span class="token punctuation">,</span>
+                <span class="token string">"skip"</span><span class="token punctuation">:</span> <span class="token number">1</span><span class="token punctuation">,</span>
+                <span class="token string">"num_cards_per_page"</span><span class="token punctuation">:</span> <span class="token number">2</span><span class="token punctuation">,</span>
+                <span class="token string">"chunk_size"</span><span class="token punctuation">:</span> <span class="token number">800</span><span class="token punctuation">,</span>
+                <span class="token string">"overlap"</span><span class="token punctuation">:</span> <span class="token number">100</span><span class="token punctuation">,</span>
+                <span class="token string">"blocking_audio"</span><span class="token punctuation">:</span> <span class="token boolean">False</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        <span class="token comment"># Prompts configs</span>
+        prompts_dir <span class="token operator">=</span> config_dir <span class="token operator">/</span> <span class="token string">"prompts"</span>
+        prompts_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>prompts_dir <span class="token operator">/</span> <span class="token string">"default.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"prompts"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"summary"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"system"</span><span class="token punctuation">:</span> <span class="token string">"You are an expert at creating concise, informative summaries of academic documents."</span><span class="token punctuation">,</span>
+                    <span class="token string">"document_summary"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""Create a comprehensive summary of this document.
+Focus on:
+1. Main thesis and key contributions
+2. All acronyms and their full forms
+3. Technical terms that need clear definitions
+4. Methodology and approach
+5. Key findings
+
+Document content:
+{content}
+
+Image summaries:
+{image_summaries}"""</span><span class="token punctuation">,</span>
+                    <span class="token string">"image_summary"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""Describe this image in 2-3 sentences.
+Focus on what information it conveys and its relevance.
+If it contains equations or data, describe them clearly."""</span>
+                <span class="token punctuation">}</span><span class="token punctuation">,</span>
+                <span class="token string">"cards"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"system"</span><span class="token punctuation">:</span> <span class="token string">"You are an expert at creating educational flashcards that test understanding."</span><span class="token punctuation">,</span>
+                    <span class="token string">"generate_cards"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""Create {num_cards} flashcards from this content.
+
+Context from document summary:
+Title: {title}
+Acronyms: {acronyms}
+Technical terms: {technical_terms}
+
+Content:
+{content}
+
+Rules:
+1. Each card tests ONE concept
+2. Use full forms of acronyms in answers
+3. Make questions clear and specific
+4. Answers should be comprehensive but concise"""</span>
+                <span class="token punctuation">}</span><span class="token punctuation">,</span>
+                <span class="token string">"audio"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"transcript_cleaning"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""Convert this text to be TTS-friendly:
+1. Expand acronyms on first use
+2. Convert math notation to words
+3. Add pronunciation guides for technical terms
+4. Ensure citation key is read at start of card
+
+Text: {text}
+Citation key: {citation_key}
+Known acronyms: {acronyms}"""</span>
+                <span class="token punctuation">}</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>prompts_dir <span class="token operator">/</span> <span class="token string">"technical.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"prompts"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"summary"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"system"</span><span class="token punctuation">:</span> <span class="token string">"You are an expert in technical and scientific literature."</span><span class="token punctuation">,</span>
+                    <span class="token string">"document_summary"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""Create a technical summary focusing on:
+1. Mathematical formulations
+2. Algorithm descriptions
+3. Technical acronyms and notation
+4. Implementation details
+5. Experimental setup
+
+{content}"""</span>
+                <span class="token punctuation">}</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        <span class="token comment"># Models configs</span>
+        models_dir <span class="token operator">=</span> config_dir <span class="token operator">/</span> <span class="token string">"models"</span>
+        models_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>models_dir <span class="token operator">/</span> <span class="token string">"default.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"models"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"llm"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"provider"</span><span class="token punctuation">:</span> <span class="token string">"openai"</span><span class="token punctuation">,</span>
+                    <span class="token string">"model"</span><span class="token punctuation">:</span> <span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+                    <span class="token string">"temperature"</span><span class="token punctuation">:</span> <span class="token number">0.7</span><span class="token punctuation">,</span>
+                    <span class="token string">"max_retries"</span><span class="token punctuation">:</span> <span class="token number">3</span>
+                <span class="token punctuation">}</span><span class="token punctuation">,</span>
+                <span class="token string">"tts"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"provider"</span><span class="token punctuation">:</span> <span class="token string">"elevenlabs"</span><span class="token punctuation">,</span>
+                    <span class="token string">"voice_id"</span><span class="token punctuation">:</span> <span class="token string">"21m00Tcm4TlvDq8ikWAM"</span><span class="token punctuation">,</span>  <span class="token comment"># Rachel</span>
+                    <span class="token string">"model"</span><span class="token punctuation">:</span> <span class="token string">"eleven_monolingual_v1"</span><span class="token punctuation">,</span>
+                    <span class="token string">"stability"</span><span class="token punctuation">:</span> <span class="token number">0.5</span><span class="token punctuation">,</span>
+                    <span class="token string">"similarity_boost"</span><span class="token punctuation">:</span> <span class="token number">0.5</span>
+                <span class="token punctuation">}</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>models_dir <span class="token operator">/</span> <span class="token string">"openai_tts.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"models"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"tts"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"provider"</span><span class="token punctuation">:</span> <span class="token string">"openai"</span><span class="token punctuation">,</span>
+                    <span class="token string">"voice"</span><span class="token punctuation">:</span> <span class="token string">"nova"</span><span class="token punctuation">,</span>
+                    <span class="token string">"model"</span><span class="token punctuation">:</span> <span class="token string">"tts-1-hd"</span><span class="token punctuation">,</span>
+                    <span class="token string">"speed"</span><span class="token punctuation">:</span> <span class="token number">1.0</span>
+                <span class="token punctuation">}</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        <span class="token comment"># Audio configs</span>
+        audio_dir <span class="token operator">=</span> config_dir <span class="token operator">/</span> <span class="token string">"audio"</span>
+        audio_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>audio_dir <span class="token operator">/</span> <span class="token string">"default.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"audio"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"generate_complementary"</span><span class="token punctuation">:</span> <span class="token boolean">True</span><span class="token punctuation">,</span>
+                <span class="token string">"generate_summary"</span><span class="token punctuation">:</span> <span class="token boolean">True</span><span class="token punctuation">,</span>
+                <span class="token string">"generate_reading"</span><span class="token punctuation">:</span> <span class="token boolean">False</span><span class="token punctuation">,</span>
+                <span class="token string">"complementary_speed"</span><span class="token punctuation">:</span> <span class="token number">1.0</span><span class="token punctuation">,</span>
+                <span class="token string">"summary_speed"</span><span class="token punctuation">:</span> <span class="token number">1.1</span><span class="token punctuation">,</span>
+                <span class="token string">"reading_speed"</span><span class="token punctuation">:</span> <span class="token number">1.2</span><span class="token punctuation">,</span>
+                <span class="token string">"format"</span><span class="token punctuation">:</span> <span class="token string">"mp3"</span><span class="token punctuation">,</span>
+                <span class="token string">"quality"</span><span class="token punctuation">:</span> <span class="token string">"high"</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>audio_dir <span class="token operator">/</span> <span class="token string">"minimal.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"audio"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"generate_complementary"</span><span class="token punctuation">:</span> <span class="token boolean">True</span><span class="token punctuation">,</span>
+                <span class="token string">"generate_summary"</span><span class="token punctuation">:</span> <span class="token boolean">False</span><span class="token punctuation">,</span>
+                <span class="token string">"generate_reading"</span><span class="token punctuation">:</span> <span class="token boolean">False</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>audio_dir <span class="token operator">/</span> <span class="token string">"full.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"audio"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"generate_complementary"</span><span class="token punctuation">:</span> <span class="token boolean">True</span><span class="token punctuation">,</span>
+                <span class="token string">"generate_summary"</span><span class="token punctuation">:</span> <span class="token boolean">True</span><span class="token punctuation">,</span>
+                <span class="token string">"generate_reading"</span><span class="token punctuation">:</span> <span class="token boolean">True</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+        <span class="token comment"># Output configs</span>
+        output_dir <span class="token operator">=</span> config_dir <span class="token operator">/</span> <span class="token string">"output"</span>
+        output_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+        cls<span class="token punctuation">.</span>_write_yaml<span class="token punctuation">(</span>output_dir <span class="token operator">/</span> <span class="token string">"default.yaml"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+            <span class="token string">"output"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                <span class="token string">"base_dir"</span><span class="token punctuation">:</span> <span class="token string">"swanki-out"</span><span class="token punctuation">,</span>
+                <span class="token string">"formats"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+                    <span class="token string">"cards_plain"</span><span class="token punctuation">:</span> <span class="token string">"cards-plain.md"</span><span class="token punctuation">,</span>
+                    <span class="token string">"cards_audio"</span><span class="token punctuation">:</span> <span class="token string">"cards-with-audio.md"</span><span class="token punctuation">,</span>
+                    <span class="token string">"cards_combined"</span><span class="token punctuation">:</span> <span class="token string">"cards-combined.md"</span><span class="token punctuation">,</span>
+                    <span class="token string">"summary"</span><span class="token punctuation">:</span> <span class="token string">"document-summary.md"</span>
+                <span class="token punctuation">}</span><span class="token punctuation">,</span>
+                <span class="token string">"organize_by_type"</span><span class="token punctuation">:</span> <span class="token boolean">True</span><span class="token punctuation">,</span>
+                <span class="token string">"create_anki_deck"</span><span class="token punctuation">:</span> <span class="token boolean">False</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+
+    <span class="token decorator annotation punctuation">@staticmethod</span>
+    <span class="token keyword">def</span> <span class="token function">_write_yaml</span><span class="token punctuation">(</span>path<span class="token punctuation">:</span> Path<span class="token punctuation">,</span> data<span class="token punctuation">:</span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> Any<span class="token punctuation">]</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Write YAML file with nice formatting"""</span>
+        <span class="token keyword">with</span> <span class="token builtin">open</span><span class="token punctuation">(</span>path<span class="token punctuation">,</span> <span class="token string">'w'</span><span class="token punctuation">)</span> <span class="token keyword">as</span> f<span class="token punctuation">:</span>
+            yaml<span class="token punctuation">.</span>dump<span class="token punctuation">(</span>data<span class="token punctuation">,</span> f<span class="token punctuation">,</span> default_flow_style<span class="token operator">=</span><span class="token boolean">False</span><span class="token punctuation">,</span> sort_keys<span class="token operator">=</span><span class="token boolean">False</span><span class="token punctuation">)</span>
+</code></pre>
+<h3 id="hydra-integration-in-main-script"><a aria-hidden="true" class="anchor-heading icon-link" href="#hydra-integration-in-main-script"></a>Hydra Integration in Main Script</h3>
+<pre class="language-python"><code class="language-python"><span class="token comment"># swanki/__main__.py</span>
+<span class="token keyword">import</span> hydra
+<span class="token keyword">from</span> hydra <span class="token keyword">import</span> compose<span class="token punctuation">,</span> initialize_config_dir
+<span class="token keyword">from</span> omegaconf <span class="token keyword">import</span> DictConfig<span class="token punctuation">,</span> OmegaConf
+<span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>config_generator <span class="token keyword">import</span> ConfigGenerator
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>pipeline <span class="token keyword">import</span> Pipeline
+
+<span class="token decorator annotation punctuation">@hydra<span class="token punctuation">.</span>main</span><span class="token punctuation">(</span>version_base<span class="token operator">=</span><span class="token boolean">None</span><span class="token punctuation">,</span> config_path<span class="token operator">=</span><span class="token boolean">None</span><span class="token punctuation">,</span> config_name<span class="token operator">=</span><span class="token string">"config"</span><span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">main</span><span class="token punctuation">(</span>cfg<span class="token punctuation">:</span> DictConfig<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Main entry point with Hydra configuration"""</span>
+
+    <span class="token comment"># Convert to regular dict for easier use</span>
+    config <span class="token operator">=</span> OmegaConf<span class="token punctuation">.</span>to_container<span class="token punctuation">(</span>cfg<span class="token punctuation">,</span> resolve<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+    <span class="token comment"># Initialize pipeline with config</span>
+    pipeline <span class="token operator">=</span> Pipeline<span class="token punctuation">(</span>config<span class="token punctuation">)</span>
+
+    <span class="token comment"># Process based on command line args</span>
+    <span class="token keyword">if</span> cfg<span class="token punctuation">.</span>pdf_path<span class="token punctuation">:</span>
+        outputs <span class="token operator">=</span> pipeline<span class="token punctuation">.</span>process_full<span class="token punctuation">(</span>
+            pdf_path<span class="token operator">=</span>Path<span class="token punctuation">(</span>cfg<span class="token punctuation">.</span>pdf_path<span class="token punctuation">)</span><span class="token punctuation">,</span>
+            citation_key<span class="token operator">=</span>cfg<span class="token punctuation">.</span>citation_key
+        <span class="token punctuation">)</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Generated outputs: </span><span class="token interpolation"><span class="token punctuation">{</span>outputs<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string">"No PDF provided. Use --pdf_path=path/to/file.pdf"</span><span class="token punctuation">)</span>
+
+<span class="token keyword">def</span> <span class="token function">cli_main</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""CLI entry point that ensures configs exist"""</span>
+    <span class="token comment"># Ensure default configs exist</span>
+    config_dir <span class="token operator">=</span> ConfigGenerator<span class="token punctuation">.</span>ensure_configs<span class="token punctuation">(</span><span class="token punctuation">)</span>
+
+    <span class="token comment"># Initialize Hydra with user's config directory</span>
+    initialize_config_dir<span class="token punctuation">(</span>config_dir<span class="token operator">=</span><span class="token builtin">str</span><span class="token punctuation">(</span>config_dir<span class="token punctuation">)</span><span class="token punctuation">,</span> version_base<span class="token operator">=</span><span class="token boolean">None</span><span class="token punctuation">)</span>
+
+    <span class="token comment"># Run main with Hydra</span>
+    main<span class="token punctuation">(</span><span class="token punctuation">)</span>
+
+<span class="token keyword">if</span> __name__ <span class="token operator">==</span> <span class="token string">"__main__"</span><span class="token punctuation">:</span>
+    cli_main<span class="token punctuation">(</span><span class="token punctuation">)</span>
+</code></pre>
+<h2 id="updated-data-models-with-config-integration"><a aria-hidden="true" class="anchor-heading icon-link" href="#updated-data-models-with-config-integration"></a>Updated Data Models with Config Integration</h2>
+<pre class="language-python"><code class="language-python"><span class="token comment"># swanki/models.py</span>
+<span class="token keyword">from</span> pydantic <span class="token keyword">import</span> BaseModel<span class="token punctuation">,</span> Field<span class="token punctuation">,</span> field_validator
+<span class="token keyword">from</span> typing <span class="token keyword">import</span> List<span class="token punctuation">,</span> Optional<span class="token punctuation">,</span> Dict<span class="token punctuation">,</span> Any<span class="token punctuation">,</span> Literal
+<span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+
+<span class="token keyword">class</span> <span class="token class-name">ImageSummary</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Structured image summary output"""</span>
+    page_idx<span class="token punctuation">:</span> <span class="token builtin">int</span>
+    image_url<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    summary<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"2-3 sentence description"</span><span class="token punctuation">)</span>
+    extracted_text<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token boolean">None</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Any text/equations in image"</span><span class="token punctuation">)</span>
+
+    <span class="token decorator annotation punctuation">@field_validator</span><span class="token punctuation">(</span><span class="token string">'summary'</span><span class="token punctuation">)</span>
+    <span class="token keyword">def</span> <span class="token function">summary_length</span><span class="token punctuation">(</span>cls<span class="token punctuation">,</span> v<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Ensure summary is concise"""</span>
+        words <span class="token operator">=</span> <span class="token builtin">len</span><span class="token punctuation">(</span>v<span class="token punctuation">.</span>split<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+        <span class="token keyword">if</span> words <span class="token operator">></span> <span class="token number">100</span><span class="token punctuation">:</span>
+            <span class="token keyword">raise</span> ValueError<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Summary too long: </span><span class="token interpolation"><span class="token punctuation">{</span>words<span class="token punctuation">}</span></span><span class="token string"> words"</span></span><span class="token punctuation">)</span>
+        <span class="token keyword">return</span> v
+
+<span class="token keyword">class</span> <span class="token class-name">DocumentSummary</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Structured document summary with key information"""</span>
+    title<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    authors<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+    main_topic<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    key_contributions<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> max_length<span class="token operator">=</span><span class="token number">5</span><span class="token punctuation">)</span>
+    methodology<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    acronyms<span class="token punctuation">:</span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">dict</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Acronym definitions"</span><span class="token punctuation">)</span>
+    technical_terms<span class="token punctuation">:</span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">dict</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Technical term definitions"</span><span class="token punctuation">)</span>
+    summary<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"200-500 word summary"</span><span class="token punctuation">)</span>
+
+    <span class="token decorator annotation punctuation">@field_validator</span><span class="token punctuation">(</span><span class="token string">'summary'</span><span class="token punctuation">)</span>
+    <span class="token keyword">def</span> <span class="token function">summary_length</span><span class="token punctuation">(</span>cls<span class="token punctuation">,</span> v<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        words <span class="token operator">=</span> <span class="token builtin">len</span><span class="token punctuation">(</span>v<span class="token punctuation">.</span>split<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+        <span class="token keyword">if</span> <span class="token keyword">not</span> <span class="token number">200</span> <span class="token operator">&#x3C;=</span> words <span class="token operator">&#x3C;=</span> <span class="token number">500</span><span class="token punctuation">:</span>
+            <span class="token keyword">raise</span> ValueError<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Summary should be 200-500 words, got </span><span class="token interpolation"><span class="token punctuation">{</span>words<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+        <span class="token keyword">return</span> v
+
+<span class="token keyword">class</span> <span class="token class-name">CardContent</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Structured content for a card side"""</span>
+    text<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> min_length<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">,</span> max_length<span class="token operator">=</span><span class="token number">500</span><span class="token punctuation">)</span>
+    requires_latex<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default<span class="token operator">=</span><span class="token boolean">False</span><span class="token punctuation">)</span>
+    audio_hint<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token boolean">None</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Pronunciation guide for TTS"</span><span class="token punctuation">)</span>
+
+<span class="token keyword">class</span> <span class="token class-name">PlainCard</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Structured flashcard output"""</span>
+    front<span class="token punctuation">:</span> CardContent
+    back<span class="token punctuation">:</span> CardContent
+    tags<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    difficulty<span class="token punctuation">:</span> Literal<span class="token punctuation">[</span><span class="token string">"easy"</span><span class="token punctuation">,</span> <span class="token string">"medium"</span><span class="token punctuation">,</span> <span class="token string">"hard"</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token string">"medium"</span>
+
+    <span class="token keyword">def</span> <span class="token function">add_citation_prefix</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> citation_key<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Add citation key to front of card"""</span>
+        <span class="token keyword">if</span> citation_key <span class="token keyword">and</span> <span class="token keyword">not</span> self<span class="token punctuation">.</span>front<span class="token punctuation">.</span>text<span class="token punctuation">.</span>startswith<span class="token punctuation">(</span>citation_key<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            self<span class="token punctuation">.</span>front<span class="token punctuation">.</span>text <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>citation_key<span class="token punctuation">}</span></span><span class="token string">: </span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>front<span class="token punctuation">.</span>text<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+
+    <span class="token keyword">def</span> <span class="token function">to_md</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> include_audio<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> <span class="token boolean">False</span><span class="token punctuation">,</span> audio_uri<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token boolean">None</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Convert to markdown with optional audio"""</span>
+        md <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"## Card\n\n"</span></span>
+        md <span class="token operator">+=</span> <span class="token string-interpolation"><span class="token string">f"**Q:** </span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>front<span class="token punctuation">.</span>text<span class="token punctuation">}</span></span><span class="token string">\n\n"</span></span>
+        md <span class="token operator">+=</span> <span class="token string-interpolation"><span class="token string">f"**A:** </span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>back<span class="token punctuation">.</span>text<span class="token punctuation">}</span></span><span class="token string">\n\n"</span></span>
+        <span class="token keyword">if</span> include_audio <span class="token keyword">and</span> audio_uri<span class="token punctuation">:</span>
+            md <span class="token operator">+=</span> <span class="token string-interpolation"><span class="token string">f"**Audio:** [</span><span class="token interpolation"><span class="token punctuation">{</span>audio_uri<span class="token punctuation">}</span></span><span class="token string">](</span><span class="token interpolation"><span class="token punctuation">{</span>audio_uri<span class="token punctuation">}</span></span><span class="token string">)\n\n"</span></span>
+        md <span class="token operator">+=</span> <span class="token string-interpolation"><span class="token string">f"**Tags:** </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token string">', '</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span>self<span class="token punctuation">.</span>tags<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">\n\n"</span></span>
+        md <span class="token operator">+=</span> <span class="token string">"---\n\n"</span>
+        <span class="token keyword">return</span> md
+
+<span class="token keyword">class</span> <span class="token class-name">CardGenerationResponse</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Structured response for card generation"""</span>
+    cards<span class="token punctuation">:</span> List<span class="token punctuation">[</span>PlainCard<span class="token punctuation">]</span>
+    skipped_sections<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Sections not suitable for cards"</span><span class="token punctuation">)</span>
+
+    <span class="token decorator annotation punctuation">@field_validator</span><span class="token punctuation">(</span><span class="token string">'cards'</span><span class="token punctuation">)</span>
+    <span class="token keyword">def</span> <span class="token function">validate_card_count</span><span class="token punctuation">(</span>cls<span class="token punctuation">,</span> v<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token keyword">if</span> <span class="token builtin">len</span><span class="token punctuation">(</span>v<span class="token punctuation">)</span> <span class="token operator">==</span> <span class="token number">0</span><span class="token punctuation">:</span>
+            <span class="token keyword">raise</span> ValueError<span class="token punctuation">(</span><span class="token string">"Must generate at least one card"</span><span class="token punctuation">)</span>
+        <span class="token keyword">return</span> v
+
+<span class="token keyword">class</span> <span class="token class-name">AudioTranscript</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Structured audio transcript"""</span>
+    citation_key<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    card_id<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    content<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    tts_version<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"TTS-friendly version with pronunciations"</span><span class="token punctuation">)</span>
+
+    <span class="token keyword">def</span> <span class="token function">get_filename</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>citation_key<span class="token punctuation">}</span></span><span class="token string">_</span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>card_id<span class="token punctuation">}</span></span><span class="token string">.txt"</span></span>
+
+<span class="token keyword">class</span> <span class="token class-name">ProcessingState</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Track pipeline processing state"""</span>
+    pdf_path<span class="token punctuation">:</span> Path
+    citation_key<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    current_stage<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    document_summary<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span>DocumentSummary<span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token boolean">None</span>
+    cards_generated<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">0</span>
+    audio_files_generated<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">0</span>
+    outputs<span class="token punctuation">:</span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> Path<span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">dict</span><span class="token punctuation">)</span>
+</code></pre>
+<h2 id="pipeline-implementation-with-hydra-config"><a aria-hidden="true" class="anchor-heading icon-link" href="#pipeline-implementation-with-hydra-config"></a>Pipeline Implementation with Hydra Config</h2>
+<pre class="language-python"><code class="language-python"><span class="token comment"># swanki/pipeline.py</span>
+<span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+<span class="token keyword">from</span> typing <span class="token keyword">import</span> Dict<span class="token punctuation">,</span> Any<span class="token punctuation">,</span> List
+<span class="token keyword">from</span> omegaconf <span class="token keyword">import</span> DictConfig
+<span class="token keyword">import</span> instructor
+<span class="token keyword">from</span> openai <span class="token keyword">import</span> OpenAI
+
+<span class="token keyword">from</span> <span class="token punctuation">.</span>models <span class="token keyword">import</span> <span class="token punctuation">(</span>
+    DocumentSummary<span class="token punctuation">,</span> CardGenerationResponse<span class="token punctuation">,</span>
+    ImageSummary<span class="token punctuation">,</span> ProcessingState
+<span class="token punctuation">)</span>
+
+<span class="token keyword">class</span> <span class="token class-name">Pipeline</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Main processing pipeline with Hydra configuration"""</span>
+
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> config<span class="token punctuation">:</span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> Any<span class="token punctuation">]</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>config <span class="token operator">=</span> config
+        self<span class="token punctuation">.</span>instructor <span class="token operator">=</span> instructor<span class="token punctuation">.</span>patch<span class="token punctuation">(</span>OpenAI<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>state <span class="token operator">=</span> <span class="token boolean">None</span>
+
+    <span class="token keyword">def</span> <span class="token function">process_full</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> pdf_path<span class="token punctuation">:</span> Path<span class="token punctuation">,</span> citation_key<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> Path<span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Process PDF with configuration-driven pipeline"""</span>
+
+        <span class="token comment"># Initialize state</span>
+        self<span class="token punctuation">.</span>state <span class="token operator">=</span> ProcessingState<span class="token punctuation">(</span>
+            pdf_path<span class="token operator">=</span>pdf_path<span class="token punctuation">,</span>
+            citation_key<span class="token operator">=</span>citation_key<span class="token punctuation">,</span>
+            current_stage<span class="token operator">=</span><span class="token string">"initialization"</span>
+        <span class="token punctuation">)</span>
+
+        <span class="token comment"># 1. Split PDF based on config</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"pdf_split"</span>
+        pages <span class="token operator">=</span> self<span class="token punctuation">.</span>split_pdf<span class="token punctuation">(</span>pdf_path<span class="token punctuation">)</span>
+
+        <span class="token comment"># 2. Convert to markdown</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"markdown_conversion"</span>
+        markdown_files <span class="token operator">=</span> self<span class="token punctuation">.</span>convert_to_markdown<span class="token punctuation">(</span>pages<span class="token punctuation">)</span>
+
+        <span class="token comment"># 3. Clean markdown</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"markdown_cleaning"</span>
+        cleaned_files <span class="token operator">=</span> self<span class="token punctuation">.</span>clean_markdown<span class="token punctuation">(</span>markdown_files<span class="token punctuation">)</span>
+
+        <span class="token comment"># 4. Process images with configured prompts</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"image_processing"</span>
+        image_summaries <span class="token operator">=</span> self<span class="token punctuation">.</span>process_images<span class="token punctuation">(</span>
+            cleaned_files<span class="token punctuation">,</span>
+            prompt<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'prompts'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'summary'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'image_summary'</span><span class="token punctuation">]</span>
+        <span class="token punctuation">)</span>
+
+        <span class="token comment"># 5. Generate document summary (EARLY!)</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"summary_generation"</span>
+        doc_summary <span class="token operator">=</span> self<span class="token punctuation">.</span>generate_document_summary<span class="token punctuation">(</span>
+            cleaned_files<span class="token punctuation">,</span>
+            image_summaries<span class="token punctuation">,</span>
+            system_prompt<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'prompts'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'summary'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'system'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+            user_prompt<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'prompts'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'summary'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'document_summary'</span><span class="token punctuation">]</span>
+        <span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>document_summary <span class="token operator">=</span> doc_summary
+
+        <span class="token comment"># 6. Generate cards with sliding window</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"card_generation"</span>
+        all_cards <span class="token operator">=</span> self<span class="token punctuation">.</span>generate_cards_with_window<span class="token punctuation">(</span>
+            cleaned_files<span class="token punctuation">,</span>
+            doc_summary<span class="token punctuation">,</span>
+            window_size<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'processing'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'window_size'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+            skip<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'processing'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'skip'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+            num_cards<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'processing'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'num_cards_per_page'</span><span class="token punctuation">]</span>
+        <span class="token punctuation">)</span>
+
+        <span class="token comment"># 7. Add citation keys</span>
+        <span class="token keyword">for</span> card <span class="token keyword">in</span> all_cards<span class="token punctuation">:</span>
+            card<span class="token punctuation">.</span>add_citation_prefix<span class="token punctuation">(</span>citation_key<span class="token punctuation">)</span>
+
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>cards_generated <span class="token operator">=</span> <span class="token builtin">len</span><span class="token punctuation">(</span>all_cards<span class="token punctuation">)</span>
+
+        <span class="token comment"># 8. Generate outputs based on config</span>
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"output_generation"</span>
+        outputs <span class="token operator">=</span> self<span class="token punctuation">.</span>generate_outputs<span class="token punctuation">(</span>all_cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+
+        <span class="token comment"># 9. Generate audio if configured</span>
+        <span class="token keyword">if</span> <span class="token builtin">any</span><span class="token punctuation">(</span><span class="token punctuation">[</span>
+            self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'audio'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'generate_complementary'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+            self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'audio'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'generate_summary'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+            self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'audio'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'generate_reading'</span><span class="token punctuation">]</span>
+        <span class="token punctuation">]</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"audio_generation"</span>
+            self<span class="token punctuation">.</span>generate_audio<span class="token punctuation">(</span>all_cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">,</span> outputs<span class="token punctuation">)</span>
+
+        self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>outputs <span class="token operator">=</span> outputs
+        <span class="token keyword">return</span> outputs
+
+    <span class="token keyword">def</span> <span class="token function">generate_cards_with_window</span><span class="token punctuation">(</span>
+        self<span class="token punctuation">,</span>
+        markdown_files<span class="token punctuation">:</span> List<span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">,</span>
+        doc_summary<span class="token punctuation">:</span> DocumentSummary<span class="token punctuation">,</span>
+        window_size<span class="token punctuation">:</span> <span class="token builtin">int</span><span class="token punctuation">,</span>
+        skip<span class="token punctuation">:</span> <span class="token builtin">int</span><span class="token punctuation">,</span>
+        num_cards<span class="token punctuation">:</span> <span class="token builtin">int</span>
+    <span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> List<span class="token punctuation">[</span>PlainCard<span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Generate cards using sliding window approach"""</span>
+        all_cards <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+
+        <span class="token keyword">for</span> i <span class="token keyword">in</span> <span class="token builtin">range</span><span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">,</span> <span class="token builtin">len</span><span class="token punctuation">(</span>markdown_files<span class="token punctuation">)</span> <span class="token operator">-</span> window_size <span class="token operator">+</span> <span class="token number">1</span><span class="token punctuation">,</span> skip<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            window_files <span class="token operator">=</span> markdown_files<span class="token punctuation">[</span>i<span class="token punctuation">:</span>i <span class="token operator">+</span> window_size<span class="token punctuation">]</span>
+
+            <span class="token comment"># Combine content from window</span>
+            combined_content <span class="token operator">=</span> <span class="token string">"\n\n"</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span><span class="token punctuation">[</span>
+                f<span class="token punctuation">.</span>read_text<span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token keyword">for</span> f <span class="token keyword">in</span> window_files
+            <span class="token punctuation">]</span><span class="token punctuation">)</span>
+
+            <span class="token comment"># Generate cards for this window</span>
+            response <span class="token operator">=</span> self<span class="token punctuation">.</span>instructor<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+                model<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'models'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'llm'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'model'</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+                messages<span class="token operator">=</span><span class="token punctuation">[</span>
+                    <span class="token punctuation">{</span>
+                        <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                        <span class="token string">"content"</span><span class="token punctuation">:</span> self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'prompts'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'cards'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'system'</span><span class="token punctuation">]</span>
+                    <span class="token punctuation">}</span><span class="token punctuation">,</span>
+                    <span class="token punctuation">{</span>
+                        <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                        <span class="token string">"content"</span><span class="token punctuation">:</span> self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'prompts'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'cards'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'generate_cards'</span><span class="token punctuation">]</span><span class="token punctuation">.</span><span class="token builtin">format</span><span class="token punctuation">(</span>
+                            num_cards<span class="token operator">=</span>num_cards <span class="token operator">*</span> <span class="token builtin">len</span><span class="token punctuation">(</span>window_files<span class="token punctuation">)</span><span class="token punctuation">,</span>
+                            title<span class="token operator">=</span>doc_summary<span class="token punctuation">.</span>title<span class="token punctuation">,</span>
+                            acronyms<span class="token operator">=</span>doc_summary<span class="token punctuation">.</span>acronyms<span class="token punctuation">,</span>
+                            technical_terms<span class="token operator">=</span>doc_summary<span class="token punctuation">.</span>technical_terms<span class="token punctuation">,</span>
+                            content<span class="token operator">=</span>combined_content
+                        <span class="token punctuation">)</span>
+                    <span class="token punctuation">}</span>
+                <span class="token punctuation">]</span><span class="token punctuation">,</span>
+                response_model<span class="token operator">=</span>CardGenerationResponse<span class="token punctuation">,</span>
+                max_retries<span class="token operator">=</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'models'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'llm'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'max_retries'</span><span class="token punctuation">]</span>
+            <span class="token punctuation">)</span>
+
+            all_cards<span class="token punctuation">.</span>extend<span class="token punctuation">(</span>response<span class="token punctuation">.</span>cards<span class="token punctuation">)</span>
+
+        <span class="token keyword">return</span> all_cards
+
+    <span class="token keyword">def</span> <span class="token function">generate_outputs</span><span class="token punctuation">(</span>
+        self<span class="token punctuation">,</span>
+        cards<span class="token punctuation">:</span> List<span class="token punctuation">[</span>PlainCard<span class="token punctuation">]</span><span class="token punctuation">,</span>
+        summary<span class="token punctuation">:</span> DocumentSummary
+    <span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> Path<span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Generate multiple output files based on config"""</span>
+        output_dir <span class="token operator">=</span> Path<span class="token punctuation">(</span>self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'output'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'base_dir'</span><span class="token punctuation">]</span><span class="token punctuation">)</span>
+        output_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+
+        outputs <span class="token operator">=</span> <span class="token punctuation">{</span><span class="token punctuation">}</span>
+
+        <span class="token comment"># Plain cards (no audio)</span>
+        plain_path <span class="token operator">=</span> output_dir <span class="token operator">/</span> self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'output'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'formats'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'cards_plain'</span><span class="token punctuation">]</span>
+        <span class="token keyword">with</span> <span class="token builtin">open</span><span class="token punctuation">(</span>plain_path<span class="token punctuation">,</span> <span class="token string">'w'</span><span class="token punctuation">)</span> <span class="token keyword">as</span> f<span class="token punctuation">:</span>
+            <span class="token keyword">for</span> card <span class="token keyword">in</span> cards<span class="token punctuation">:</span>
+                f<span class="token punctuation">.</span>write<span class="token punctuation">(</span>card<span class="token punctuation">.</span>to_md<span class="token punctuation">(</span>include_audio<span class="token operator">=</span><span class="token boolean">False</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+        outputs<span class="token punctuation">[</span><span class="token string">'cards_plain'</span><span class="token punctuation">]</span> <span class="token operator">=</span> plain_path
+
+        <span class="token comment"># Cards with audio placeholders</span>
+        audio_path <span class="token operator">=</span> output_dir <span class="token operator">/</span> self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'output'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'formats'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'cards_audio'</span><span class="token punctuation">]</span>
+        <span class="token keyword">with</span> <span class="token builtin">open</span><span class="token punctuation">(</span>audio_path<span class="token punctuation">,</span> <span class="token string">'w'</span><span class="token punctuation">)</span> <span class="token keyword">as</span> f<span class="token punctuation">:</span>
+            <span class="token keyword">for</span> i<span class="token punctuation">,</span> card <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>cards<span class="token punctuation">)</span><span class="token punctuation">:</span>
+                audio_uri <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"audio/card_</span><span class="token interpolation"><span class="token punctuation">{</span>i<span class="token punctuation">}</span></span><span class="token string">.mp3"</span></span>  <span class="token comment"># Placeholder</span>
+                f<span class="token punctuation">.</span>write<span class="token punctuation">(</span>card<span class="token punctuation">.</span>to_md<span class="token punctuation">(</span>include_audio<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> audio_uri<span class="token operator">=</span>audio_uri<span class="token punctuation">)</span><span class="token punctuation">)</span>
+        outputs<span class="token punctuation">[</span><span class="token string">'cards_audio'</span><span class="token punctuation">]</span> <span class="token operator">=</span> audio_path
+
+        <span class="token comment"># Document summary</span>
+        summary_path <span class="token operator">=</span> output_dir <span class="token operator">/</span> self<span class="token punctuation">.</span>config<span class="token punctuation">[</span><span class="token string">'output'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'formats'</span><span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">'summary'</span><span class="token punctuation">]</span>
+        <span class="token keyword">with</span> <span class="token builtin">open</span><span class="token punctuation">(</span>summary_path<span class="token punctuation">,</span> <span class="token string">'w'</span><span class="token punctuation">)</span> <span class="token keyword">as</span> f<span class="token punctuation">:</span>
+            f<span class="token punctuation">.</span>write<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"# </span><span class="token interpolation"><span class="token punctuation">{</span>summary<span class="token punctuation">.</span>title<span class="token punctuation">}</span></span><span class="token string">\n\n"</span></span><span class="token punctuation">)</span>
+            f<span class="token punctuation">.</span>write<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"**Authors:** </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token string">', '</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span>summary<span class="token punctuation">.</span>authors<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">\n\n"</span></span><span class="token punctuation">)</span>
+            f<span class="token punctuation">.</span>write<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"## Summary\n\n</span><span class="token interpolation"><span class="token punctuation">{</span>summary<span class="token punctuation">.</span>summary<span class="token punctuation">}</span></span><span class="token string">\n\n"</span></span><span class="token punctuation">)</span>
+            f<span class="token punctuation">.</span>write<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"## Key Contributions\n\n"</span></span><span class="token punctuation">)</span>
+            <span class="token keyword">for</span> contrib <span class="token keyword">in</span> summary<span class="token punctuation">.</span>key_contributions<span class="token punctuation">:</span>
+                f<span class="token punctuation">.</span>write<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"- </span><span class="token interpolation"><span class="token punctuation">{</span>contrib<span class="token punctuation">}</span></span><span class="token string">\n"</span></span><span class="token punctuation">)</span>
+            f<span class="token punctuation">.</span>write<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"\n## Acronyms\n\n"</span></span><span class="token punctuation">)</span>
+            <span class="token keyword">for</span> acronym<span class="token punctuation">,</span> definition <span class="token keyword">in</span> summary<span class="token punctuation">.</span>acronyms<span class="token punctuation">.</span>items<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+                f<span class="token punctuation">.</span>write<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"- **</span><span class="token interpolation"><span class="token punctuation">{</span>acronym<span class="token punctuation">}</span></span><span class="token string">**: </span><span class="token interpolation"><span class="token punctuation">{</span>definition<span class="token punctuation">}</span></span><span class="token string">\n"</span></span><span class="token punctuation">)</span>
+        outputs<span class="token punctuation">[</span><span class="token string">'summary'</span><span class="token punctuation">]</span> <span class="token operator">=</span> summary_path
+
+        <span class="token keyword">return</span> outputs
+</code></pre>
+<h2 id="usage-examples"><a aria-hidden="true" class="anchor-heading icon-link" href="#usage-examples"></a>Usage Examples</h2>
+<h3 id="basic-usage-with-defaults"><a aria-hidden="true" class="anchor-heading icon-link" href="#basic-usage-with-defaults"></a>Basic Usage with Defaults</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Uses all default configurations</span>
+swanki --pdf_path<span class="token operator">=</span>Luo_2020.pdf --citation_key<span class="token operator">=</span>@luo2020
+</code></pre>
+<h3 id="custom-configuration"><a aria-hidden="true" class="anchor-heading icon-link" href="#custom-configuration"></a>Custom Configuration</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Use comprehensive pipeline with full audio</span>
+swanki --pdf_path<span class="token operator">=</span>Luo_2020.pdf --citation_key<span class="token operator">=</span>@luo2020 <span class="token punctuation">\</span>
+       <span class="token assign-left variable">pipeline</span><span class="token operator">=</span>comprehensive <span class="token punctuation">\</span>
+       <span class="token assign-left variable">audio</span><span class="token operator">=</span>full
+</code></pre>
+<h3 id="override-specific-settings"><a aria-hidden="true" class="anchor-heading icon-link" href="#override-specific-settings"></a>Override Specific Settings</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Override number of cards per page</span>
+swanki --pdf_path<span class="token operator">=</span>Luo_2020.pdf --citation_key<span class="token operator">=</span>@luo2020 <span class="token punctuation">\</span>
+       processing.num_cards_per_page<span class="token operator">=</span><span class="token number">5</span> <span class="token punctuation">\</span>
+       audio.generate_reading<span class="token operator">=</span>true
+</code></pre>
+<h3 id="custom-prompts"><a aria-hidden="true" class="anchor-heading icon-link" href="#custom-prompts"></a>Custom Prompts</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Use technical prompts</span>
+swanki --pdf_path<span class="token operator">=</span>Luo_2020.pdf --citation_key<span class="token operator">=</span>@luo2020 <span class="token punctuation">\</span>
+       <span class="token assign-left variable">prompts</span><span class="token operator">=</span>technical
+</code></pre>
+<h2 id="file-organization-updates"><a aria-hidden="true" class="anchor-heading icon-link" href="#file-organization-updates"></a>File Organization Updates</h2>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Proposed new structure</span>
+swanki<span class="token operator">/</span>
+├── __init__<span class="token punctuation">.</span>py
+├── __main__<span class="token punctuation">.</span>py
+├── __version__<span class="token punctuation">.</span>py
+├── config<span class="token operator">/</span>
+│   ├── __init__<span class="token punctuation">.</span>py
+│   └── generator<span class="token punctuation">.</span>py          <span class="token comment"># ConfigGenerator class</span>
+├── models<span class="token operator">/</span>
+│   ├── __init__<span class="token punctuation">.</span>py
+│   ├── cards<span class="token punctuation">.</span>py             <span class="token comment"># Card models</span>
+│   ├── audio<span class="token punctuation">.</span>py             <span class="token comment"># Audio models</span>
+│   └── document<span class="token punctuation">.</span>py          <span class="token comment"># Document models</span>
+├── pipeline<span class="token operator">/</span>
+│   ├── __init__<span class="token punctuation">.</span>py
+│   ├── pipeline<span class="token punctuation">.</span>py          <span class="token comment"># Main Pipeline class</span>
+│   ├── pdf_processing<span class="token punctuation">.</span>py    <span class="token comment"># PDF operations</span>
+│   ├── markdown_processing<span class="token punctuation">.</span>py <span class="token comment"># Markdown operations</span>
+│   ├── card_generation<span class="token punctuation">.</span>py   <span class="token comment"># Card generation</span>
+│   └── audio_generation<span class="token punctuation">.</span>py  <span class="token comment"># Audio generation</span>
+├── utils<span class="token operator">/</span>
+│   ├── __init__<span class="token punctuation">.</span>py
+│   ├── instructor_client<span class="token punctuation">.</span>py <span class="token comment"># Instructor wrapper</span>
+│   ├── mathpix<span class="token punctuation">.</span>py          <span class="token comment"># Mathpix integration</span>
+│   └── tts<span class="token punctuation">.</span>py              <span class="token comment"># TTS providers</span>
+└── legacy<span class="token operator">/</span>                  <span class="token comment"># Old code for reference</span>
+    └── <span class="token punctuation">[</span>current files<span class="token punctuation">]</span>
+</code></pre>
+<h2 id="key-improvements"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-improvements"></a>Key Improvements</h2>
+<ol>
+<li><strong>User Customization</strong>: Full control via Hydra configs</li>
+<li><strong>Auto-Configuration</strong>: Default configs generated automatically</li>
+<li><strong>Flexible Pipeline</strong>: Easy to swap components via config</li>
+<li><strong>Structured Output</strong>: Pydantic + Instructor ensures reliability</li>
+<li><strong>Context Propagation</strong>: Summary available throughout pipeline</li>
+<li><strong>Multiple Outputs</strong>: Users choose what to import to Anki</li>
+</ol>
+<p>This approach gives users full control while maintaining sensible defaults, and the structured output ensures reliability without heavy testing requirements.</p>
+<h2 id="use-load_dotenv-to-redirect-saved-data"><a aria-hidden="true" class="anchor-heading icon-link" href="#use-load_dotenv-to-redirect-saved-data"></a>Use load_dotenv to redirect saved data</h2>
+<p>SWANKI_DATA=/Users/michaelvolk/Documents/projects/Swanki_Data</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

@@ -1,0 +1,46 @@
+<h1 id="abs"><a aria-hidden="true" class="anchor-heading icon-link" href="#abs"></a>Abs</h1>
+<h2 id="20260609---abs-core-module-one-pass-consolidation-of-the-scripts-abs-layer"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---abs-core-module-one-pass-consolidation-of-the-scripts-abs-layer"></a>2026.06.09 - ABS core module: one-pass consolidation of the scripts/ ABS layer</h2>
+<p>New package consolidating all Audiobookshelf logic that previously lived as ten
+loosely-coupled files in <code>scripts/</code> (four HTTP stacks -- requests/httpx/urllib/
+inline curl -- triplicated <code>resolve_library</code>/citation-key/token logic, four
+scripts with no decision record). Per <a href="/Dendron-Template/notes/igujo963toc5s6pt8a0q454">9</a>,
+the migration is one-pass: <code>swanki/abs/</code> lands, three shims stay
+(<code>scripts/abs_refresh.sh</code> for the 5-min cron + legacy publish scripts,
+<code>scripts/abs_bookmarks.py</code> + <code>scripts/abs_clear_bookmarks.py</code> for the
+audio-fix-from-annotations skill), and seven scripts are deleted in the same
+commit (<code>swanki_abs_sync.py</code>, <code>abs_setup_libraries.py</code>,
+<code>abs_setup_collections.py</code>, <code>abs_sync_zotero_collections.py</code>,
+<code>abs_enrich_metadata.py</code>, <code>abs_clean_stale_chapters.py</code>,
+<code>abs_set_chapter_titles.py</code>).</p>
+<ul>
+<li>Submodules: <a href="/Dendron-Template/notes/gkj1536fz68r1oj7v5ph30m">Client</a> (one hardened httpx <code>ABSClient</code>),
+<a href="/Dendron-Template/notes/estx713x13ymspbk1qym1ko">Projections</a> (routing home), <a href="/Dendron-Template/notes/txq7yjp34x94rcoly48nm8m">Sync</a> (Zotero zip
+pull/extract), <a href="/Dendron-Template/notes/sof5t85u1ccouywm9heggz5">Libraries</a>, <a href="/Dendron-Template/notes/eedopg6z2s13rg83fqtzav1">Collections</a>,
+<a href="/Dendron-Template/notes/4pyuqs6e1y5snq5594bzep4">Metadata</a>, <a href="/Dendron-Template/notes/46f4r51t6nhtefjiadck0qp">Chapters</a>, <a href="/Dendron-Template/notes/6ua8e24yga2dtqx7l744ita">Bookmarks</a>
+(windowed wipe-on-replace default), <a href="/Dendron-Template/notes/irezw5cmga8eba0djaoal52">Refresh</a> (full + targeted),
+<a href="/Dendron-Template/notes/uaasvt8tg6kra7ik9p2azdh">__main__</a> (CLI).</li>
+<li>The delivery subsystem stays a consumer: <code>AbsTarget</code> now calls
+<code>full_refresh(wait=True)</code> directly instead of subprocessing the bash script
+(<a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a>); <code>python -m swanki.delivery finalize-abs</code> and the SLURM
+finalizer are untouched.</li>
+</ul>
+<hr>
+<strong>Children</strong>
+<ol>
+<li><a href="/Dendron-Template/notes/6ua8e24yga2dtqx7l744ita">Bookmarks</a></li>
+<li><a href="/Dendron-Template/notes/46f4r51t6nhtefjiadck0qp">Chapters</a></li>
+<li><a href="/Dendron-Template/notes/gkj1536fz68r1oj7v5ph30m">Client</a></li>
+<li><a href="/Dendron-Template/notes/eedopg6z2s13rg83fqtzav1">Collections</a></li>
+<li><a href="/Dendron-Template/notes/iais4c9o49vkrqtbzl5ofv1">Init</a></li>
+<li><a href="/Dendron-Template/notes/sof5t85u1ccouywm9heggz5">Libraries</a></li>
+<li><a href="/Dendron-Template/notes/4pyuqs6e1y5snq5594bzep4">Metadata</a></li>
+<li><a href="/Dendron-Template/notes/estx713x13ymspbk1qym1ko">Projections</a></li>
+<li><a href="/Dendron-Template/notes/irezw5cmga8eba0djaoal52">Refresh</a></li>
+<li><a href="/Dendron-Template/notes/txq7yjp34x94rcoly48nm8m">Sync</a></li>
+<li><a href="/Dendron-Template/notes/uaasvt8tg6kra7ik9p2azdh">__main__</a></li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

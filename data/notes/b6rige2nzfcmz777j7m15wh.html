@@ -1,0 +1,65 @@
+<h1 id="card_replace"><a aria-hidden="true" class="anchor-heading icon-link" href="#card_replace"></a>Card_replace</h1>
+<h2 id="20260707---surgical-one-for-one-card-replacement-replace_card"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260707---surgical-one-for-one-card-replacement-replace_card"></a>2026.07.07 - Surgical one-for-one card replacement (<code>replace_card</code>)</h2>
+<p>New orchestrator that swaps an ENTIRE card wholesale in the live headless Anki
+collection, where <a href="/Dendron-Template/notes/4b9pxgzm8qklwywyfahvqau">Card_edit</a> (<code>edit_card_chunk</code>) only rewrites one
+chunk of one side. Public entry <code>replace_card(card_manifest_path, *, new_front_text, new_back_text, citation_key, tts_kwargs, ankiconnect_url, note_id=None, output_dir=None, tag_format, sync_after)</code>. Plan: <a href="/Dendron-Template/notes/osnm53yefk44wa2n2rv2ye5">Surgical single-card replacement + gate propagation fix</a>.</p>
+<p><code>card_replace.py</code> is a THIN orchestrator over stable parts — it adds no new TTS,
+field, or AnkiConnect primitives:</p>
+<ul>
+<li><strong>Both audio sides re-TTSed</strong> by reusing <code>card_edit._whole_side_retts</code> once per
+side with explicit <code>new_text</code> (front = new front prose, back = new back prose).
+That is the SAME assembly as gen time: chunk → <code>append_chunk_pause</code> → preprocess →
+TTS, citation re-prepended front-only, <code>combine_audio(crossfade_ms=0)</code>, card speed
+(1.6 fallback). No both-sides helper was added (would duplicate the stable PR46
+assembly); the retired <code>regen_card_audio_side.py</code> stopgap is not resurrected.</li>
+<li><strong>Fields rebuilt INDEPENDENTLY</strong> via the pure <code>anki_processor.prepare_for_anki</code>.
+Front md = <code>@{citation_key}: {new_front_text}</code> (double-prefix guarded like
+<code>cards.to_md</code>) + <code>[audio-front]({front_mp3.name})</code>; back md = <code>{new_back_text}</code> (no
+prefix) + <code>[audio-back]({back_mp3.name})</code>. Built separately so <code>prepare_for_anki</code>
+appends exactly ONE <code>[sound:]</code> tag per field (handed a combined string it would
+append both).</li>
+<li><strong>Note located by uuid-regex.</strong> The mp3 basenames embed the card uuid, which lands
+in the field's <code>[sound:]</code> tag, so <code>findNotes</code> on <code>"Front:re:{uuid}" OR "Back:re:{uuid}"</code>
+addresses the card; asserts EXACTLY one hit (hard-fail on 0 / >1). A numeric
+<code>--note-id</code> override is accepted (required in the text-only degrade, where no
+<code>[sound:]</code> uuid exists to match).</li>
+<li><strong>Live patch, never <code>importPackage</code>.</strong> Anki GUID = <code>sha256(Front, Back, Feedback)</code>.
+<code>updateNoteFields</code> freezes the OLD note's GUID onto the NEW content, so id / GUID /
+scheduling survive. Feedback (ord 2) is preserved verbatim from <code>notesInfo</code> (required
+in the fields dict or AnkiConnect rejects). Then <code>storeMediaFile</code> overwrites both mp3s
+under their uuid-stable basenames (no rename), and one AnkiWeb <code>sync</code>. It deliberately
+does NOT re-export a full apkg to Zotero (GUID-divergence boundary stays paused) and
+takes no ABS step (per-card audio ships inside the apkg <code>[sound:]</code>).</li>
+<li><strong>On-disk md kept consistent</strong> via <code>_update_markdown</code>: locate the card in
+<code>cards-with-audio.md</code> by uuid (embedded in the <code>[audio-*]</code> uri), <code>model_copy</code> a
+reconstructed <code>PlainCard</code> with the new front/back text (uuid + tags + audio uris
+preserved), and splice the re-rendered block into BOTH <code>cards-with-audio.md</code> and
+<code>cards-plain.md</code> at the same ordinal (both files are written from the identical
+ordered gated list, so ordinals align). No-op when the audio md is absent.</li>
+<li><strong>Manifest-absent degrade</strong> (<code>_replace_text_only</code>): requires <code>note_id</code>, skips audio
+regen + <code>storeMediaFile</code>, rebuilds text-only fields, <code>updateNoteFields</code>, one <code>sync</code>.</li>
+</ul>
+<p>Uses the fail-fast <code>delivery.targets.anki.ankiconnect_call</code> (raises on any error) for
+every collection mutation — never the <code>AnkiProcessor</code> try/except wrappers.</p>
+<p>Tests (<code>tests/test_audio_card_replace.py</code>, offline — <code>_whole_side_retts</code> and
+<code>ankiconnect_call</code> patched): both-sides regen with explicit per-side <code>new_text</code>;
+front <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">@citation (Private)</a> + one <code>[sound:front]</code>, back no prefix + one <code>[sound:back]</code>; uuid-regex
+unique / 0 / >1; note-id override skips <code>findNotes</code>; Feedback preserved; text-only
+degrade requires note_id; md files patched via <code>model_copy</code> with uuid preserved.</p>
+<h3 id="correctness-gate-propagation-fix-motivating-context"><a aria-hidden="true" class="anchor-heading icon-link" href="#correctness-gate-propagation-fix-motivating-context"></a>Correctness-gate propagation fix (motivating context)</h3>
+<p>The first real use cleans up 5 mis-shipped alcamo cards (CH01, CH03, CH04 x2, CH05)
+that reached Anki because <code>generate_outputs</code> applied the gate to a LOCAL <code>cards</code> var
+but returned only the <code>paths</code> dict — the three call sites kept the pre-gate <code>all_cards</code>
+and passed it to audio / apkg / <code>send_to_anki</code>. Fix: <code>generate_outputs</code> now returns
+<code>(outputs, cards)</code> and every call site (solution_manual, glossary, full) reassigns
+<code>all_cards</code> to the gated kept list. The gate still runs EXACTLY ONCE (it is
+non-idempotent — parallel LLM calls, clobbers <code>correctness-assessment.json</code>), so
+threading its output is the only consistent fix. See <a href="/Dendron-Template/notes/hb5lb7uvi4d3b866t0bp3lx">Pipeline</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a></li>
+<li><a href="/Dendron-Template/notes/hrgpekoh09ylrxvjuhdufoc">Swanki_replace_card</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

@@ -1,0 +1,11 @@
+<h1 id="reading-checks"><a aria-hidden="true" class="anchor-heading icon-link" href="#reading-checks"></a>Reading Checks</h1>
+<h2 id="20261127---source-checks-for-a-reading-repetition-and-missing-text"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---source-checks-for-a-reading-repetition-and-missing-text"></a>2026.11.27 - Source checks for a reading: repetition and missing text</h2>
+<p>A reading of <code>thornburgBringingGeneticallyMinimal2026</code> generated in April (Mathpix era) had 9 sentences repeated up to 6 times and 12.4% of the PDF's sentences missing, and nothing reported it. Exact sentence repetition is a cheap signal of bad OCR or bad earlier processing.</p>
+<p><code>check_reading_source</code> compares three texts: the PDF text layer, the OCR markdown the reading was generated from, and the transcript. It writes <code>reading-source-checks.json</code> with the PDF sentences missing from the OCR, sentences repeated in the OCR more often than in the PDF, and sentences repeated in the transcript. The pipeline logs a warning when there are excess repeats or more than 8% missing. It is report-only, so an overnight run is never stopped by it.</p>
+<p>Known limits, seen on <code>elsemmanWholecellModelingYeast2022</code>: the missing fraction counts the reference list when the PDF still contains it, and sentences with "fi"/"fl" ligatures in the text layer fail to match, so the figure overstates the loss on such PDFs. The transcript repetition list did catch a real fault there (a figure legend inlined mid-sentence and then read again).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

@@ -1,0 +1,16 @@
+<h1 id="sections-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#sections-models"></a>Sections Models</h1>
+<h2 id="20260426---initial-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---initial-implementation"></a>2026.04.26 - Initial implementation</h2>
+<p>Foundation Pydantic models for the section-aware routing layer in <code>mode=full</code>. Three types:</p>
+<ul>
+<li><strong><code>PageLabel</code></strong> — per-page record (the source of truth). Carries <code>kind</code> (main_content / review_exercises / front_matter / back_matter), <code>heading_anchor</code> (diagnostic), <code>overlap_density</code> (0-1, problem-shape signal for main_content), <code>confidence</code>, <code>paired_answer_page</code> (back-of-book pages link to question pages), and <code>note</code> (freeform diagnostic).</li>
+<li><strong><code>ContentSection</code></strong> — derived view: run-length-encoded same-kind PageLabels. Built by <code>sections_from_page_labels()</code> and consumed by routing logic in <code>Pipeline.process_full</code>.</li>
+<li><strong><code>ClassificationResult</code></strong> — top-level output. <code>page_labels</code> is the primary artifact; <code>sections</code> are derived via a <code>model_validator(mode="after")</code> that runs RLE if not already populated. Persisted to <code>&#x3C;output_dir>/section-classification.yaml</code> for introspection — the user can hand-edit and re-run with <code>pipeline.solution_manual.classification_override</code>.</li>
+</ul>
+<p>The page-level granularity has a known limit: within-page transitions (e.g. a <code>## Multiple Choice</code> heading appearing mid-page after a paragraph of theory) get one label and ~½ page of content is misrouted. Schaum's Ch1 has clean page-aligned section boundaries so this isn't hit in practice yet.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a></li>
+<li><a href="/Dendron-Template/notes/0gkxjr6lmqdl8pi1z07xij1">__init__</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

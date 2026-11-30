@@ -1,0 +1,37 @@
+<h1 id="image_processor"><a aria-hidden="true" class="anchor-heading icon-link" href="#image_processor"></a>Image_processor</h1>
+<h2 id="20260225---resize-oversized-remote-images-before-sending-to-vision-api"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260225---resize-oversized-remote-images-before-sending-to-vision-api"></a>2026.02.25 - Resize oversized remote images before sending to vision API</h2>
+<p>Remote images with dimensions exceeding 2000px (encoded in URL query params) are now downloaded, resized with Lanczos resampling, and re-encoded as base64 JPEG before being sent to the OpenAI vision model. This prevents API failures from oversized image payloads while preserving image quality at a reasonable resolution.</p>
+<ul>
+<li>Parses <code>height</code>/<code>width</code> query parameters from the image URL to detect oversized images</li>
+<li>Downloads and resizes using PIL, maintaining aspect ratio with a 2000px max dimension cap</li>
+<li>Converts to JPEG at 85% quality and re-encodes as a data URI</li>
+</ul>
+<h2 id="20260312---migrate-from-openai-client-to-pydantic-ai-agents-and-modernize-code"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---migrate-from-openai-client-to-pydantic-ai-agents-and-modernize-code"></a>2026.03.12 - Migrate from OpenAI client to pydantic-ai agents and modernize code</h2>
+<p>Replaced direct <code>OpenAI</code> vision API calls with <code>text_agent.run_sync()</code> using pydantic-ai <code>BinaryContent</code> and <code>ImageUrl</code> for provider-agnostic image handling. Constructor now takes <code>model: str</code> instead of <code>openai_client: OpenAI</code>.</p>
+<ul>
+<li>Rewrote module with proper frontmatter docstring, Google-style docstrings (from NumPy-style), <code>from __future__ import annotations</code>.</li>
+<li>Replaced deprecated <code>typing.List</code>, <code>Dict</code>, <code>Optional</code>, <code>Tuple</code> with modern <code>list</code>, <code>dict</code>, <code>| None</code> syntax.</li>
+<li>Fixed <code>any</code> (builtin) to <code>Any</code> (typing) in all type annotations.</li>
+<li>Removed unused imports (<code>shutil</code>, <code>os</code>, <code>dotenv.load_dotenv</code>).</li>
+<li>Fixed <code>PILImage.LANCZOS</code> to <code>PILImage.Resampling.LANCZOS</code> and PIL type narrowing for <code>img.resize()</code>.</li>
+<li>Introduced <code>ImageInfo = dict[str, Any]</code> type alias for readability.</li>
+<li>All ruff and mypy --strict errors resolved. Part of Step 5 (<a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>).</li>
+</ul>
+<h2 id="20260312---increase-max_tokens-for-image-summary-generation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---increase-max_tokens-for-image-summary-generation"></a>2026.03.12 - Increase max_tokens for image summary generation</h2>
+<p>Bumped <code>max_tokens</code> from 300 to 1024 for image summary API calls. The pydantic-ai token accounting was rejecting 300 as insufficient before any response could be generated, causing the pipeline to fail at the image processing stage.</p>
+<h2 id="20260417---model-parameter-required-remove-hardcoded-gpt-4o-default"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260417---model-parameter-required-remove-hardcoded-gpt-4o-default"></a>2026.04.17 - Model parameter required; remove hardcoded gpt-4o default</h2>
+<p>Removed the <code>model: str = "openai:gpt-4o"</code> default from <code>ImageProcessor.__init__</code>. Pipeline already passes the config-resolved LLM (<code>gpt-5.2</code> / <code>gpt-5.4</code> for this project) via <code>pipeline.py:591</code>, so the default was never reached in production but acted as a footgun for direct callers. Constructor now requires <code>model</code>, matching the same discipline applied across <code>swanki.audio.*</code> in this session: config is the single source of truth for the LLM identifier.</p>
+<h2 id="20260605---bump-image-summary-max_tokens-1024---8000-for-reasoning-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260605---bump-image-summary-max_tokens-1024---8000-for-reasoning-models"></a>2026.06.05 - Bump image-summary max_tokens 1024 -> 8000 for reasoning models</h2>
+<p>The 1024 cap set on 2026.03.12 became insufficient once the project moved to a reasoning model (<code>gpt-5.5</code>): hidden reasoning tokens count against <code>max_tokens</code>, so the model can exhaust the entire 1024-token budget while thinking and emit no visible output, raising <code>Model token limit (1024) exceeded before any response was generated</code>. This was a hard pipeline crash at <code>process_images</code> (Kuchel Schaum's Biochemistry CH05 enzyme-kinetics figure). Bumped to 8000 to match <code>swanki.audio.reading</code>, giving ample room for reasoning plus a one-sentence figure caption. Same root cause and same fix were applied to the table-summary call in <a href="/Dendron-Template/notes/tp31tablefigaudio053101">Table_processor</a> (256 -> 4000).</p>
+<h2 id="20260612"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260612"></a>2026.06.12</h2>
+<p><code>_generate_image_summary</code> now returns an <code>ImageDescription</code> (perceptual + interpretive) from one vision call via <code>image_description_agent</code> instead of a single string via <code>text_agent</code>. The call site stores both: <code>image_info["summary"]</code> = interpretive (unchanged consumers: sidecar file, <code>_insert_image_summary</code> markdown landmarks, reading/lecture) and <code>image_info["summary_perceptual"]</code> = perceptual (front-card audio only). The non-leaking rule lives in the <code>ImageDescription</code> field descriptions plus the call-site prompt; no second-pass leakage gate. See <a href="/Dendron-Template/notes/7sydijtd5d6u47u5hfjy1s9">Two-field image descriptions for audio-only cards</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/7hqz2m9xvbnr48tcwkdpsla">Pricing</a></li>
+<li><a href="/Dendron-Template/notes/tp31tablefigaudio053101">Table_processor</a></li>
+<li><a href="/Dendron-Template/notes/0ltb6tnuikdyy1zswq4uph7">9</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+<li><a href="/Dendron-Template/notes/ctvyty0ac2uwuefo2r5qtf9">16</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

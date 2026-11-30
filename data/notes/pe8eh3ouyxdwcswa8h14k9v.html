@@ -1,0 +1,178 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>Plan 0</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Some users want audio outputs (especially lectures) without generating flashcards. The pipeline currently forces all stages to run sequentially — card generation is the most expensive stage (many LLM calls) and blocks audio generation even when audio doesn't need cards.</p>
+<p>Three of four audio types are independent of cards:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Audio Type</th><th>Minimum Pipeline Stages Required</th></tr></thead><tbody><tr><td>Reading</td><td>1-3 (PDF split → markdown → clean)</td></tr><tr><td>Lecture</td><td>1-4 (+ image processing)</td></tr><tr><td>Summary</td><td>1-5 (+ document summary generation)</td></tr><tr><td>Card (complementary)</td><td>1-8 (+ card gen + output gen) — <strong>needs cards</strong></td></tr></tbody></table>
+<p>The audio functions in <code>swanki/audio/</code> are already pure and standalone — the coupling exists only in <code>pipeline.py:process_full()</code> orchestration.</p>
+<h2 id="which-refactor-first"><a aria-hidden="true" class="anchor-heading icon-link" href="#which-refactor-first"></a>Which Refactor First?</h2>
+<p><strong>Do audio decoupling first, then pydanticAI migration.</strong></p>
+<p>Reasons:</p>
+<ol>
+<li><strong>Orthogonal changes</strong> — audio decoupling modifies pipeline control flow (which stages run); pydanticAI migration modifies LLM client code (how stages call models). They touch the same file but different code paths.</li>
+<li><strong>Immediate user value</strong> — audio decoupling ships the lecture-only feature users are asking for. PydanticAI migration delivers no new functionality (same behavior, different library).</li>
+<li><strong>Small and low-risk</strong> — ~30 lines of branching logic in <code>process_full()</code>. PydanticAI is 13+ call sites across 3+ files.</li>
+<li><strong>No rework</strong> — the pipeline flow changes survive the pydanticAI migration unchanged since they're about which stages run, not which LLM client is used.</li>
+<li><strong>Validates the decoupling claim</strong> — actually running audio without cards proves that summary/lecture/reading are truly independent before we rearrange the LLM layer underneath them.</li>
+</ol>
+<h2 id="design"><a aria-hidden="true" class="anchor-heading icon-link" href="#design"></a>Design</h2>
+<h3 id="new-config-key-mode"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-config-key-mode"></a>New config key: <code>mode</code></h3>
+<p>Add <code>mode</code> to the top-level Hydra config. Two values:</p>
+<ul>
+<li><code>full</code> (default) — current behavior, all stages run</li>
+<li><code>audio_only</code> — skip card generation, output generation, APKG export, Anki sending</li>
+</ul>
+<pre class="language-yaml"><code class="language-yaml"><span class="token comment"># .swanki_config/config.yaml</span>
+<span class="token key atrule">mode</span><span class="token punctuation">:</span> full  <span class="token comment"># "full" or "audio_only"</span>
+</code></pre>
+<p>User invocation:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Lecture only — no cards generated</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf <span class="token assign-left variable">citation_key</span><span class="token operator">=</span>smith2023 <span class="token assign-left variable">mode</span><span class="token operator">=</span>audio_only audio.audio.generate_lecture<span class="token operator">=</span>true
+
+<span class="token comment"># All non-card audio</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf <span class="token assign-left variable">citation_key</span><span class="token operator">=</span>smith2023 <span class="token assign-left variable">mode</span><span class="token operator">=</span>audio_only <span class="token assign-left variable">audio</span><span class="token operator">=</span>full
+
+<span class="token comment"># Convenience preset (new)</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf <span class="token assign-left variable">citation_key</span><span class="token operator">=</span>smith2023 <span class="token assign-left variable">mode</span><span class="token operator">=</span>audio_only <span class="token assign-left variable">audio</span><span class="token operator">=</span>lecture_only
+</code></pre>
+<h3 id="pipeline-flow-with-modeaudio_only"><a aria-hidden="true" class="anchor-heading icon-link" href="#pipeline-flow-with-modeaudio_only"></a>Pipeline flow with <code>mode=audio_only</code></h3>
+<p>Current <code>process_full()</code> flow (lines 193-366):</p>
+<pre><code>Stage 1:   PDF split                    ← ALWAYS (shared)
+Stage 2:   Markdown conversion          ← ALWAYS (shared)
+Stage 3:   Markdown cleaning            ← ALWAYS (shared)
+Stage 4:   Image processing             ← SKIP if only reading audio requested (optimization, defer)
+Stage 5:   Document summary generation  ← SKIP if no summary audio requested (optimization, defer)
+Stage 5.5: Estimate card count          ← SKIP in audio_only
+Stage 5.6: User confirmation prompt     ← SKIP in audio_only
+Stage 6:   Card generation loop         ← SKIP in audio_only
+Stage 7:   Store citation key           ← ALWAYS (needed for audio file naming)
+Stage 8:   generate_outputs()           ← SKIP in audio_only (writes card markdown)
+Stage 9:   generate_audio()             ← RUN (with cards=[] guard for complementary)
+Stage 9b:  Re-export APKG with audio    ← SKIP in audio_only (needs cards)
+Stage 10:  Send to Anki                 ← SKIP in audio_only (needs cards)
+</code></pre>
+<h3 id="minimal-changes-in-generate_audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#minimal-changes-in-generate_audio"></a>Minimal changes in <code>generate_audio()</code></h3>
+<p>The <code>generate_audio()</code> method (lines 2136-2417) already checks each audio flag independently. The only change needed is a guard at the complementary audio block (line 2202):</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Line 2202: Add guard for empty cards</span>
+<span class="token keyword">if</span> audio_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"generate_complementary"</span><span class="token punctuation">,</span> <span class="token boolean">False</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">if</span> <span class="token keyword">not</span> cards<span class="token punctuation">:</span>
+        logger<span class="token punctuation">.</span>warning<span class="token punctuation">(</span>
+            <span class="token string">"Complementary audio requires cards. Skipping in audio_only mode."</span>
+        <span class="token punctuation">)</span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        <span class="token comment"># ... existing complementary audio code ...</span>
+</code></pre>
+<p>And skip the "write cards with audio" block (line 2341) when cards is empty — this already works since it's behind <code>if audio_config.get("generate_complementary", False)</code> and iterates <code>cards</code>, but we add the same guard for clarity.</p>
+<h3 id="summary-audio-with-summarynone"><a aria-hidden="true" class="anchor-heading icon-link" href="#summary-audio-with-summarynone"></a>Summary audio with <code>summary=None</code></h3>
+<p>In audio_only mode with no summary audio requested, <code>doc_summary</code> would be <code>None</code> if we skip stage 5. But the <code>generate_audio()</code> signature requires <code>summary: DocumentSummary</code>. Two options:</p>
+<ul>
+<li><strong>Option A (simple):</strong> Always run stage 5 in audio_only mode. Summary generation is fast (single LLM call) and the <code>DocumentSummary</code> is useful metadata. This means only card generation (stage 6) is skipped.</li>
+<li><strong>Option B (optimized):</strong> Make <code>summary</code> optional in <code>generate_audio()</code>, skip stage 5 if no summary audio is requested. More complex, saves one LLM call.</li>
+</ul>
+<p><strong>Recommend Option A</strong> — always generate the document summary. It's one LLM call, and the summary file itself is useful output even in audio_only mode.</p>
+<p>Similarly, always run image processing (stage 4) — it's needed for lecture audio and produces useful output.</p>
+<h3 id="simplified-flow-for-audio_only"><a aria-hidden="true" class="anchor-heading icon-link" href="#simplified-flow-for-audio_only"></a>Simplified flow for audio_only</h3>
+<p>With Option A, the audio_only path is very simple — the only skipped stages are 5.5 through 8:</p>
+<pre class="language-python"><code class="language-python">mode <span class="token operator">=</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"mode"</span><span class="token punctuation">,</span> <span class="token string">"full"</span><span class="token punctuation">)</span>
+
+<span class="token keyword">if</span> mode <span class="token operator">==</span> <span class="token string">"full"</span><span class="token punctuation">:</span>
+    <span class="token comment"># Stages 5.5-8: estimate, confirm, generate cards, write outputs</span>
+    <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+<span class="token keyword">elif</span> mode <span class="token operator">==</span> <span class="token string">"audio_only"</span><span class="token punctuation">:</span>
+    all_cards <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+    outputs <span class="token operator">=</span> <span class="token punctuation">{</span><span class="token punctuation">}</span>
+    self<span class="token punctuation">.</span>citation_key <span class="token operator">=</span> citation_key
+</code></pre>
+<p>Then stages 9-10 run with existing guards.</p>
+<h2 id="files-to-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#files-to-modify"></a>Files to Modify</h2>
+<h3 id="1-swanki_configconfigyaml--add-mode-key"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-swanki_configconfigyaml--add-mode-key"></a>1. <code>.swanki_config/config.yaml</code> — add mode key</h3>
+<pre class="language-yaml"><code class="language-yaml"><span class="token comment"># Add after existing keys</span>
+<span class="token key atrule">mode</span><span class="token punctuation">:</span> full
+</code></pre>
+<h3 id="2-swankipipelinepipelinepy--branch-in-process_full"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-swankipipelinepipelinepy--branch-in-process_full"></a>2. <code>swanki/pipeline/pipeline.py</code> — branch in <code>process_full()</code></h3>
+<p><strong>In <code>process_full()</code> (around line 256):</strong> After stage 5 (summary generation), add mode check to skip stages 5.5-8.</p>
+<p><strong>In <code>generate_audio()</code> (line 2202):</strong> Add guard for empty <code>cards</code> list at the complementary audio block.</p>
+<p><strong>In <code>generate_audio()</code> (line 2341):</strong> The "write cards with audio" block is already guarded by <code>generate_complementary</code> flag, but add <code>if cards:</code> guard for safety.</p>
+<h3 id="3-swanki__main__py--update-help-text"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-swanki__main__py--update-help-text"></a>3. <code>swanki/__main__.py</code> — update help text</h3>
+<p>Add <code>mode=audio_only</code> to the help text examples (around line 209):</p>
+<pre><code>  mode=&#x3C;full|audio_only>                Pipeline mode (audio_only skips card generation)
+</code></pre>
+<p>And add example:</p>
+<pre><code>  # Generate only lecture audio (no cards)
+  swanki pdf_path=paper.pdf citation_key=smith2023 mode=audio_only audio.audio.generate_lecture=true
+</code></pre>
+<h3 id="4-swanki_configaudiolecture_onlyyaml--new-convenience-preset"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-swanki_configaudiolecture_onlyyaml--new-convenience-preset"></a>4. <code>.swanki_config/audio/lecture_only.yaml</code> — new convenience preset</h3>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">audio</span><span class="token punctuation">:</span>
+  <span class="token key atrule">generate_complementary</span><span class="token punctuation">:</span> <span class="token boolean important">false</span>
+  <span class="token key atrule">generate_summary</span><span class="token punctuation">:</span> <span class="token boolean important">false</span>
+  <span class="token key atrule">generate_reading</span><span class="token punctuation">:</span> <span class="token boolean important">false</span>
+  <span class="token key atrule">generate_lecture</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">lecture_speed</span><span class="token punctuation">:</span> <span class="token number">1.1</span>
+  <span class="token key atrule">format</span><span class="token punctuation">:</span> mp3
+  <span class="token key atrule">quality</span><span class="token punctuation">:</span> high
+</code></pre>
+<h2 id="edge-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#edge-cases"></a>Edge Cases</h2>
+<ol>
+<li><strong><code>mode=audio_only</code> with <code>audio=none</code></strong> — produces no audio output. Log a warning: "audio_only mode with no audio types enabled produces no output."</li>
+<li><strong><code>mode=audio_only</code> with <code>generate_complementary=true</code></strong> — complementary audio needs cards. Log a warning and skip it.</li>
+<li><strong><code>mode=audio_only</code> with <code>create_anki_deck=true</code></strong> — APKG needs cards. Already guarded by <code>"cards_audio" in outputs</code> check at line 345.</li>
+<li><strong><code>mode=audio_only</code> with <code>anki.auto_send=true</code></strong> — sending needs cards. Already guarded since <code>all_cards</code> is empty.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li><strong>Full pipeline unchanged:</strong> <code>swanki pdf_path=paper.pdf citation_key=test</code> produces identical output to before</li>
+<li><strong>Audio-only lecture:</strong> <code>swanki pdf_path=paper.pdf citation_key=test mode=audio_only audio.audio.generate_lecture=true</code> generates lecture audio, no cards, no APKG</li>
+<li><strong>Audio-only with complementary warning:</strong> <code>swanki pdf_path=paper.pdf citation_key=test mode=audio_only audio=full</code> generates summary/reading/lecture audio, logs warning about skipping complementary, no cards</li>
+<li><strong>Audio-only with no audio:</strong> <code>swanki pdf_path=paper.pdf citation_key=test mode=audio_only audio=none</code> logs warning about no output</li>
+<li><strong>Existing tests pass:</strong> <code>pytest tests/</code> — no regressions</li>
+</ol>
+<h2 id="sequencing-note-see-plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#sequencing-note-see-plan-0"></a>Sequencing Note (see <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>)</h2>
+<p>This is <strong>step 1</strong> of the major refactor sequence. Config changes go to <code>.swanki_config/</code> now and will be migrated to <code>swanki/conf/</code> in step 2 (config refactor). The <code>mode</code> key and <code>lecture_only.yaml</code> preset added here will be carried forward.</p>
+<h3 id="quality-gates-for-this-step"><a aria-hidden="true" class="anchor-heading icon-link" href="#quality-gates-for-this-step"></a>Quality gates for this step</h3>
+<ul>
+<li>All new/modified code must pass <code>mypy --strict</code> on touched files</li>
+<li>Google-style docstrings on any new/modified functions</li>
+<li>Frontmatter updated via <code>/update-py-notes</code> for touched <code>.py</code> files</li>
+<li>Unit tests for <code>mode=audio_only</code> branch in <code>process_full()</code> (mock LLM calls)</li>
+<li>Sphinx docs updated if any public API changes</li>
+<li><code>ruff check</code> and <code>ruff format</code> pass</li>
+</ul>
+<h2 id="scope"><a aria-hidden="true" class="anchor-heading icon-link" href="#scope"></a>Scope</h2>
+<ul>
+<li>~15 lines of branching logic in <code>process_full()</code></li>
+<li>~5 lines of guard in <code>generate_audio()</code></li>
+<li>~3 lines in <code>config.yaml</code></li>
+<li>~5 lines in <code>__main__.py</code> help text</li>
+<li>1 new audio preset file (12 lines)</li>
+<li>The <code>swanki/audio/</code> package has <strong>zero changes</strong></li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

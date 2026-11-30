@@ -1,0 +1,103 @@
+<h1 id="134811-outline"><a aria-hidden="true" class="anchor-heading icon-link" href="#134811-outline"></a>134811 Outline</h1>
+<h1 id="12-slide-lit-review-outline-merzbacher-et-al-2025----flux-cone-learning"><a aria-hidden="true" class="anchor-heading icon-link" href="#12-slide-lit-review-outline-merzbacher-et-al-2025----flux-cone-learning"></a>12-Slide Lit Review Outline: Merzbacher et al. 2025 -- Flux Cone Learning</h1>
+<p><strong>Paper:</strong> Accurate prediction of gene deletion phenotypes with Flux Cone Learning
+<strong>Authors:</strong> Charlotte Merzbacher, Oisin Mac Aodha, Diego A. Oyarzun
+<strong>Journal:</strong> Nature Communications (2025) 16:8492</p>
+<hr>
+<h2 id="slide-1-title-slide"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-1-title-slide"></a>Slide 1: Title Slide</h2>
+<ul>
+<li>Title, authors, affiliation (University of Edinburgh)</li>
+<li>Nature Communications, September 2025</li>
+</ul>
+<h2 id="slide-2-motivation----why-predict-gene-deletion-phenotypes"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-2-motivation----why-predict-gene-deletion-phenotypes"></a>Slide 2: Motivation -- Why Predict Gene Deletion Phenotypes?</h2>
+<ul>
+<li>Gene deletions impact cell function, proliferation, environment interaction</li>
+<li>Applications: cancer therapy targets, antimicrobial resistance, metabolic engineering</li>
+<li>Genome-wide deletion screens (CRISPR/RNAi) are costly and condition-specific</li>
+<li>Computational prediction fills gaps, extrapolates, prioritizes experiments</li>
+</ul>
+<h2 id="slide-3-the-fba-limitation"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-3-the-fba-limitation"></a>Slide 3: The FBA Limitation</h2>
+<ul>
+<li>Flux Balance Analysis (FBA) = gold standard for metabolic gene essentiality</li>
+<li>FBA assumes cells optimize an objective (e.g., growth)</li>
+<li>Works well in microbes, but optimality assumption breaks in higher organisms</li>
+<li>Need: objective-free prediction from the structure of metabolism itself</li>
+</ul>
+<h2 id="slide-4-key-insight----learning-from-flux-cone-geometry"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-4-key-insight----learning-from-flux-cone-geometry"></a>Slide 4: Key Insight -- Learning from Flux Cone Geometry</h2>
+<ul>
+<li>GEM defines feasible metabolic space (Sv=0, flux bounds)</li>
+<li>Gene deletion = zeroing reaction bounds = slicing the polytope</li>
+<li>FBA picks one optimal point; FCL samples the entire feasible region</li>
+<li>Learn correlations between cone shape changes and phenotype</li>
+<li><strong>Fig 1</strong> (pipeline overview)</li>
+</ul>
+<h2 id="slide-5-fcl-pipeline-end-to-end"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-5-fcl-pipeline-end-to-end"></a>Slide 5: FCL Pipeline End-to-End</h2>
+<ul>
+<li>Step 1: Build deletion-specific GEMs via GPR rules</li>
+<li>Step 2: Monte Carlo sampling (OptGPSampler -- hit-and-run random walk)</li>
+<li>Step 3: Train supervised ML (random forest, HGB) on flux samples + fitness labels</li>
+<li>Step 4: Aggregate sample-level predictions to gene-level</li>
+<li>Feature matrix: X in R^(kq x n), k deletions, q samples, n reactions</li>
+</ul>
+<h2 id="slide-6-e-coli-essentiality-results"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-6-e-coli-essentiality-results"></a>Slide 6: E. coli Essentiality Results</h2>
+<ul>
+<li>FCL achieves ~95% accuracy on iML1515 (1202 deletions, 2712 reactions)</li>
+<li>Outperforms FBA in accuracy, precision, recall, F1</li>
+<li>Essential gene prediction: FCL 98% vs FBA 82%</li>
+<li>Shallow sampling sufficient: 10-100 samples/cone match or exceed FBA</li>
+<li><strong>Fig 2a,b</strong></li>
+</ul>
+<h2 id="slide-7-interpretability-and-feature-importance"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-7-interpretability-and-feature-importance"></a>Slide 7: Interpretability and Feature Importance</h2>
+<ul>
+<li>Sample-level prediction score distributions distinguish essential from non-essential</li>
+<li>Top predictive reactions: transport and exchange reactions dominate</li>
+<li>A few hundred reactions explain most predictive power</li>
+<li>Jensen-Shannon / Hellinger distance defines deletion-to-wildtype metric</li>
+<li><strong>Fig 2c,d</strong></li>
+</ul>
+<h2 id="slide-8-learned-metabolic-representations-fig-s2"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-8-learned-metabolic-representations-fig-s2"></a>Slide 8: Learned Metabolic Representations (Fig S2)</h2>
+<ul>
+<li>VAE trained on flux samples from 5 bacterial pathogens (shared reactions only)</li>
+<li>t-SNE of 8-dim embeddings shows species-specific clustering</li>
+<li>Flux cone geometry is learnable from Monte Carlo samples</li>
+<li>Path toward metabolic foundation models across species</li>
+<li><strong>Supplementary Fig S2</strong> (VAE t-SNE)</li>
+</ul>
+<h2 id="slide-9-higher-order-organisms----yeast-and-cho"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-9-higher-order-organisms----yeast-and-cho"></a>Slide 9: Higher-Order Organisms -- Yeast and CHO</h2>
+<ul>
+<li>S. cerevisiae: FCL AUROC 0.78 vs FBA 0.69 (5-fold CV)</li>
+<li>CHO cells: FCL AUROC 0.72 vs FBA 0.62</li>
+<li>Performance gains more pronounced where optimality assumptions degrade</li>
+<li>Class imbalance challenge (most genes non-essential)</li>
+<li><strong>Fig 3a,b</strong></li>
+</ul>
+<h2 id="slide-10-beyond-essentiality----predicting-small-molecule-production"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-10-beyond-essentiality----predicting-small-molecule-production"></a>Slide 10: Beyond Essentiality -- Predicting Small Molecule Production</h2>
+<ul>
+<li>Betaxanthin production in S. cerevisiae deletion library (4223 deletions)</li>
+<li>3-class prediction: low/medium/high producers</li>
+<li>Best model (HGB + rebalancing): 69.8% accuracy</li>
+<li>Does NOT require heterologous pathway in GEM</li>
+<li>First demonstration: small molecule production predictable from deletion screens</li>
+<li><strong>Fig 4a,b,c</strong></li>
+</ul>
+<h2 id="slide-11-discussion-and-limitations"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-11-discussion-and-limitations"></a>Slide 11: Discussion and Limitations</h2>
+<ul>
+<li>FCL requires labeled deletion screen data (not zero-shot like FBA)</li>
+<li>Sampling is computationally expensive (3-13 GB per organism)</li>
+<li>Predictive power depends on phenotype-metabolism coupling</li>
+<li>Deep learning (feedforward, CNN) did not improve over RF -- linear constraint structure</li>
+<li>PCA dimensionality reduction hurts: high-D boundary info needed</li>
+</ul>
+<h2 id="slide-12-takeaways-and-future-directions"><a aria-hidden="true" class="anchor-heading icon-link" href="#slide-12-takeaways-and-future-directions"></a>Slide 12: Takeaways and Future Directions</h2>
+<ul>
+<li>Paradigm shift: from "optimize assumed objective" to "learn from feasible space shape"</li>
+<li>FCL broadly applicable: any organism, any metabolic phenotype</li>
+<li>Foundation models: large-scale sampling across species and conditions</li>
+<li>Future: better samplers, multi-omics integration, GEM-aware architectures</li>
+<li>Strain engineering: identify knockouts for improved production</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

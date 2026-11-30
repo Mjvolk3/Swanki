@@ -1,0 +1,161 @@
+<h1 id="hamming-comment-runbook-round-2-2026-05-29"><a aria-hidden="true" class="anchor-heading icon-link" href="#hamming-comment-runbook-round-2-2026-05-29"></a>Hamming Comment Runbook (Round 2, 2026-05-29)</h1>
+<h1 id="hamming-abs-comments--round-2-2026-05-24-to-05-26"><a aria-hidden="true" class="anchor-heading icon-link" href="#hamming-abs-comments--round-2-2026-05-24-to-05-26"></a>Hamming ABS comments — Round 2 (2026-05-24 to 05-26)</h1>
+<p>Snapshot of the 13 live ABS bookmarks on the Hamming <strong>Lecture</strong> item
+(<code>3d4a9ce9-a8d4-4a3d-ad48-a911672408a5</code>), left while listening to the
+2026-05-19 audio. Round 1 (45 bookmarks, Apr 27 - May 20) was addressed by the
+05-19 regen and archived in <a href="/Dendron-Template/notes/hamming-abs-bookmarks-archive">Hamming ABS Bookmarks Archive (cleared 2026-05-21)</a>.
+Bookmark <code>time</code> lags the issue by minutes; chapter mapped via lecture-concat
+boundaries (<a href="mailto:ch3@21.0m">ch3@21.0m</a>, <a href="mailto:ch4@34.3m">ch4@34.3m</a>, <a href="mailto:ch5@53.9m">ch5@53.9m</a>, <a href="mailto:ch6@65.6m">ch6@65.6m</a>, <a href="mailto:ch7@76.0m">ch7@76.0m</a>, <a href="mailto:ch9@103.6m">ch9@103.6m</a>,
+<a href="mailto:ch10@115.1m">ch10@115.1m</a>). Plan: <a href="/Dendron-Template/notes/rz2nv62o4zk4epm59yztqxm">29</a>.</p>
+<p><strong>Decision: ch10 = full audio regen; everything else = surgical / config.</strong></p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>time</th><th>ch</th><th>comment</th><th>disposition</th></tr></thead><tbody><tr><td>29.1m</td><td>03</td><td>"How is light a human dimension? probably regenerate from text to audio"</td><td>surgical — transcript edit + re-TTS</td></tr><tr><td>53.6m</td><td>04→05</td><td>larger pause after "this concludes the lecture" bookend, across all lectures</td><td>bookend pause config (all lectures) + re-stitch</td></tr><tr><td>62.7m</td><td>05</td><td>Jack Kane anecdotes split across the lecture, disorganized/wasteful</td><td>surgical — transcript edit (or accept if it mirrors source)</td></tr><tr><td>65.6m</td><td>06</td><td>want ~2s gap on bookend back-end so autoplay sounds like a distinct break</td><td>bookend gap config + re-stitch</td></tr><tr><td>75.9m</td><td>06→07</td><td>small gap before the bookend to make the ending clear</td><td>bookend gap config + re-stitch</td></tr><tr><td>104.0m</td><td>09</td><td>"dimensional space" jammed together on first reading in the body</td><td>surgical — re-TTS (spacing)</td></tr><tr><td>112.3m</td><td>09</td><td>theory-vs-practice first example needs a bit more depth</td><td>surgical — transcript edit + re-TTS</td></tr><tr><td>118.7m</td><td>10</td><td>"the 111 sounds like it's repeated, confusing"</td><td>ch10 regen (verbalizer: 111 -> one-one-one)</td></tr><tr><td>120.0m</td><td>10</td><td>"says zero but sounds like Jairo"</td><td>ch10 regen; add "zero" pronunciation override only if it persists</td></tr><tr><td>125.2m</td><td>10</td><td>TTS spamming the word "100" nearly 100+ times</td><td>ch10 regen (verbalizer: 100 -> one-zero-zero)</td></tr><tr><td>126.8m</td><td>10</td><td>"100 spamming finally stopped here"</td><td>ch10 regen (same fix)</td></tr><tr><td>127.4m</td><td>10</td><td>"in the exact symbols I utter" ends as a question with up-tone</td><td>ch10 regen (prosody re-roll)</td></tr><tr><td>128.0m</td><td>10</td><td>overall: some examples confusing; want conceptual points after examples stronger</td><td>ch10 regen (transcript critic/refine pass)</td></tr></tbody></table>
+<h2 id="execution-status-2026-05-29"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution-status-2026-05-29"></a>Execution status (2026-05-29)</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> Verbalizer merged to <code>main</code> (PR #18, merge <code>0b6c68b</code>).</li>
+<li class="task-list-item"><input type="checkbox" disabled> ch10 full audio regen (<code>mode=audio_only audio=all models=fish_speech_hamming</code>), verify codewords read digit-by-digit, publish to ABS.</li>
+<li class="task-list-item"><input type="checkbox" disabled> Bookend pause/gap config change + re-stitch all lecture chapters (53.6m / 65.6m / 75.9m).</li>
+<li class="task-list-item"><input type="checkbox" disabled> Surgical fixes: ch3 (29.1m), ch5 (62.7m), ch9 (104.0m, 112.3m).</li>
+<li class="task-list-item"><input type="checkbox" disabled> After all land + re-listen: clear + re-mark ABS bookmarks (do NOT clear before — ch3/5/9 comments are still the task list).</li>
+</ul>
+<h2 id="20260530---bookend-pauses--conceptual-prompt-landed-structural-batch"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260530---bookend-pauses--conceptual-prompt-landed-structural-batch"></a>2026.05.30 - Bookend pauses + conceptual prompt landed (structural batch)</h2>
+<p>The bookend pause/gap cluster (53.6m, 65.6m, 75.9m) and the conceptual-strength
+comment (128.0m) are addressed by code in
+<a href="/Dendron-Template/notes/ip5337u5e3jsdysuznzxl79">30</a> (asymmetric
+<code>bookend_start/end/trailing_pause_ms</code> global knobs + a book_voice lecture-prompt
+refinement). Post-merge runbook to land them on ABS:</p>
+<ol>
+<li>Re-stitch all 10 Hamming chapters with the new pauses (pure pydub, no Fish
+needed; <code>scripts/regen_hamming_bookends_ch1_10.py</code> now passes+persists
+300/2000/1500). This rewrites each chunk_timeline + persists the keys into
+each manifest.</li>
+<li>Commit, then <code>sync_to_zotero</code> per chapter, then <code>bash scripts/abs_refresh.sh</code>.</li>
+<li>Clear+re-mark ABS bookmarks (all chapter offsets shift). The ch1-9 comment
+task list above survives on content-match, not offsets.</li>
+<li>The conceptual-prompt refinement only affects a FRESH lecture transcript
+regen (not a re-stitch); ch10 already regenerated 2026-05-29 before this
+prompt change, so a fresh ch10 lecture regen would be needed to pick it up
+(optional / judged by listening).</li>
+</ol>
+<p>Then the precise per-chunk fixes (ch3 29.1m, ch9 104.0m/112.3m) via
+<a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a> <code>edit_chunk</code> -- each re-stitches its chapter and
+inherits the persisted bookend pauses from the manifest.</p>
+<h2 id="20260602---precise-ch1-3-edits-landed--roman-numeral-root-cause-fix-pr-31"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260602---precise-ch1-3-edits-landed--roman-numeral-root-cause-fix-pr-31"></a>2026.06.02 - Precise ch1-3 edits landed + Roman-numeral root-cause fix (PR #31)</h2>
+<p>Six precise per-chunk edits across ch1-3, applied via
+<a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a> <code>edit_chunk</code> (re-TTS + per-chapter re-stitch),
+published to Zotero and ABS as version <code>20260602T1434-ef69683</code>:</p>
+<ul>
+<li><strong>CH01 c8 + CH03 c3</strong> — "World War II" was read "World War one-one" (the
+acronym expander letter-spelled <code>II</code> -> <code>I</code>-<code>I</code>). Patched the chunk text to
+"World War Two".</li>
+<li><strong>CH01 c21, CH02 c4</strong> — flat/falling terminal prosody re-rolled (up-tone).</li>
+<li><strong>CH02 c9</strong> — Fish skipped the word "physically"; re-rolled the chunk.</li>
+<li><strong>CH01 c25</strong> — Socrates ending trailed off; rewritten to land conclusively.</li>
+</ul>
+<p><strong>Root cause -> PR #31 (merged <code>2c6392d</code>).</strong> The "World War one-one" defect was
+not chunk-local: the verbalizer's acronym expander letter-spelled any all-caps
+token, so unambiguous Roman numerals (<code>II</code>, <code>III</code>, <code>VII</code>, ...) were spoken as
+letters pipeline-wide. PR #31 adds a Roman-numeral guard that maps them to words
+("two", "three", "seven") before acronym handling. 29 tests pass; future audio
+reads Roman numerals correctly without per-chunk patching, so the c8/c3 text
+patches above are belt-and-suspenders, not the fix.</p>
+<p><strong>Bookmarks.</strong> ch1-3 lecture durations changed with these edits, so ABS
+bookmarks for those chapters are misaligned (still pinned to old offsets). Clear</p>
+<ul>
+<li>re-mark before the next listen pass (the ch1-9 comment task list survives on
+content-match, not offsets). Old ch1-3 ABS lectures were removed; the Lecture
+item carries one clean track per chapter (10 chapters total).</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

@@ -1,0 +1,25 @@
+<h1 id="bookmarks"><a aria-hidden="true" class="anchor-heading icon-link" href="#bookmarks"></a>Bookmarks</h1>
+<h2 id="20260609---bookmark-fetch--windowed-wipe-on-replace-default"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---bookmark-fetch--windowed-wipe-on-replace-default"></a>2026.06.09 - Bookmark fetch + windowed wipe-on-replace default</h2>
+<p>Port of <code>scripts/abs_bookmarks.py</code> (history at <a href="/Dendron-Template/notes/96iu9venu93206ioet74520">Abs_bookmarks</a>) plus
+the windowed wipe the clear-and-re-mark workflow was waiting for
+(<a href="/Dendron-Template/notes/ejhxz269g54x0xbnyorbbkn">Abs_clear_bookmarks</a>, memory <code>feedback_abs_clear_and_remark</code>):
+<code>clear_bookmarks(citation_key=..., windows=[(start_s, end_s), ...])</code> deletes
+only bookmarks inside the item-global windows of replaced audio; everything
+else survives. No windows = the legacy whole-item clear. Dry-run by default,
+<code>--yes</code> to delete; deletion is irreversible -- archive bookmark notes first.</p>
+<ul>
+<li>Window math warning (the one place a wrong timeline silently deletes the
+wrong bookmarks): windows must come from the OLD (pre-restitch) chunk
+timeline, shifted by the durations of the ABS item's preceding audio files.
+<code>edit_chunk</code>'s returned window is NEW-timeline and per-file; never feed it
+to a wipe.</li>
+<li><code>time_s</code> is the playhead when the note was SAVED (lags the issue by
+minutes): pad windows forward and dry-run first.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/96iu9venu93206ioet74520">Abs_bookmarks</a></li>
+<li><a href="/Dendron-Template/notes/ejhxz269g54x0xbnyorbbkn">Abs_clear_bookmarks</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+</ul>

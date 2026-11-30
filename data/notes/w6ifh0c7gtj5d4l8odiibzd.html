@@ -1,0 +1,520 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>Plan 0</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>The current config system has several pain points:</p>
+<ol>
+<li><strong>Fragile location</strong> — <code>.swanki_config/</code> lives in the project directory. If the dir is deleted, all config is lost. Per-citation voice/pipeline customizations (<code>.swanki_config_custom/</code>) are also project-local.</li>
+<li><strong>1360-line ConfigGenerator</strong> — hardcodes every default into Python strings, then writes them as YAML files on first run. Maintenance burden; defaults exist in code but are only usable after generation.</li>
+<li><strong>Auto-population creates issues</strong> — interactive first-run prompt, regeneration concerns, generated files that look editable but get overwritten.</li>
+<li><strong>Non-obvious preset names</strong> — <code>essential.yaml</code> means complementary + summary. <code>all_but_reading.yaml</code> means complementary + summary + lecture. The user can't tell what's enabled without opening the file.</li>
+<li><strong>Custom configs aren't auto-loaded</strong> — <code>.swanki_config_custom/</code> exists with per-citation-key model/pipeline overrides, but no code loads them. Users must manually specify <code>models=dennettDarwinsDangerousIdea1996</code> on the CLI, and that only works if the file is in <code>.swanki_config/models/</code>.</li>
+</ol>
+<h2 id="design-three-tier-config-like-git-config"><a aria-hidden="true" class="anchor-heading icon-link" href="#design-three-tier-config-like-git-config"></a>Design: Three-Tier Config (like git config)</h2>
+<p>The config system follows the same pattern as git config, <code>.claude/</code>, and other tools — three layers with increasing specificity:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Priority</th><th>Layer</th><th>Location</th><th>Purpose</th></tr></thead><tbody><tr><td>1 (highest)</td><td><strong>Local</strong></td><td><code>.swanki/</code> (project dir)</td><td>Per-project overrides</td></tr><tr><td>2</td><td><strong>Global</strong></td><td><code>~/.swanki/</code> (home dir)</td><td>User preferences, per-citation voices</td></tr><tr><td>3 (lowest)</td><td><strong>Defaults</strong></td><td><code>swanki/conf/</code> (package)</td><td>Software defaults, shipped with pip install</td></tr></tbody></table>
+<p>Higher priority wins on conflict. CLI overrides (<code>swanki ... key=value</code>) sit above all three.</p>
+<h3 id="architecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#architecture"></a>Architecture</h3>
+<pre><code>swanki/conf/                           # DEFAULTS — shipped with pip install, never edited
+  config.yaml                          # Main Hydra config with defaults list
+  audio/
+    none.yaml
+    all.yaml
+    complementary_summary.yaml         # Was "essential"
+    complementary_summary_lecture.yaml  # Was "all_but_reading"
+    lecture.yaml                        # New, for audio_only mode
+  pipeline/
+    default.yaml
+    standard.yaml
+    larger.yaml
+    smaller.yaml
+  models/
+    default.yaml
+    openai_tts.yaml
+  prompts/
+    default.yaml
+    technical.yaml
+  output/
+    default.yaml
+  anki/
+    default.yaml
+    auto_send.yaml
+    custom_deck.yaml
+  refinement/
+    default.yaml
+    strict.yaml
+    minimal.yaml
+    disabled.yaml
+
+~/.swanki/                             # GLOBAL — user preferences, durable across projects
+  models/                              # Per-citation voices and model choices
+    MV-LL.yaml
+    dennettDarwinsDangerousIdea1996.yaml
+    nishitaniSelfovercomingNihilism1990.yaml
+    popperLogicScientificDiscovery2002.yaml
+    spiegelhalterArtStatistics2019.yaml
+  pipeline/                            # Per-citation card counts
+    dennettDarwinsDangerousIdea1996.yaml
+    nishitaniSelfovercomingNihilism1990.yaml
+  models/default.yaml                  # Override package default with your preferred model
+  audio/my_preset.yaml                 # Custom audio presets
+
+.swanki/                               # LOCAL — per-project overrides (optional, like .git/config)
+  models/default.yaml                  # This project always uses a specific model
+  pipeline/default.yaml                # This project always uses specific card counts
+</code></pre>
+<h3 id="how-hydra-finds-all-three"><a aria-hidden="true" class="anchor-heading icon-link" href="#how-hydra-finds-all-three"></a>How Hydra Finds All Three</h3>
+<p>Hydra <code>SearchPathPlugin</code> with three providers in priority order:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+<span class="token keyword">from</span> hydra<span class="token punctuation">.</span>plugins<span class="token punctuation">.</span>search_path_plugin <span class="token keyword">import</span> SearchPathPlugin
+
+<span class="token keyword">class</span> <span class="token class-name">SwankiSearchPathPlugin</span><span class="token punctuation">(</span>SearchPathPlugin<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">def</span> <span class="token function">manipulate_search_path</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> search_path<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token comment"># 3. Package defaults (lowest priority)</span>
+        search_path<span class="token punctuation">.</span>append<span class="token punctuation">(</span>provider<span class="token operator">=</span><span class="token string">"swanki-defaults"</span><span class="token punctuation">,</span> path<span class="token operator">=</span><span class="token string">"pkg://swanki/conf"</span><span class="token punctuation">)</span>
+
+        <span class="token comment"># 2. Global user preferences (medium priority)</span>
+        global_config <span class="token operator">=</span> Path<span class="token punctuation">.</span>home<span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token string">".swanki"</span>
+        <span class="token keyword">if</span> global_config<span class="token punctuation">.</span>exists<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            search_path<span class="token punctuation">.</span>append<span class="token punctuation">(</span>provider<span class="token operator">=</span><span class="token string">"swanki-global"</span><span class="token punctuation">,</span> path<span class="token operator">=</span><span class="token string-interpolation"><span class="token string">f"file://</span><span class="token interpolation"><span class="token punctuation">{</span>global_config<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+
+        <span class="token comment"># 1. Local project overrides (highest priority)</span>
+        local_config <span class="token operator">=</span> Path<span class="token punctuation">.</span>cwd<span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token string">".swanki"</span>
+        <span class="token keyword">if</span> local_config<span class="token punctuation">.</span>exists<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            search_path<span class="token punctuation">.</span>append<span class="token punctuation">(</span>provider<span class="token operator">=</span><span class="token string">"swanki-local"</span><span class="token punctuation">,</span> path<span class="token operator">=</span><span class="token string-interpolation"><span class="token string">f"file://</span><span class="token interpolation"><span class="token punctuation">{</span>local_config<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+</code></pre>
+<h3 id="resolution-examples"><a aria-hidden="true" class="anchor-heading icon-link" href="#resolution-examples"></a>Resolution Examples</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Uses package default model</span>
+swanki <span class="token assign-left variable">models</span><span class="token operator">=</span>default
+<span class="token comment"># → swanki/conf/models/default.yaml</span>
+
+<span class="token comment"># User has a global preferred model in ~/.swanki/models/default.yaml</span>
+<span class="token comment"># → ~/.swanki/models/default.yaml wins over package default</span>
+
+<span class="token comment"># User has a per-citation voice</span>
+swanki <span class="token assign-left variable">models</span><span class="token operator">=</span>dennettDarwinsDangerousIdea1996
+<span class="token comment"># → ~/.swanki/models/dennettDarwinsDangerousIdea1996.yaml</span>
+
+<span class="token comment"># Project-local override (e.g., a book project that always uses larger pipeline)</span>
+<span class="token comment"># .swanki/pipeline/default.yaml exists with num_cards_per_page=5</span>
+swanki <span class="token assign-left variable">pipeline</span><span class="token operator">=</span>default
+<span class="token comment"># → .swanki/pipeline/default.yaml wins over package and global</span>
+
+<span class="token comment"># CLI always wins</span>
+swanki <span class="token assign-left variable">models</span><span class="token operator">=</span>default models.models.llm.model<span class="token operator">=</span>gpt-5-nano
+</code></pre>
+<h3 id="what-goes-where"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-goes-where"></a>What Goes Where</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>What</th><th>Where</th><th>Why</th></tr></thead><tbody><tr><td>Software defaults (card counts, speeds, prompts)</td><td><code>swanki/conf/</code></td><td>Version-controlled, updated with pip install</td></tr><tr><td>Your preferred default voice</td><td><code>~/.swanki/models/default.yaml</code></td><td>Personal preference, applies everywhere</td></tr><tr><td>Per-citation voices (Dennett = George, etc.)</td><td><code>~/.swanki/models/&#x3C;citation>.yaml</code></td><td>Personal, reusable across projects</td></tr><tr><td>Per-citation pipeline settings</td><td><code>~/.swanki/pipeline/&#x3C;citation>.yaml</code></td><td>Personal, reusable across projects</td></tr><tr><td>Custom audio presets</td><td><code>~/.swanki/audio/</code></td><td>Personal convenience presets</td></tr><tr><td>A book project that always uses larger pipeline</td><td><code>.swanki/pipeline/default.yaml</code></td><td>Project-specific, checked into project repo</td></tr><tr><td>A project that always uses a specific audio preset</td><td><code>.swanki/audio/default.yaml</code></td><td>Project-specific</td></tr></tbody></table>
+<h3 id="what-happens-to-configgenerator"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-happens-to-configgenerator"></a>What Happens to ConfigGenerator</h3>
+<p><strong>Delete it.</strong> The 1360-line <code>generator.py</code> becomes unnecessary:</p>
+<ul>
+<li>Package defaults live in <code>swanki/conf/</code> as actual YAML files checked into the repo</li>
+<li>No generation, no interactive prompts, no first-run ceremony</li>
+<li>Users who want to see/edit defaults run <code>swanki --show-defaults</code> (prints <code>swanki/conf/</code> path)</li>
+<li>Users who want custom overrides create files in <code>~/.swanki/</code></li>
+</ul>
+<p>Replace with a tiny helper:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># swanki/config/helpers.py</span>
+<span class="token keyword">def</span> <span class="token function">show_defaults_path</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> Path<span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Return path to package default configs."""</span>
+    <span class="token keyword">return</span> Path<span class="token punctuation">(</span>__file__<span class="token punctuation">)</span><span class="token punctuation">.</span>parent<span class="token punctuation">.</span>parent <span class="token operator">/</span> <span class="token string">"conf"</span>
+
+<span class="token keyword">def</span> <span class="token function">user_config_dir</span><span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> Path<span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Return path to user config directory."""</span>
+    <span class="token keyword">return</span> Path<span class="token punctuation">.</span>home<span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token string">".swanki"</span>
+
+<span class="token keyword">def</span> <span class="token function">init_user_config</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Copy package defaults to ~/.swanki/ for editing."""</span>
+    <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+</code></pre>
+<h3 id="audio-preset-naming"><a aria-hidden="true" class="anchor-heading icon-link" href="#audio-preset-naming"></a>Audio Preset Naming</h3>
+<p>Rename to be self-documenting. The name IS the documentation.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Old Name</th><th>Enabled Flags</th><th>New Name</th></tr></thead><tbody><tr><td><code>none.yaml</code></td><td>(nothing)</td><td><code>none.yaml</code></td></tr><tr><td><code>default.yaml</code></td><td>(nothing — identical to none)</td><td><strong>Delete</strong> — merge with none</td></tr><tr><td><code>essential.yaml</code></td><td>complementary, summary</td><td><code>complementary_summary.yaml</code></td></tr><tr><td><code>all_but_reading.yaml</code></td><td>complementary, summary, lecture</td><td><code>complementary_summary_lecture.yaml</code></td></tr><tr><td><code>full.yaml</code></td><td>all four</td><td><code>all.yaml</code></td></tr><tr><td>(new)</td><td>lecture only</td><td><code>lecture.yaml</code></td></tr><tr><td>(new)</td><td>summary, lecture</td><td><code>summary_lecture.yaml</code></td></tr></tbody></table>
+<p>With the audio_only mode refactor, the useful non-card presets are <code>lecture.yaml</code> and <code>summary_lecture.yaml</code>.</p>
+<p>The <code>default</code> in <code>config.yaml</code> changes from <code>audio: default</code> to <code>audio: none</code> (same behavior, but no longer ambiguous).</p>
+<h3 id="cli-help-and-discoverability"><a aria-hidden="true" class="anchor-heading icon-link" href="#cli-help-and-discoverability"></a>CLI Help and Discoverability</h3>
+<p>Since preset names are self-documenting, the help text becomes clearer:</p>
+<pre><code>Configuration Options:
+  audio=&#x3C;none|all|complementary_summary|complementary_summary_lecture|lecture|summary_lecture>
+</code></pre>
+<p>Add two new commands:</p>
+<pre class="language-bash"><code class="language-bash">swanki --show-defaults    <span class="token comment"># Print package defaults path for reference</span>
+swanki --init-config      <span class="token comment"># Copy defaults to ~/.swanki/ for customization</span>
+</code></pre>
+<h3 id="what-happens-to-swanki_config-and-swanki_config_custom"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-happens-to-swanki_config-and-swanki_config_custom"></a>What Happens to <code>.swanki_config/</code> and <code>.swanki_config_custom/</code></h3>
+<ul>
+<li><code>.swanki_config/</code> — <strong>no longer generated</strong>. If it exists from a previous install, it's ignored (Hydra points to <code>swanki/conf/</code> now). Add to <code>.gitignore</code>.</li>
+<li><code>.swanki_config_custom/</code> — <strong>migrated</strong> to <code>~/.swanki/</code>. One-time move of the 12 citation-key YAML files.</li>
+</ul>
+<h2 id="migration-path"><a aria-hidden="true" class="anchor-heading icon-link" href="#migration-path"></a>Migration Path</h2>
+<h3 id="phase-1-move-defaults-into-package"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-1-move-defaults-into-package"></a>Phase 1: Move defaults into package</h3>
+<ol>
+<li>Create <code>swanki/conf/</code> directory with all config files (copy from current <code>.swanki_config/</code>)</li>
+<li>Rename audio presets</li>
+<li>Update <code>config.yaml</code> defaults to reference new names</li>
+<li>Add <code>swanki/conf/</code> to <code>pyproject.toml</code> package data</li>
+<li>Change <code>@hydra.main(config_path="conf", ...)</code> in <code>__main__.py</code></li>
+<li>Verify: <code>swanki pdf_path=... citation_key=...</code> works with package defaults</li>
+</ol>
+<h3 id="phase-2-add-user-override-directory"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-2-add-user-override-directory"></a>Phase 2: Add user override directory</h3>
+<ol>
+<li>Implement <code>SwankiSearchPathPlugin</code> for <code>~/.swanki/</code> search path</li>
+<li>Register plugin in Hydra's plugin discovery</li>
+<li>Move <code>.swanki_config_custom/</code> contents to <code>~/.swanki/</code></li>
+<li>Verify: <code>swanki models=MV-LL</code> finds <code>~/.swanki/models/MV-LL.yaml</code></li>
+</ol>
+<h3 id="phase-3-remove-configgenerator"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-3-remove-configgenerator"></a>Phase 3: Remove ConfigGenerator</h3>
+<ol>
+<li>Delete <code>swanki/config/generator.py</code> (1360 lines)</li>
+<li>Replace with <code>swanki/config/helpers.py</code> (~30 lines)</li>
+<li>Remove interactive prompt logic from <code>__main__.py</code></li>
+<li>Add <code>--show-defaults</code> and <code>--init-config</code> commands</li>
+<li>Update help text</li>
+</ol>
+<h3 id="phase-4-cleanup"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-4-cleanup"></a>Phase 4: Cleanup</h3>
+<ol>
+<li>Add <code>.swanki_config/</code> to <code>.gitignore</code></li>
+<li>Update README with new config approach</li>
+<li>Remove <code>.swanki_config/</code> from repo if tracked</li>
+<li>Remove <code>.swanki_config_custom/</code> after migration</li>
+</ol>
+<h2 id="sequencing-note-see-plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#sequencing-note-see-plan-0"></a>Sequencing Note (see <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>)</h2>
+<p>This is <strong>step 2</strong> of the major refactor sequence.</p>
+<h3 id="prerequisite-state-from-step-1-audio-decoupling"><a aria-hidden="true" class="anchor-heading icon-link" href="#prerequisite-state-from-step-1-audio-decoupling"></a>Prerequisite state from step 1 (audio decoupling)</h3>
+<p>When this step begins, the following already exist in <code>.swanki_config/</code>:</p>
+<ul>
+<li><code>config.yaml</code> has <code>mode: full</code> key</li>
+<li><code>audio/lecture_only.yaml</code> preset exists</li>
+</ul>
+<p>These must be carried into <code>swanki/conf/</code> during migration. Specifically:</p>
+<ul>
+<li>Include <code>mode: full</code> in <code>swanki/conf/config.yaml</code></li>
+<li>Include <code>lecture.yaml</code> (renamed from <code>lecture_only.yaml</code>) in <code>swanki/conf/audio/</code></li>
+</ul>
+<h3 id="what-comes-after"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-comes-after"></a>What comes after</h3>
+<p>Steps 3-5 (segmentation, lecture transcript, pydanticAI) all benefit from <code>generator.py</code> being deleted — they write config directly to <code>swanki/conf/</code> and never touch the generator.</p>
+<h3 id="quality-gates-for-this-step"><a aria-hidden="true" class="anchor-heading icon-link" href="#quality-gates-for-this-step"></a>Quality gates for this step</h3>
+<ul>
+<li>All new/modified code must pass <code>mypy --strict</code> on touched files</li>
+<li>Google-style docstrings on <code>SwankiSearchPathPlugin</code>, <code>helpers.py</code> functions</li>
+<li>Frontmatter updated via <code>/update-py-notes</code> for touched <code>.py</code> files</li>
+<li>Unit tests for <code>SwankiSearchPathPlugin</code> search path resolution (all 3 tiers)</li>
+<li>Unit tests for <code>helpers.py</code> functions</li>
+<li>Sphinx docs updated for new CLI flags (<code>--show-defaults</code>, <code>--init-config</code>, <code>--config-info</code>)</li>
+<li><code>ruff check</code> and <code>ruff format</code> pass</li>
+</ul>
+<h2 id="resolved-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#resolved-questions"></a>Resolved Questions</h2>
+<ol>
+<li>
+<p><strong><code>~/.swanki/</code></strong> — confirmed. Obvious to the user when placed in home directory globals, matches <code>.claude/</code> pattern.</p>
+</li>
+<li>
+<p><strong>Hydra SearchPathPlugin registration</strong> — use <code>pyproject.toml</code> entry point:</p>
+<pre class="language-toml"><code class="language-toml"><span class="token punctuation">[</span><span class="token table class-name">project.entry-points."hydra_plugins"</span><span class="token punctuation">]</span>
+<span class="token key property">swanki</span> <span class="token punctuation">=</span> <span class="token string">"swanki.config.hydra_plugins"</span>
+</code></pre>
+<p>Create <code>swanki/config/hydra_plugins.py</code> with <code>SwankiSearchPathPlugin</code>. Hydra discovers it automatically via entry points at import time — no manual registration needed.</p>
+</li>
+<li>
+<p><strong>Backward compatibility</strong> — not a concern. We are the only user. Just delete <code>.swanki_config/</code> and <code>.swanki_config_custom/</code> after migrating.</p>
+</li>
+<li>
+<p><strong><code>pyproject.toml</code> package data</strong> — add to existing <code>[tool.setuptools.package-data]</code>:</p>
+<pre class="language-toml"><code class="language-toml"><span class="token punctuation">[</span><span class="token table class-name">tool.setuptools.package-data</span><span class="token punctuation">]</span>
+<span class="token key property">swanki</span> <span class="token punctuation">=</span> <span class="token punctuation">[</span><span class="token string">"py.typed"</span><span class="token punctuation">,</span> <span class="token string">"conf/**/*.yaml"</span><span class="token punctuation">]</span>
+</code></pre>
+<p>This ensures all YAML configs in <code>swanki/conf/</code> are included in the built distribution (wheel and sdist).</p>
+</li>
+</ol>
+<h2 id="workflow-breakdown"><a aria-hidden="true" class="anchor-heading icon-link" href="#workflow-breakdown"></a>Workflow Breakdown</h2>
+<h3 id="scenario-1-process-a-typical-paper-no-custom-config"><a aria-hidden="true" class="anchor-heading icon-link" href="#scenario-1-process-a-typical-paper-no-custom-config"></a>Scenario 1: Process a typical paper (no custom config)</h3>
+<pre><code>swanki pdf_path=paper.pdf citation_key=smith2023 audio=all anki=auto_send
+</code></pre>
+<p>Config resolution:</p>
+<pre><code>CLI override:     audio=all, anki=auto_send
+                  ↓ merges with
+.swanki/ (local): (empty or doesn't exist — skipped)
+                  ↓ falls back to
+~/.swanki/ (global): (no models/default.yaml — skipped)
+                  ↓ falls back to
+swanki/conf/ (defaults): pipeline/default.yaml, models/default.yaml, audio/all.yaml, ...
+                  ↓
+RESOLVED CONFIG:  package defaults + CLI overrides applied
+</code></pre>
+<p>What the user does: <strong>nothing</strong> — package defaults always exist, no generation step.</p>
+<h3 id="scenario-2-process-dennett-with-custom-voice-and-card-count"><a aria-hidden="true" class="anchor-heading icon-link" href="#scenario-2-process-dennett-with-custom-voice-and-card-count"></a>Scenario 2: Process Dennett with custom voice and card count</h3>
+<pre><code>swanki pdf_path=dennett_ch7.pdf citation_key=dennett_ch7 \
+  models=dennettDarwinsDangerousIdea1996 pipeline=dennettDarwinsDangerousIdea1996 \
+  audio=complementary_summary anki=auto_send
+</code></pre>
+<p>Config resolution:</p>
+<pre><code>CLI override:     models=dennett..., pipeline=dennett..., audio=complementary_summary
+                  ↓ merges with
+.swanki/ (local): (no dennett files — skipped)
+                  ↓ falls back to
+~/.swanki/ (global): models/dennettDarwinsDangerousIdea1996.yaml  ← FOUND (George voice)
+                     pipeline/dennettDarwinsDangerousIdea1996.yaml ← FOUND (1 card/page)
+                  ↓ other groups fall back to
+swanki/conf/ (defaults): audio/complementary_summary.yaml, anki/auto_send.yaml, ...
+                  ↓
+RESOLVED CONFIG:  Dennett voice + card count from ~/.swanki/, rest from package defaults
+</code></pre>
+<p>What the user does: <strong>create files in <code>~/.swanki/</code> once</strong>. No copy step. No ConfigGenerator.</p>
+<h3 id="scenario-3-a-book-project-that-always-uses-specific-settings"><a aria-hidden="true" class="anchor-heading icon-link" href="#scenario-3-a-book-project-that-always-uses-specific-settings"></a>Scenario 3: A book project that always uses specific settings</h3>
+<p>Project dir: <code>~/projects/DennettBook/</code></p>
+<pre><code># ~/projects/DennettBook/.swanki/pipeline/default.yaml
+processing:
+  num_cards_per_page: 1
+  cloze_cards_per_page: 0
+</code></pre>
+<pre><code>swanki pdf_path=ch7.pdf citation_key=dennett_ch7 models=dennettDarwinsDangerousIdea1996
+</code></pre>
+<p>Config resolution:</p>
+<pre><code>CLI override:     models=dennett...
+                  ↓ merges with
+.swanki/ (local): pipeline/default.yaml ← FOUND (1 card/page, project-specific)
+                  ↓ falls back to
+~/.swanki/ (global): models/dennettDarwinsDangerousIdea1996.yaml ← FOUND (George voice)
+                  ↓ other groups fall back to
+swanki/conf/ (defaults): audio/none.yaml, anki/default.yaml, ...
+                  ↓
+RESOLVED CONFIG:  local pipeline + global voice + package defaults for everything else
+</code></pre>
+<p>What the user does: <strong>create <code>.swanki/</code> in the book project dir</strong>. No <code>pipeline=dennett...</code> needed on every CLI call — the project always uses those settings.</p>
+<h3 id="scenario-4-override-your-personal-default-model-globally"><a aria-hidden="true" class="anchor-heading icon-link" href="#scenario-4-override-your-personal-default-model-globally"></a>Scenario 4: Override your personal default model globally</h3>
+<pre><code># ~/.swanki/models/default.yaml — your personal default, used everywhere
+models:
+  llm:
+    provider: openai
+    model: gpt-5.2-2025-12-11
+    temperature: 0.7
+    max_retries: 3
+  tts:
+    provider: elevenlabs
+    voice_id: HDA9tsk27wYi3uq0fPcK  # Stuart — your preferred default voice
+    model: eleven_monolingual_v2
+    stability: 0.5
+    similarity_boost: 0.5
+</code></pre>
+<p>Now every <code>swanki</code> run uses Stuart's voice by default, without specifying <code>models=MV-LL</code> on the CLI. The package <code>swanki/conf/models/default.yaml</code> is shadowed by your global override.</p>
+<h3 id="scenario-5-where-are-my-configs--discoverability"><a aria-hidden="true" class="anchor-heading icon-link" href="#scenario-5-where-are-my-configs--discoverability"></a>Scenario 5: "Where are my configs?" — discoverability</h3>
+<p>The <code>~/.swanki/</code> location is a hidden dot-dir. To prevent the "I forgot where my configs are" problem, <code>swanki --config-info</code> prints all active config locations:</p>
+<pre class="language-bash"><code class="language-bash">swanki --config-info
+<span class="token comment"># Package defaults:  /path/to/site-packages/swanki/conf/</span>
+<span class="token comment"># Global config:     ~/.swanki/               (7 files)</span>
+<span class="token comment"># Local config:      .swanki/                 (not found)</span>
+<span class="token comment">#</span>
+<span class="token comment"># Global configs found:</span>
+<span class="token comment">#   models/MV-LL.yaml</span>
+<span class="token comment">#   models/dennettDarwinsDangerousIdea1996.yaml</span>
+<span class="token comment">#   models/nishitaniSelfovercomingNihilism1990.yaml</span>
+<span class="token comment">#   pipeline/dennettDarwinsDangerousIdea1996.yaml</span>
+<span class="token comment">#   ...</span>
+
+swanki --cfg job                    <span class="token comment"># Hydra built-in: dump fully resolved config</span>
+swanki --cfg job <span class="token assign-left variable">models</span><span class="token operator">=</span>dennett<span class="token punctuation">..</span>.  <span class="token comment"># See resolved config with Dennett override</span>
+</code></pre>
+<p>This makes <code>~/.swanki/</code> easy to rediscover. Also, the <code>swanki --help</code> text should mention <code>~/.swanki/</code> prominently.</p>
+<h3 id="summary-where-each-thing-lives"><a aria-hidden="true" class="anchor-heading icon-link" href="#summary-where-each-thing-lives"></a>Summary: where each thing lives</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>What</th><th>Where</th><th>Lifetime</th></tr></thead><tbody><tr><td>Software defaults (all settings)</td><td><code>swanki/conf/</code> (in package)</td><td>Updated with <code>pip install</code>. Never edited. Visible in repo at <code>swanki/conf/</code>.</td></tr><tr><td>Your preferred voice/model</td><td><code>~/.swanki/models/default.yaml</code></td><td>Created once. Durable. Survives project deletion.</td></tr><tr><td>Per-citation voice (George for Dennett)</td><td><code>~/.swanki/models/&#x3C;citation>.yaml</code></td><td>Created once per citation. Durable.</td></tr><tr><td>Per-citation card count</td><td><code>~/.swanki/pipeline/&#x3C;citation>.yaml</code></td><td>Created once per citation. Durable.</td></tr><tr><td>Custom audio presets</td><td><code>~/.swanki/audio/&#x3C;name>.yaml</code></td><td>Created when needed. Durable.</td></tr><tr><td>Project-specific defaults</td><td><code>.swanki/</code> in project dir</td><td>Optional. Rare. For e.g. book projects.</td></tr></tbody></table>
+<h3 id="what-replaces-what"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-replaces-what"></a>What replaces what</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Old</th><th>New</th><th>Notes</th></tr></thead><tbody><tr><td><code>.swanki_config/</code> (generated defaults)</td><td><code>swanki/conf/</code> (package defaults)</td><td>No generation. Always exists.</td></tr><tr><td><code>.swanki_config_custom/</code> (staging area)</td><td><code>~/.swanki/</code> (global config)</td><td>No copy step. Hydra finds directly.</td></tr><tr><td>ConfigGenerator (1360 lines)</td><td>Deleted</td><td>Package defaults are static YAML files.</td></tr><tr><td>Copy from <code>_custom/</code> → <code>_config/</code></td><td>Gone</td><td>Files go directly to <code>~/.swanki/</code>.</td></tr><tr><td><code>audio=essential</code></td><td><code>audio=complementary_summary</code></td><td>Self-documenting name.</td></tr></tbody></table>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a></li>
+<li><a href="/Dendron-Template/notes/yws3lko9xjyk9413ykk9e75">Plan 0</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

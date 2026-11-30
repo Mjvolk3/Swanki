@@ -1,0 +1,203 @@
+<h1 id="utils-audio-refactor-utils-files-grew-too-large"><a aria-hidden="true" class="anchor-heading icon-link" href="#utils-audio-refactor-utils-files-grew-too-large"></a>Utils Audio Refactor Utils Files Grew Too Large</h1>
+<p>Refactor <code>swanki/utils/audio.py</code> into Top-Level Audio Package</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p><code>swanki/utils/audio.py</code> has grown to ~2918 lines. It serves 4 distinct audio types (card, summary, reading, lecture) plus shared TTS utilities. Audio is a major subsystem -- not a utility -- so it belongs as a top-level package alongside <code>models</code>, <code>pipeline</code>, <code>processing</code>.</p>
+<h2 id="target-structure"><a aria-hidden="true" class="anchor-heading icon-link" href="#target-structure"></a>Target Structure</h2>
+<pre><code>swanki/audio/                    &#x3C;-- new top-level package
+  __init__.py      (~20 lines)  - re-exports public API
+  _common.py       (~390 lines) - shared TTS utilities, constants
+  card.py          (~913 lines) - flashcard audio (front/back, cloze, citations)
+  summary.py       (~154 lines) - document summary narration
+  reading.py       (~326 lines) - full document reading
+  lecture.py       (~1016 lines) - educational lecture generation
+</code></pre>
+<p>Delete: <code>swanki/utils/audio.py</code> (replaced by <code>swanki/audio/</code> package)</p>
+<h2 id="1-create-swankiaudio-package-directory"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-create-swankiaudio-package-directory"></a>1. Create <code>swanki/audio/</code> package directory</h2>
+<p>New top-level package at <code>swanki/audio/</code>.</p>
+<h2 id="2-swankiaudio_commonpy----shared-utilities"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-swankiaudio_commonpy----shared-utilities"></a>2. <code>swanki/audio/_common.py</code> -- Shared Utilities</h2>
+<p>Move these functions and constants:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>DEFAULT_VOICE_ID</code></td><td>82-83</td></tr><tr><td><code>clean_markdown_for_tts</code></td><td>558-601</td></tr><tr><td><code>chunk_text</code></td><td>604-657</td></tr><tr><td><code>text_to_speech</code></td><td>660-775</td></tr><tr><td><code>combine_audio</code></td><td>778-816</td></tr><tr><td><code>_validate_audio_file</code></td><td>1017-1072</td></tr><tr><td><code>filter_metadata</code></td><td>1561-1641</td></tr></tbody></table>
+<p>Imports needed: <code>logging</code>, <code>re</code>, <code>time</code>, <code>pathlib.Path</code>, <code>typing</code>, <code>httpx</code>, <code>elevenlabs</code>, <code>pydub</code>.</p>
+<h2 id="3-swankiaudiocardpy----card-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-swankiaudiocardpy----card-audio"></a>3. <code>swanki/audio/card.py</code> -- Card Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>generate_card_transcript</code></td><td>86-555</td></tr><tr><td><code>generate_citation_audio</code></td><td>819-1014</td></tr><tr><td><code>generate_card_audio</code></td><td>2672-2918</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>_validate_audio_file</code>.
+Imports from models: <code>PlainCard</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="4-swankiaudiosummarypy----summary-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-swankiaudiosummarypy----summary-audio"></a>4. <code>swanki/audio/summary.py</code> -- Summary Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>generate_summary_audio</code></td><td>1075-1228</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>clean_markdown_for_tts</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="5-swankiaudioreadingpy----reading-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#5-swankiaudioreadingpy----reading-audio"></a>5. <code>swanki/audio/reading.py</code> -- Reading Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>_humanize_latex</code></td><td>1231-1374</td></tr><tr><td><code>generate_reading_audio</code></td><td>1377-1558</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>clean_markdown_for_tts</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="6-swankiaudiolecturepy----lecture-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#6-swankiaudiolecturepy----lecture-audio"></a>6. <code>swanki/audio/lecture.py</code> -- Lecture Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>critique_transcript_chunks</code></td><td>1644-1728</td></tr><tr><td><code>chunk_by_headers</code></td><td>1731-1810</td></tr><tr><td><code>split_large_section</code></td><td>1813-1849</td></tr><tr><td><code>extract_context</code></td><td>1852-1881</td></tr><tr><td><code>generate_and_validate_chunk</code></td><td>1884-2072</td></tr><tr><td><code>generate_lecture_audio</code></td><td>2075-2669</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>clean_markdown_for_tts</code>, <code>filter_metadata</code>.
+Imports from models: <code>LectureTranscriptFeedback</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="7-swankiaudio__init__py----public-api"><a aria-hidden="true" class="anchor-heading icon-link" href="#7-swankiaudio__init__py----public-api"></a>7. <code>swanki/audio/__init__.py</code> -- Public API</h2>
+<pre class="language-python"><code class="language-python"><span class="token triple-quoted-string string">"""Audio generation utilities for Swanki TTS pipeline."""</span>
+<span class="token keyword">from</span> <span class="token punctuation">.</span>card <span class="token keyword">import</span> generate_card_audio
+<span class="token keyword">from</span> <span class="token punctuation">.</span>lecture <span class="token keyword">import</span> generate_lecture_audio
+<span class="token keyword">from</span> <span class="token punctuation">.</span>reading <span class="token keyword">import</span> generate_reading_audio
+<span class="token keyword">from</span> <span class="token punctuation">.</span>summary <span class="token keyword">import</span> generate_summary_audio
+
+__all__ <span class="token operator">=</span> <span class="token punctuation">[</span>
+    <span class="token string">"generate_card_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_lecture_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_reading_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_summary_audio"</span><span class="token punctuation">,</span>
+<span class="token punctuation">]</span>
+</code></pre>
+<h2 id="8-update-import-sites"><a aria-hidden="true" class="anchor-heading icon-link" href="#8-update-import-sites"></a>8. Update import sites</h2>
+<p>Two files import from the old location:</p>
+<p><strong><code>swanki/pipeline/pipeline.py</code></strong> (line 77):
+<code>from ..utils.audio import ...</code> --> <code>from ..audio import ...</code></p>
+<p><strong><code>swanki/utils/__init__.py</code></strong> (lines 2-6):
+Remove audio re-exports. Update <code>__all__</code> to drop the 3 audio symbols.</p>
+<h2 id="9-update-frontmatter-in-new-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#9-update-frontmatter-in-new-files"></a>9. Update frontmatter in new files</h2>
+<p>Each new <code>.py</code> file gets docstring-style frontmatter pointing to its dendron note and test file.</p>
+<h2 id="10-create-dendron-notes-for-new-modules"><a aria-hidden="true" class="anchor-heading icon-link" href="#10-create-dendron-notes-for-new-modules"></a>10. Create dendron notes for new modules</h2>
+<p>Create notes for the new submodules:</p>
+<ul>
+<li><code>notes/swanki.audio._common.md</code></li>
+<li><code>notes/swanki.audio.card.md</code></li>
+<li><code>notes/swanki.audio.summary.md</code></li>
+<li><code>notes/swanki.audio.reading.md</code></li>
+<li><code>notes/swanki.audio.lecture.md</code></li>
+</ul>
+<p>Update existing <code>notes/swanki.utils.audio.md</code> with a redirect note pointing to the new <code>swanki.audio</code> hierarchy.</p>
+<hr>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li><code>python -c "from swanki.audio import generate_card_audio, generate_summary_audio, generate_reading_audio, generate_lecture_audio"</code> -- imports work</li>
+<li><code>ruff check swanki/audio/</code> -- no lint errors</li>
+<li><code>mypy swanki/audio/</code> -- type checks pass (at current baseline)</li>
+<li>Existing tests still pass</li>
+</ol>

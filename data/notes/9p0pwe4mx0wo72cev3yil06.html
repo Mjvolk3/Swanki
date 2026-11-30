@@ -1,0 +1,147 @@
+<h1 id="fix-latex-validation---subscriptsuperscript-pattern"><a aria-hidden="true" class="anchor-heading icon-link" href="#fix-latex-validation---subscriptsuperscript-pattern"></a>Fix LaTeX Validation - Subscript+Superscript Pattern</h1>
+<h1 id="fix-latex-validation-crash-for-subscript-superscript-combinations"><a aria-hidden="true" class="anchor-heading icon-link" href="#fix-latex-validation-crash-for-subscript-superscript-combinations"></a>Fix LaTeX Validation Crash for Subscript-Superscript Combinations</h1>
+<h2 id="problem"><a aria-hidden="true" class="anchor-heading icon-link" href="#problem"></a>Problem</h2>
+<p>Card generation crashes with:</p>
+<pre><code>pydantic_core._pydantic_core.ValidationError: 1 validation error for CardGenerationResponse
+cards.0.front.text
+  Value error, Please ensure ALL mathematical content uses proper LaTeX formatting with $ delimiters.
+  Specific fixes needed: Ensure all subscripted variables are wrapped in $ delimiters
+</code></pre>
+<p><strong>Example</strong>: Card contains <code>M_{m}^{(s)}</code> outside $ delimiters</p>
+<h2 id="root-cause"><a aria-hidden="true" class="anchor-heading icon-link" href="#root-cause"></a>Root Cause</h2>
+<p><strong>File</strong>: <code>/Users/michaelvolk/Documents/projects/Swanki/swanki/models/cards.py:335</code></p>
+<p>Current regex pattern: <code>\b([A-Z])_\{?([a-z0-9]+)\}?\b</code></p>
+<p><strong>Why it fails</strong>:</p>
+<ol>
+<li>Pattern requires word boundary (<code>\b</code>) at end</li>
+<li>When matching <code>M_{m}^{(s)}</code>:
+<ul>
+<li>Matches: <code>M</code>, <code>_</code>, <code>{m}</code> ✓</li>
+<li>Needs word boundary after <code>}</code></li>
+<li>But next char is <code>^</code> (superscript) - NOT a word boundary</li>
+<li>Result: <strong>Partial match</strong> <code>M_{m</code> (incomplete!)</li>
+</ul>
+</li>
+<li>Error message suggests invalid: <code>$M_{m$</code> (malformed LaTeX)</li>
+<li>LLM can't fix it after 3 retries → <strong>crash</strong></li>
+</ol>
+<p><strong>Test cases</strong>:</p>
+<ul>
+<li><code>M_{m}^{(s)}</code> → Flags as <code>M_{m</code> (WRONG - incomplete)</li>
+<li><code>M_{m} text</code> → Should flag as <code>M_{m}</code> (correct)</li>
+<li><code>$M_{m}^{(s)}$</code> → No match (correct - already in $ delimiters)</li>
+</ul>
+<h2 id="solution-two-stage-regex"><a aria-hidden="true" class="anchor-heading icon-link" href="#solution-two-stage-regex"></a>Solution: Two-Stage Regex</h2>
+<p>Use TWO patterns instead of one:</p>
+<ol>
+<li><strong>Pattern 1</strong> (more specific): Match subscript+superscript combinations</li>
+<li><strong>Pattern 2</strong> (fallback): Match subscript-only</li>
+</ol>
+<p>Check pattern 1 FIRST, then fall back to pattern 2 if no match.</p>
+<h2 id="implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#implementation"></a>Implementation</h2>
+<h3 id="file-to-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#file-to-modify"></a>File to Modify</h3>
+<p><code>/Users/michaelvolk/Documents/projects/Swanki/swanki/models/cards.py</code></p>
+<h3 id="lines-to-change-333-345"><a aria-hidden="true" class="anchor-heading icon-link" href="#lines-to-change-333-345"></a>Lines to Change: 333-345</h3>
+<p><strong>BEFORE</strong> (current code):</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Check for unformatted subscripted variables (e.g., X_i should be $X_i$)</span>
+pattern <span class="token operator">=</span> <span class="token string">r'\b([A-Z])_\{?([a-z0-9]+)\}?\b'</span>
+<span class="token keyword">match</span> <span class="token operator">=</span> re<span class="token punctuation">.</span>search<span class="token punctuation">(</span>pattern<span class="token punctuation">,</span> text_without_latex<span class="token punctuation">)</span>
+<span class="token keyword">if</span> <span class="token keyword">match</span><span class="token punctuation">:</span>
+    issues<span class="token punctuation">.</span>append<span class="token punctuation">(</span>
+        <span class="token string-interpolation"><span class="token string">f"Subscripted variable '</span><span class="token interpolation"><span class="token punctuation">{</span><span class="token keyword">match</span><span class="token punctuation">.</span>group<span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">' should be wrapped in $ delimiters: "</span></span>
+        <span class="token string-interpolation"><span class="token string">f"$</span><span class="token interpolation"><span class="token punctuation">{</span><span class="token keyword">match</span><span class="token punctuation">.</span>group<span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">$. For example: $X_j$, $W_{{ij}}$"</span></span>
+    <span class="token punctuation">)</span>
+</code></pre>
+<p><strong>AFTER</strong> (new code):</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Check for unformatted subscripted variables</span>
+<span class="token comment"># Two-stage matching:</span>
+<span class="token comment"># 1. First check for subscript+superscript (e.g., M_{m}^{(s)})</span>
+<span class="token comment"># 2. Then check subscript-only (e.g., M_{m})</span>
+<span class="token comment"># This prevents incomplete matches when superscripts follow subscripts</span>
+
+<span class="token comment"># Stage 1: Match subscript+superscript combinations</span>
+pattern_sub_super <span class="token operator">=</span> <span class="token string">r'\b([A-Z])_\{?([a-z0-9]+)\}?\^\{?[^}]+\}?'</span>
+match_super <span class="token operator">=</span> re<span class="token punctuation">.</span>search<span class="token punctuation">(</span>pattern_sub_super<span class="token punctuation">,</span> text_without_latex<span class="token punctuation">)</span>
+
+<span class="token keyword">if</span> match_super<span class="token punctuation">:</span>
+    full_expr <span class="token operator">=</span> match_super<span class="token punctuation">.</span>group<span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">)</span>
+    issues<span class="token punctuation">.</span>append<span class="token punctuation">(</span>
+        <span class="token string-interpolation"><span class="token string">f"Mathematical expression '</span><span class="token interpolation"><span class="token punctuation">{</span>full_expr<span class="token punctuation">}</span></span><span class="token string">' with subscript and superscript "</span></span>
+        <span class="token string-interpolation"><span class="token string">f"should be wrapped in $ delimiters: $</span><span class="token interpolation"><span class="token punctuation">{</span>full_expr<span class="token punctuation">}</span></span><span class="token string">$"</span></span>
+    <span class="token punctuation">)</span>
+<span class="token keyword">else</span><span class="token punctuation">:</span>
+    <span class="token comment"># Stage 2: Fallback to subscript-only pattern</span>
+    pattern_sub_only <span class="token operator">=</span> <span class="token string">r'\b([A-Z])_\{?([a-z0-9]+)\}?\b'</span>
+    match_sub <span class="token operator">=</span> re<span class="token punctuation">.</span>search<span class="token punctuation">(</span>pattern_sub_only<span class="token punctuation">,</span> text_without_latex<span class="token punctuation">)</span>
+    <span class="token keyword">if</span> match_sub<span class="token punctuation">:</span>
+        issues<span class="token punctuation">.</span>append<span class="token punctuation">(</span>
+            <span class="token string-interpolation"><span class="token string">f"Subscripted variable '</span><span class="token interpolation"><span class="token punctuation">{</span>match_sub<span class="token punctuation">.</span>group<span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">' should be wrapped "</span></span>
+            <span class="token string-interpolation"><span class="token string">f"in $ delimiters: $</span><span class="token interpolation"><span class="token punctuation">{</span>match_sub<span class="token punctuation">.</span>group<span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">$. For example: $X_j$, $W_{{ij}}$"</span></span>
+        <span class="token punctuation">)</span>
+</code></pre>
+<h2 id="pattern-explanations"><a aria-hidden="true" class="anchor-heading icon-link" href="#pattern-explanations"></a>Pattern Explanations</h2>
+<h3 id="pattern-1-subscript--superscript"><a aria-hidden="true" class="anchor-heading icon-link" href="#pattern-1-subscript--superscript"></a>Pattern 1: Subscript + Superscript</h3>
+<p><code>r'\b([A-Z])_\{?([a-z0-9]+)\}?\^\{?[^}]+\}?'</code></p>
+<ul>
+<li><code>\b([A-Z])</code> - Uppercase letter with word boundary</li>
+<li><code>_\{?([a-z0-9]+)\}?</code> - Underscore + subscript (optional braces)</li>
+<li><code>\^</code> - Literal caret (superscript marker)</li>
+<li><code>\{?[^}]+\}?</code> - Superscript content (optional braces, anything except <code>}</code>)</li>
+</ul>
+<p>Matches: <code>M_{m}^{(s)}</code>, <code>X_i^2</code>, <code>W_{ij}^{(k)}</code></p>
+<h3 id="pattern-2-subscript-only"><a aria-hidden="true" class="anchor-heading icon-link" href="#pattern-2-subscript-only"></a>Pattern 2: Subscript Only</h3>
+<p><code>r'\b([A-Z])_\{?([a-z0-9]+)\}?\b'</code></p>
+<ul>
+<li>Same as before but requires word boundary at end</li>
+<li>Only matches when NOT followed by superscript</li>
+</ul>
+<p>Matches: <code>M_{m} text</code>, <code>X_i.</code>, <code>W_{ij},</code></p>
+<h2 id="expected-behavior"><a aria-hidden="true" class="anchor-heading icon-link" href="#expected-behavior"></a>Expected Behavior</h2>
+<h3 id="before-fix"><a aria-hidden="true" class="anchor-heading icon-link" href="#before-fix"></a>Before Fix</h3>
+<pre><code>Input: "The model M_{m}^{(s)} predicts"
+Match: "M_{m" (incomplete)
+Error: "Subscripted variable 'M_{m' should be wrapped in $ delimiters: $M_{m$"
+LLM tries to fix with: "$M_{m$^{(s)}" (invalid LaTeX)
+After 3 retries: CRASH ❌
+</code></pre>
+<h3 id="after-fix"><a aria-hidden="true" class="anchor-heading icon-link" href="#after-fix"></a>After Fix</h3>
+<pre><code>Input: "The model M_{m}^{(s)} predicts"
+Match: "M_{m}^{(s)}" (complete)
+Error: "Mathematical expression 'M_{m}^{(s)}' should be wrapped in $ delimiters: $M_{m}^{(s)}$"
+LLM fixes with: "$M_{m}^{(s)}$" (valid LaTeX)
+Validation passes: SUCCESS ✅
+</code></pre>
+<h2 id="test-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#test-cases"></a>Test Cases</h2>
+<p>After implementing, these should work:</p>
+<ol>
+<li>
+<p><strong>Properly formatted</strong> (should PASS validation):</p>
+<ul>
+<li><code>"The model $M_{m}^{(s)}$ predicts"</code></li>
+<li><code>"Variable $X_i$ represents"</code></li>
+</ul>
+</li>
+<li>
+<p><strong>Missing delimiters</strong> (should FAIL but give fixable error):</p>
+<ul>
+<li><code>"The model M_{m}^{(s)} predicts"</code> → Error suggests <code>$M_{m}^{(s)}$</code></li>
+<li><code>"Variable X_i represents"</code> → Error suggests <code>$X_i$</code></li>
+</ul>
+</li>
+<li>
+<p><strong>Already fixed</strong> (should PASS):</p>
+<ul>
+<li><code>"Use $W_{ij}^{(k)}$ for weights"</code></li>
+</ul>
+</li>
+</ol>
+<h2 id="summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#summary"></a>Summary</h2>
+<p><strong>Change</strong>: Replace single regex pattern with two-stage check in <code>cards.py:333-345</code></p>
+<p><strong>Why</strong>: Current pattern produces incomplete matches for subscript+superscript, causing crashes</p>
+<p><strong>Fix</strong>: Check specific pattern first (sub+super), then fallback to general pattern (sub-only)</p>
+<p><strong>Result</strong>: Accurate error messages that LLM can fix on retry</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ngarn9f4nujukydtfj1qsnx">03</a></li>
+</ul>

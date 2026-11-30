@@ -1,0 +1,483 @@
+<!DOCTYPE html><html><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width"/><link rel="icon" href="/Dendron-Template/favicon.ico"/><title>9</title><meta name="robots" content="index,follow"/><meta name="googlebot" content="index,follow"/><meta name="description" content="Personal knowledge space"/><meta property="og:title" content="9"/><meta property="og:description" content="Personal knowledge space"/><meta property="og:url" content="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/igujo963toc5s6pt8a0q454/"/><meta property="og:type" content="article"/><meta property="article:published_time" content="6/9/2026"/><meta property="article:modified_time" content="6/9/2026"/><link rel="canonical" href="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/igujo963toc5s6pt8a0q454/"/><meta name="next-head-count" content="14"/><link rel="preload" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" as="style"/><link rel="stylesheet" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" data-n-g=""/><noscript data-n-css=""></noscript><script defer="" nomodule="" src="/Dendron-Template/_next/static/chunks/polyfills-c67a75d1b6f99dc8.js"></script><script src="/Dendron-Template/_next/static/chunks/webpack-624b11f43c1f33aa.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/framework-28c999baf2863c3d.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/main-32fc4c34b9ccfaca.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/_app-afe7bbeaba3a3d86.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/935-4dee79e80b8641c6.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/6-50972def09142ee2.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/notes/%5Bid%5D-78d472fa3b924116.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_buildManifest.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_ssgManifest.js" defer=""></script></head><body><div id="__next" data-reactroot=""><section class="ant-layout" style="width:100%;min-height:100%"><header class="ant-layout-header" style="position:fixed;isolation:isolate;z-index:1;width:100%;border-bottom:1px solid #d4dadf;height:64px;padding:0 24px 0 2px"><div class="ant-row ant-row-center" style="max-width:992px;justify-content:space-between;margin:0 auto"><div style="display:flex" class="ant-col ant-col-xs-20 ant-col-sm-4"></div><div class="ant-col gutter-row ant-col-xs-0 ant-col-sm-20 ant-col-md-20 ant-col-lg-19"><div class="ant-select ant-select-lg ant-select-auto-complete ant-select-single ant-select-allow-clear ant-select-show-search" style="width:100%"><div class="ant-select-selector"><span class="ant-select-selection-search"><input type="search" autoComplete="off" class="ant-select-selection-search-input" role="combobox" aria-haspopup="listbox" aria-owns="undefined_list" aria-autocomplete="list" aria-controls="undefined_list" aria-activedescendant="undefined_list_0" value=""/></span><span class="ant-select-selection-placeholder">For full text search please use the &#x27;?&#x27; prefix. e.g. ? Onboarding</span></div></div></div><div style="display:none;align-items:center;justify-content:center" class="ant-col ant-col-xs-4 ant-col-sm-4 ant-col-md-0 ant-col-lg-0"><span role="img" aria-label="menu" style="font-size:24px" tabindex="-1" class="anticon anticon-menu"><svg viewBox="64 64 896 896" focusable="false" data-icon="menu" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M904 160H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0 624H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0-312H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8z"></path></svg></span></div></div></header><section class="ant-layout" style="margin-top:64px;display:flex;flex-direction:row"><div class="site-layout-sidebar" style="flex:0 0 auto;width:calc(max((100% - 992px) / 2, 0px) + 200px);min-width:200px;padding-left:calc((100% - 992px) / 2)"><aside class="ant-layout-sider ant-layout-sider-dark" style="position:fixed;overflow:auto;height:calc(100vh - 64px);background-color:transparent;flex:0 0 200px;max-width:200px;min-width:200px;width:200px"><div class="ant-layout-sider-children"></div></aside></div><main class="ant-layout-content side-layout-main" style="max-width:1200px;min-width:0;display:block"><div style="padding:0 24px"><div class="main-content" role="main"><div class="ant-row"><div class="ant-col ant-col-24"><div class="ant-row" style="margin-left:-10px;margin-right:-10px"><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-24 ant-col-md-18"><div><h1 id="9"><a aria-hidden="true" class="anchor-heading icon-link" href="#9"></a>9</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>All Audiobookshelf logic lives in <code>scripts/</code> as ten loosely-coupled files: nine Python scripts plus
+<code>scripts/abs_refresh.sh</code>, an 87-line bash orchestrator that a live cron entry runs every 5 minutes
+(<code>*/5 * * * * .../abs_refresh.sh</code>) and that the delivery subsystem (PR <code>#34</code>) shells out to via
+<code>AbsTarget</code>. The scripts grew organically and it shows:</p>
+<ul>
+<li><strong>Four HTTP stacks.</strong> requests (<code>abs_bookmarks.py</code>, <code>abs_clear_bookmarks.py</code>), httpx
+(<code>abs_set_chapter_titles.py</code>, <code>abs_clean_stale_chapters.py</code>), urllib (<code>abs_enrich_metadata.py</code>,
+<code>abs_setup_*.py</code>, <code>abs_sync_zotero_collections.py</code>), and raw curl for the library-scan step inside
+<code>abs_refresh.sh</code>. No retry anywhere; the curl scan fails silently.</li>
+<li><strong>Triplicated logic.</strong> <code>resolve_library()</code> is copy-pasted (<code>swanki_abs_sync.py:57</code>,
+<code>abs_enrich_metadata.py:75</code>), as is the citation-key fallback chain and the token loader.</li>
+<li><strong>No decision record.</strong> Four scripts (<code>abs_enrich_metadata.py</code>, <code>abs_setup_libraries.py</code>,
+<code>abs_setup_collections.py</code>, <code>abs_sync_zotero_collections.py</code>) have no dendron notes at all.</li>
+</ul>
+<p>Two operational problems motivate the build now:</p>
+<ol>
+<li><strong>Slow republish loop.</strong> The only path to land one regenerated chapter on ABS is the full 7-step
+refresh, ~20 minutes -- dominated by step 1's Zotero multi-projection repagination and zip
+downloads, not by ABS itself (the scan trigger is a cheap POST). A targeted path -- drop the
+local file, scan one library, fix that item's chapters, verify -- takes seconds.</li>
+<li><strong>Bookmark wipe is all-or-nothing.</strong> <code>abs_clear_bookmarks.py</code> clears every bookmark on an item.
+After a surgical chunk edit (<code>swanki/audio/comment_edit.py:edit_chunk</code>, PR <code>#41</code>), only the
+bookmarks inside the edited window are resolved; the rest should survive.</li>
+</ol>
+<p>This plan consolidates everything into a new <code>swanki/abs/</code> package: one <code>ABSClient</code>, the 7-step
+refresh as a module function, a fast targeted refresh, and a windowed bookmark wipe wired into the
+publish path. User decisions already made: <strong>windowed wipe-on-replace is the default</strong> (no
+timestamp-migration math -- bookmarks are ephemeral issue flags; the durable address is chunk-text
+content-match), and <strong>the migration is one-pass</strong> (all ~10 scripts move now, becoming thin shims or
+deleted). The shim precedent is exact: <code>scripts/_swanki_zotero_artifacts.py</code> is already a re-export
+shim over <code>swanki/delivery/artifacts.py</code>.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/abs/__init__.py</code></td><td>NEW</td><td>Public API re-exports</td><td>n/a</td></tr><tr><td><code>swanki/abs/client.py</code></td><td>NEW</td><td>Single httpx <code>ABSClient</code>: token chain, retry, items, scan, chapters POST, bookmark DELETE</td><td>n/a</td></tr><tr><td><code>swanki/abs/projections.py</code></td><td>NEW</td><td>Pydantic projection models, <code>load_projections</code>, <code>resolve_library</code>, citation-key/classify/group_key routing</td><td>n/a</td></tr><tr><td><code>swanki/abs/sync.py</code></td><td>NEW</td><td>Zotero zip pull + idempotent <code>extract_audio</code> drop (from <code>swanki_abs_sync.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/libraries.py</code></td><td>NEW</td><td>Idempotent library ensure (from <code>abs_setup_libraries.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/collections.py</code></td><td>NEW</td><td>Zotero->ABS collection mirror, reconcile-don't-wipe (from <code>abs_sync_zotero_collections.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/metadata.py</code></td><td>NEW</td><td>Author + cover enrichment (from <code>abs_enrich_metadata.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/chapters.py</code></td><td>NEW</td><td>Stale-chapter clean + retitle, merged (shared filename->content_key derivation)</td><td>n/a</td></tr><tr><td><code>swanki/abs/bookmarks.py</code></td><td>NEW</td><td><code>AbsBookmark</code>, <code>get_bookmarks</code>, <code>clear_bookmarks</code>, <code>clear_bookmarks_in_windows</code></td><td>n/a</td></tr><tr><td><code>swanki/abs/refresh.py</code></td><td>NEW</td><td><code>full_refresh</code> (7 steps, fcntl lock) + <code>targeted_refresh</code> (seconds-scale)</td><td>n/a</td></tr><tr><td><code>swanki/abs/__main__.py</code></td><td>NEW</td><td><code>python -m swanki.abs</code> CLI</td><td>n/a</td></tr><tr><td><code>scripts/abs_refresh.sh</code></td><td>MODIFY</td><td>Becomes exec shim to <code>python -m swanki.abs refresh "$@"</code></td><td>stable</td></tr><tr><td><code>scripts/abs_bookmarks.py</code></td><td>MODIFY</td><td>Becomes re-export shim (imported by <code>abs_clear_bookmarks.py</code> and the audio-fix skill)</td><td>stable</td></tr><tr><td><code>scripts/abs_clear_bookmarks.py</code></td><td>MODIFY</td><td>Becomes thin CLI shim; dry-run/<code>--yes</code> UX kept verbatim</td><td>stable rationale, superseded mechanism</td></tr><tr><td><code>swanki/delivery/targets/abs.py</code></td><td>MODIFY</td><td><code>AbsTarget.refresh</code> calls <code>swanki.abs.refresh.full_refresh(wait=True)</code>, not subprocess</td><td>stable</td></tr><tr><td><code>pyproject.toml</code></td><td>MODIFY</td><td>Declare httpx (direct import today in <code>swanki/audio/_common.py</code>, <code>swanki/sync/zotero.py</code>; only transitive)</td><td>n/a</td></tr><tr><td><code>.claude/skills/audio-fix-from-annotations/SKILL.md</code></td><td>MODIFY</td><td>Opportunistic: point steps at <code>python -m swanki.abs</code>; shims mean nothing breaks if skipped</td><td>stable</td></tr><tr><td><code>scripts/swanki_abs_sync.py</code></td><td>DELETE</td><td>Absorbed into <code>swanki/abs/sync.py</code>; referenced only by <code>abs_refresh.sh</code></td><td>stable</td></tr><tr><td><code>scripts/abs_setup_libraries.py</code></td><td>DELETE</td><td>Absorbed into <code>libraries.py</code>; referenced only by <code>abs_refresh.sh</code></td><td>undocumented</td></tr><tr><td><code>scripts/abs_setup_collections.py</code></td><td>DELETE</td><td>Referenced by nothing; reconcile behavior captured in module notes</td><td>undocumented</td></tr><tr><td><code>scripts/abs_sync_zotero_collections.py</code></td><td>DELETE</td><td>Absorbed into <code>collections.py</code></td><td>undocumented</td></tr><tr><td><code>scripts/abs_enrich_metadata.py</code></td><td>DELETE</td><td>Absorbed into <code>metadata.py</code></td><td>undocumented</td></tr><tr><td><code>scripts/abs_clean_stale_chapters.py</code></td><td>DELETE</td><td>Absorbed into <code>chapters.py</code></td><td>in-flux (04.30 suffix tolerance)</td></tr><tr><td><code>scripts/abs_set_chapter_titles.py</code></td><td>DELETE</td><td>Absorbed into <code>chapters.py</code></td><td>in-flux (05.14 bounds idempotency)</td></tr><tr><td><code>tests/test_abs_bookmarks.py</code></td><td>MODIFY</td><td>Re-point imports at <code>swanki.abs.bookmarks</code>; fixtures unchanged</td><td>n/a</td></tr><tr><td><code>tests/test_abs_client.py</code>, <code>_projections.py</code>, <code>_chapters.py</code>, <code>_sync.py</code>, <code>_refresh.py</code></td><td>NEW</td><td>Mocked-transport coverage per module</td><td>n/a</td></tr><tr><td><code>swanki/sync/zotero_client.py</code></td><td>REFERENCE</td><td>Retry pattern donor (<code>_is_retryable</code>, <code>with_zotero_retry</code>)</td><td>stable</td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>REFERENCE</td><td><code>chunk_time_window</code> (:1973), <code>chunk_time_window_abs</code> (:2033) -- window math donors</td><td>stable</td></tr><tr><td><code>swanki/audio/comment_edit.py</code></td><td>REFERENCE</td><td><code>edit_chunk</code> returns NEW-timeline window (:285-308) -- the old-window trap</td><td>stable</td></tr><tr><td><code>swanki/delivery/__main__.py</code></td><td>REFERENCE</td><td><code>finalize-abs</code> subcommand (:71-72, :102) must keep working unchanged</td><td>stable</td></tr><tr><td><code>scripts/swanki_finalize_abs.sbatch</code>, <code>scripts/swanki_job.sbatch</code></td><td>REFERENCE</td><td>ABS_DIRTY marker + singleton finalizer; untouched</td><td>stable</td></tr><tr><td><code>swanki/delivery/artifacts.py</code></td><td>REFERENCE</td><td>Newest-artifact-per-content-prefix selection, reused by targeted refresh</td><td>stable</td></tr><tr><td><code>scripts/_swanki_zotero_artifacts.py</code></td><td>REFERENCE</td><td>The shim precedent to copy</td><td>stable</td></tr><tr><td><code>~/Documents/projects/infra/abs/projections.yml</code></td><td>REFERENCE</td><td>External routing config; stays outside the repo and outside Hydra</td><td>stable</td></tr><tr><td><code>scripts/publish_regen_to_abs.sh</code> (+3 sibling one-shot publish scripts)</td><td>REFERENCE</td><td>Historical one-shots; keep working through the <code>abs_refresh.sh</code> shim, otherwise untouched</td><td>n/a</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li><strong>One httpx <code>ABSClient</code> with the zotero-client retry pattern.</strong> Every ABS HTTP call goes through
+<code>client.py</code>: <code>httpx.Client(timeout=httpx.Timeout(180, connect=60))</code>, bounded exponential backoff
+on <code>httpx.TimeoutException</code>/<code>TransportError</code>/5xx, 404 terminal -- the exact classifier shape of
+<code>swanki/sync/zotero_client.py:_is_retryable</code>. Rejected: keeping requests (perpetuates the
+4-stack fragmentation) and per-module sessions or a <code>_common.py</code> (the client IS the common layer).</li>
+<li><strong>Orchestration lives in <code>swanki/abs/refresh.py</code>, not in delivery.</strong> <code>AbsTarget</code> stays a thin
+<code>SyncTarget</code> protocol adapter calling <code>full_refresh(wait=True)</code>. Rejected: moving the 7-step
+pipeline into <code>swanki/delivery/targets/abs.py</code> -- delivery is a consumer of ABS capability
+(PR <code>#34</code> is merged and stable), not the owner of ABS internals; the cron path and the audio-fix
+skill need the same orchestration without delivery in the loop.</li>
+<li><strong><code>scripts/abs_refresh.sh</code> survives as an exec shim.</strong> The live crontab fires it every 5 minutes,
+four legacy publish scripts and the audio-fix skill reference it. A ~10-line
+<code>exec python -m swanki.abs refresh "$@"</code> shim makes the cutover atomic without touching crontab.
+Rejected: deleting it and editing crontab (couples a code merge to live-box state).</li>
+<li><strong>The lock moves into Python: <code>fcntl.flock</code> on the same <code>/tmp/abs-refresh.lock</code>.</strong> <code>flock(1)</code> and
+<code>fcntl.flock</code> are the same syscall on the same file, so during any mixed window an in-flight bash
+run and a module run still exclude each other; the bash shim carries no lock of its own.
+Non-blocking mode catches <code>BlockingIOError</code> and returns skipped -- a narrow, justified exception
+per the <code>with_zotero_retry</code> precedent; everything else still fails fast. Rejected: the <code>filelock</code>
+package (new dependency for one fcntl call) and keeping the lock in bash (the module must be
+callable without the shim).</li>
+<li><strong>Windowed bookmark wipe runs at publish time in <code>swanki/abs/bookmarks.py</code>, never inside
+<code>edit_chunk</code>.</strong> API: <code>clear_bookmarks_in_windows(citation_key, windows)</code>, windows in item-global
+seconds. Rejected: wiping from <code>swanki/audio/comment_edit.py</code> -- (a) layering: <code>swanki/audio/</code>
+must not talk to the ABS server; (b) timing: <code>edit_chunk</code> runs before the new audio lands on ABS,
+so wiping there destroys bookmarks while the old audio is still live, and a failed publish would
+orphan the wipe.</li>
+<li><strong>Windows are computed on the OLD timeline with item-global offsets.</strong> <code>edit_chunk</code> returns the
+chunk's NEW <code>(start_ms, end_ms)</code> while existing bookmarks sit on the old timeline, and bookmark
+<code>time</code> is item-global where chunk windows are per-file (traps and mechanics: Gotchas 1-2 and the
+Approach snippet). Rejected: timestamp migration of surviving bookmarks (explicit prior user
+decision -- clear-and-re-mark).</li>
+<li><strong>Targeted refresh is drop + scan + per-item chapter fix-up + verify, sourced from local disk.</strong>
+It skips steps 1-6 of the full refresh -- the ~20-minute cost is Zotero repagination, which the
+local-artifact source (delivery plan 2026.06.04 decision 1) makes unnecessary. It is NOT
+scan-only: a republished file has a new <code>-&#x3C;TS>-&#x3C;hash></code> name, so the item's chapters point at a
+deleted file until stale-clean + retitle run for that item. Rejected: relying on the 5-minute
+cron to fix chapters eventually (leaves the item broken in Prologue for up to a cycle, and the
+cron path is non-blocking so it can skip).</li>
+<li><strong><code>chapters.py</code> merges stale-clean and retitle.</strong> Both scripts share the filename->content_key
+derivation (<code>content_key_from_filename</code> stripping <code>-{summary,reading,lecture}-&#x3C;TS>-&#x3C;hash>.&#x3C;ext></code>),
+the suffix-tolerance rule for manually-set titles (04.30 note), and the 0.5s bounds-drift
+idempotency check (05.14 note). The sqlite-read / API-write split is preserved: read state from
+<code>absdatabase.sqlite</code> (<code>ABS_DB</code> env), write only via the API so ABS's in-memory state updates
+without a restart.</li>
+<li><strong><code>projections.py</code> is the single home for routing.</strong> <code>resolve_library</code> and the citation-key
+fallback chain (<code>data.citationKey</code> -> <code>"Citation Key:"</code> regex on <code>extra</code> -> Zotero item key),
+each currently duplicated, become one function apiece with pydantic models for projection
+entries. <code>projections.yml</code> stays external at <code>~/Documents/projects/infra/abs/projections.yml</code>
+(delivery plan decision 7) -- every entry point takes a <code>projections_path</code> with that expanduser
+default; tests pass fixture YAML. Rejected: Hydra-izing it (server routing is infra, not
+pipeline config).</li>
+<li><strong>Token chain is one function: <code>ABS_API_TOKEN_FILE</code> -> <code>ABS_API_TOKEN</code> -> default path, with
+<code>expanduser()</code> before read.</strong> Today only <code>abs_enrich_metadata.py</code> honors the env-var fallback
+and not every script expands <code>~</code>; unifying removes a class of works-on-one-box bugs.</li>
+<li><strong>One-pass migration with reference-verified dispositions.</strong> Seven scripts are deleted
+(referenced only by <code>abs_refresh.sh</code> itself, or by nothing); three files become shims because
+live consumers exist (named per-row in the Relevant Files table). Rejected: incremental
+migration (each partial state needs its own shim story; no consumer blocks one pass).</li>
+<li><strong>Declare httpx in <code>pyproject.toml</code>.</strong> The swanki env already resolves httpx 0.28.1, but
+pyproject declares only <code>requests</code> (line 37) -- httpx arrives transitively via pyzotero while
+two swanki modules already import it directly. Pin <code>httpx>=0.28</code>. Drop <code>requests</code> only if
+nothing else in the repo uses it after migration; otherwise leave it.</li>
+<li><strong>Deleted scripts' behavior becomes module documentation.</strong> Four of the seven have no dendron
+notes; their load-bearing quirks (idempotency rules, silent skip of folders with no
+citation-key match, reconcile-don't-wipe collections) get captured in the new <code>swanki.abs.*</code>
+module notes as the durable record.</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><strong>Order of work</strong> -- bottom-up, so each layer is testable before its consumers move:</p>
+<ol>
+<li><code>client.py</code> + <code>projections.py</code> (the shared substrate).</li>
+<li>Leaf modules <code>sync.py</code>, <code>libraries.py</code>, <code>collections.py</code>, <code>metadata.py</code>, <code>chapters.py</code>,
+<code>bookmarks.py</code> -- each a near-verbatim port of its script's logic onto <code>ABSClient</code>, preserving
+idempotency checks exactly.</li>
+<li><code>refresh.py</code> + <code>__main__.py</code>.</li>
+<li>The cutover commit: shim <code>abs_refresh.sh</code>, shim <code>abs_bookmarks.py</code>/<code>abs_clear_bookmarks.py</code>,
+rewire <code>AbsTarget</code>, delete the seven scripts -- module landing and shim swap in the SAME commit,
+because the cron fires every 5 minutes and any window where <code>abs_refresh.sh</code> calls deleted
+scripts is a live breakage.</li>
+<li>Targeted refresh + windowed wipe end-to-end against a real regenerated chapter.</li>
+<li>Module dendron notes (capturing deleted-script behavior) + opportunistic skill doc updates.</li>
+</ol>
+<p><strong>Client and projections.</strong> <code>ABSClient</code> holds the base URL (<code>ABS_URL</code> env, default
+<code>https://abs.michaelvolk.dev</code>), the token chain, one <code>httpx.Client</code>, and typed methods for the
+small ABS surface actually used: <code>GET /api/libraries</code>, <code>GET /api/libraries/{id}/items</code>,
+<code>GET /api/items/{id}?expanded=1</code>, author PATCH, <code>POST /api/items/{id}/chapters</code>,
+<code>POST /api/libraries/{id}/scan</code>, <code>GET /api/me</code> (bookmarks),
+<code>DELETE /api/me/item/{id}/bookmark/{time}</code>. The retry wrapper is a port of <code>with_zotero_retry</code>
+with an httpx-only classifier. <code>projections.py</code> models the YAML (<code>push_audio</code>/<code>push_anki</code>, Zotero
+library + tag, <code>audiotypes</code>) and exposes <code>resolve_library</code>, <code>citation_key</code>, <code>classify</code>,
+<code>group_key</code> -- consumed by sync, collections, and metadata so the duplicated copies collapse.</p>
+<p><strong>Refresh.</strong> <code>full_refresh(wait: bool, projections_path: Path = DEFAULT)</code> reproduces the 7 steps of
+<code>abs_refresh.sh</code> as function calls: zip pull, ensure libraries, mirror collections, enrich
+metadata, clean stale chapters, set chapter titles, scan all libraries. Step 7's unretried inline
+curl becomes <code>client.scan_library()</code> -- typed, retried, errors propagate instead of vanishing. The
+fcntl lock wraps the whole function; <code>wait=False</code> returns a skipped status on <code>BlockingIOError</code>
+(cron semantics), <code>wait=True</code> blocks (delivery semantics). The function is environment-agnostic --
+bash-drainer, SLURM finalizer, cron shim, and interactive use all call the same API.</p>
+<p><code>targeted_refresh(citation_key, output_dir, projections_path=DEFAULT)</code>: select newest artifacts via
+<code>swanki/delivery/artifacts.py</code>, route through <code>projections.py</code> to find EVERY projection carrying
+the item (fan out -- an item can live in several projection libraries), drop the mp3 into each
+<code>{abs_root}/{projection}/Swanki-{Kind}-{Audiotype}/{group}/</code> dir using the same
+replace-stale-same-<code>(key, audio_type)</code> rule as <code>sync.extract_audio</code>, scan only the affected
+libraries, run the per-item chapter fix-up (stale-clean + retitle for that one item), then verify
+by polling the item until its <code>audioFiles</code> list the new filename. Seconds, not ~20 minutes.</p>
+<p><strong>CLI.</strong> <code>python -m swanki.abs</code> mirrors the <code>python -m swanki.delivery</code> precedent:
+<code>refresh [--wait]</code> (full, default non-blocking to match cron), <code>refresh --target &#x3C;citation_key> --output-dir &#x3C;dir></code> (targeted), <code>bookmarks --citation-key &#x3C;key></code> (list), and
+<code>clear-bookmarks --citation-key &#x3C;key> [--window START END]... [--yes]</code> (dry-run default). The
+<code>abs_refresh.sh</code> shim forwards <code>"$@"</code> so <code>--wait</code> keeps working for the four legacy scripts that
+pass it.</p>
+<p><strong>Windowed wipe and the publish path.</strong> The audio-fix-from-annotations skill (the caller) drives:
+it content-matches bookmarks to chunks, snapshots each target chunk's OLD window, runs
+<code>edit_chunk</code>, publishes via targeted refresh, then wipes. The subtle part is the window math --
+the one place a wrong sign or wrong timeline silently deletes the wrong bookmarks:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># BEFORE edit_chunk (which restitches and rewrites chunk_timeline.json):</span>
+old_start_ms<span class="token punctuation">,</span> old_end_ms <span class="token operator">=</span> chunk_time_window<span class="token punctuation">(</span>chunks_dir<span class="token punctuation">,</span> audio_type<span class="token punctuation">,</span> idx<span class="token punctuation">)</span>
+offset_ms <span class="token operator">=</span> <span class="token builtin">sum</span><span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>  <span class="token comment"># durations of ABS-item audio files preceding this chapter file</span>
+window <span class="token operator">=</span> <span class="token punctuation">(</span><span class="token punctuation">(</span>old_start_ms <span class="token operator">+</span> offset_ms<span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token number">1000</span><span class="token punctuation">,</span>
+          <span class="token punctuation">(</span>old_end_ms <span class="token operator">+</span> offset_ms<span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token number">1000</span> <span class="token operator">+</span> pad_s<span class="token punctuation">)</span>  <span class="token comment"># pad forward: playhead lags the issue</span>
+result <span class="token operator">=</span> edit_chunk<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>   <span class="token comment"># result.start_ms/end_ms are NEW-timeline; never use for the wipe</span>
+targeted_refresh<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>      <span class="token comment"># new file lands on ABS</span>
+clear_bookmarks_in_windows<span class="token punctuation">(</span>citation_key<span class="token punctuation">,</span> <span class="token punctuation">[</span>window<span class="token punctuation">]</span><span class="token punctuation">)</span>  <span class="token comment"># only after publish succeeds</span>
+</code></pre>
+<p><code>clear_bookmarks_in_windows</code> filters <code>get_bookmarks(citation_key=...)</code> by <code>time_s</code> in-window and
+deletes via the client, keeping <code>abs_clear_bookmarks.py</code>'s UX verbatim: dry-run by default,
+<code>--yes</code> to delete, archive-bookmark-notes-first warning (deletion is irreversible). The whole-item
+clear remains the degenerate case (no windows = clear all), so the existing clear-and-re-mark
+workflow loses nothing.</p>
+<p><strong>Out of scope.</strong> Incremental/delta Zotero sync to speed up the FULL refresh (the targeted path
+covers the hot loop); touching the crontab; the encyclopedia/glossary work; bookmark timestamp
+migration; the SLURM cutover itself (<code>notes/runbook.slurm-cutover.md</code> stays a separate task --
+this module just must not assume either world).</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong><code>edit_chunk</code> returns the NEW-timeline window.</strong> <code>restitch_from_chunks</code> rewrites
+<code>chunk_timeline.json</code> before <code>chunk_time_window</code> is called (comment_edit.py:285-289), so
+<code>ChunkEditResult.start_ms/end_ms</code> describe where the chunk lands AFTER the edit while bookmarks
+sit on the old timeline. Sidestep: snapshot <code>chunk_time_window(...)</code> before calling
+<code>edit_chunk</code>; never feed the result's window to the wipe.</li>
+<li><strong>Bookmark <code>time</code> is item-global; chunk windows are per-file.</strong> A multi-chapter ABS book
+stitches files end-to-end, so a bookmark at 7400s may be 200s into chapter 5. Convert via
+cumulative preceding-file durations (the <code>audioFiles[].duration</code> ordering
+<code>chapters_from_audiofiles</code> already walks); <code>chunk_time_window_abs</code> is the in-repo precedent.</li>
+<li><strong>Bookmark <code>time_s</code> is the playhead when the note was saved, lagging the issue by up to
+minutes</strong> (documented in <code>abs_bookmarks.py</code>'s header), so a bookmark flagging a chunk can sit
+past the chunk's end. Sidestep: pad the window forward (<code>pad_s</code>, generous default) and keep
+dry-run-first so the human sees the selection before <code>--yes</code>.</li>
+<li><strong>The cron fires every 5 minutes during migration.</strong> Sidestep: the single cutover commit
+(Approach step 4); the shared <code>/tmp/abs-refresh.lock</code> exclusion (Decision 4) covers any
+in-flight bash run.</li>
+<li><strong>Multi-projection fan-out.</strong> <code>projections.yml</code> can route one item into several projection
+libraries; dropping into only one leaves the others stale until the next full refresh.
+Sidestep: <code>targeted_refresh</code> iterates all projections whose tag/kind/audiotype routing matches,
+honoring <code>push_audio: false</code>.</li>
+<li><strong>Idempotency checks are load-bearing.</strong> Skip-existing mp3 + replace-stale-same-<code>(key, type)</code>
+(<code>swanki_abs_sync.py:121-138</code>), skip-existing <code>cover.jpg</code>, only-stale chapter deletion,
+skip-matching titles within 0.5s bounds drift, reconcile-don't-wipe collections
+(manually-curated ABS collections must survive). Sidestep: port each check verbatim; add
+re-run-twice tests asserting the second run is a no-op.</li>
+<li><strong>Citation-key chain has three fallbacks</strong> (<code>data.citationKey</code> -> <code>"Citation Key:"</code> regex on
+<code>extra</code> -> item key), and folders with no match are SILENTLY skipped by sync/enrich. The
+silence is intentional (non-swanki folders coexist) but undocumented. Sidestep: one function in
+<code>projections.py</code>, a three-case test, and the silent-skip documented in the module note.</li>
+<li><strong><code>tests/test_abs_bookmarks.py</code> imports <code>scripts.abs_bookmarks</code>.</strong> Moving the model without
+the shim breaks the suite mid-PR. Sidestep: the shim re-exports <code>AbsBookmark</code>,
+<code>get_bookmarks</code>, <code>_to_bookmark</code>, <code>_token</code>, <code>ABS_URL</code> exactly as
+<code>_swanki_zotero_artifacts.py</code> does; re-point the test imports in the same PR.</li>
+<li><strong>The bookmark DELETE endpoint keys on <code>{time}</code>.</strong> <code>abs_clear_bookmarks.py:48</code> int-coerces
+when the float is integral; a float-formatted time that ABS stored as int 404s the delete --
+and 404 is non-retryable per the classifier, so it fails loudly. Sidestep: port the coercion
+and fixture-test both shapes.</li>
+<li><strong>Both lock modes must survive with their semantics intact.</strong> Cron path: non-blocking,
+skip-and-log (the next tick covers it). Delivery/finalizer path: blocking, never silently
+no-op (queue DONE means delivered). Sidestep: <code>wait</code> threaded from <code>AbsTarget</code> and the CLI;
+the Verification lock test asserts both.</li>
+<li><strong>The SLURM finalizer must keep working unchanged.</strong> <code>scripts/swanki_finalize_abs.sbatch:36</code>
+runs <code>python -m swanki.delivery finalize-abs</code> and clears the ABS_DIRTY marker on success;
+<code>swanki/delivery/__main__.py:71-72</code> routes that to <code>AbsTarget.refresh</code>. Sidestep: only
+<code>AbsTarget</code>'s internals change (subprocess -> function call); its <code>name</code>, signature,
+<code>wait=True</code> default, and dry-run printing stay.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><code>~/miniconda3/envs/swanki/bin/python -m pytest tests/ -x -q</code> -- full suite green, including the
+four <code>tests/test_delivery_*.py</code> files untouched and <code>tests/test_abs_bookmarks.py</code> re-pointed.</li>
+<li>New mocked-transport tests (httpx <code>MockTransport</code> or monkeypatched client):
+<ul>
+<li>token chain three-way (<code>ABS_API_TOKEN_FILE</code>, <code>ABS_API_TOKEN</code>, default path + expanduser);</li>
+<li>retry classifier (timeout retried, 503 retried, 404 immediate failure);</li>
+<li>citation-key chain three cases; <code>content_key_from_filename</code> suffix match + fall-through;</li>
+<li><code>chapters_from_audiofiles</code> cumulative start/end bounds;</li>
+<li>windowed-wipe selection against a fixture bookmark list, including the item-global offset and
+forward pad; bookmark-delete time coercion (int vs float);</li>
+<li>multi-projection fan-out routing from a fixture <code>projections.yml</code>.</li>
+</ul>
+</li>
+<li>Re-run-twice idempotency tests: <code>extract_audio</code> into a tmpdir (second run extracts 0; stale
+same-key file replaced), chapter retitle (second run posts nothing), collection reconcile
+(no-op on identical state).</li>
+<li>Lock test: hold the fixture lock, assert <code>full_refresh(wait=False)</code> returns skipped without
+running step 1; release, assert it runs; <code>wait=True</code> blocks then proceeds.</li>
+<li><code>python -m swanki.delivery finalize-abs --dry-run</code> prints the would-run line and exits 0
+(sbatch contract intact).</li>
+<li><code>bash scripts/abs_refresh.sh</code> shim end-to-end on gilahyper once: logs the 7 steps, exits 0, and
+a second concurrent invocation logs the skip message (mixed bash/Python lock exclusion observed
+live).</li>
+<li><code>python -m swanki.abs refresh --target &#x3C;citation_key> --output-dir &#x3C;dir></code> against a freshly
+regenerated chapter: file lands in every routed projection dir, scan completes, item chapters
+show the new content_key title, wall-clock seconds.</li>
+<li><code>python -m swanki.abs clear-bookmarks --citation-key X --window ...</code> dry-run against the live
+server lists only the in-window bookmarks; no <code>--yes</code> during verification.</li>
+<li><code>/ruff</code> and <code>/mypy</code> skills on all new/modified Python files.</li>
+<li>After merge: watch two cron ticks in <code>~/.cache/abs-refresh.log</code> for clean runs, and confirm the
+Zotero->Anki->ABS <code>.delivery.json</code> markers still write on the next queued job.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ulfv49cjnn0p0oxfitfsx1n">Abs_clean_stale_chapters</a></li>
+<li><a href="/Dendron-Template/notes/m30e27m30p1rf577f4wzmdj">Abs_set_chapter_titles</a></li>
+<li><a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul></div></div><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-0 ant-col-md-6"><div><div class=""><div class="ant-anchor-wrapper dendron-toc" style="max-height:calc(100vh - 64px);z-index:1"><div class="ant-anchor"><div class="ant-anchor-ink"><span class="ant-anchor-ink-ball"></span></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#context" title="Context">Context</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#relevant-files" title="Relevant Files">Relevant Files</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#key-design-decisions" title="Key Design Decisions">Key Design Decisions</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#approach" title="Approach">Approach</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#gotchas" title="Gotchas">Gotchas</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#verification" title="Verification">Verification</a></div></div></div></div></div></div></div></div></div></div></div><div class="ant-divider ant-divider-horizontal" role="separator"></div><footer class="ant-layout-footer" style="padding:0 24px 24px"></footer></main></section></section></div><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"note":{"id":"igujo963toc5s6pt8a0q454","title":"9","desc":"","updated":1781026837895,"created":1781026837895,"custom":{},"fname":"plan.abs-crud-core-module.2026.06.09","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"ad2368c2e6134521e6451ecc5d585b64","links":[{"from":{"id":"ulfv49cjnn0p0oxfitfsx1n","fname":"scripts.abs_clean_stale_chapters","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":31,"column":2,"offset":2704},"end":{"line":31,"column":42,"offset":2744},"indent":[]},"value":"plan.abs-crud-core-module.2026.06.09","alias":"plan.abs-crud-core-module.2026.06.09"},{"from":{"id":"m30e27m30p1rf577f4wzmdj","fname":"scripts.abs_set_chapter_titles","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":23,"column":2,"offset":2974},"end":{"line":23,"column":42,"offset":3014},"indent":[]},"value":"plan.abs-crud-core-module.2026.06.09","alias":"plan.abs-crud-core-module.2026.06.09"},{"from":{"id":"za0yc7jlyummfm4e65m5ko1","fname":"scripts.swanki_abs_sync","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":25,"column":16,"offset":2802},"end":{"line":25,"column":56,"offset":2842},"indent":[]},"value":"plan.abs-crud-core-module.2026.06.09","alias":"plan.abs-crud-core-module.2026.06.09"},{"from":{"id":"yj4v1xvnx4vx7r33bjkdrfu","fname":"swanki.abs","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":7,"column":39,"offset":358},"end":{"line":7,"column":79,"offset":398},"indent":[]},"value":"plan.abs-crud-core-module.2026.06.09","alias":"plan.abs-crud-core-module.2026.06.09"},{"from":{"id":"swk22wk5planservsync27a","fname":"user.mjvolk3.swanki.tasks.weekly.2026.22","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":66,"column":422,"offset":12550},"end":{"line":66,"column":462,"offset":12590},"indent":[]},"value":"plan.abs-crud-core-module.2026.06.09","alias":"plan.abs-crud-core-module.2026.06.09"}],"anchors":{"context":{"type":"header","text":"Context","value":"context","line":8,"column":0,"depth":2},"relevant-files":{"type":"header","text":"Relevant Files","value":"relevant-files","line":42,"column":0,"depth":2},"key-design-decisions":{"type":"header","text":"Key Design Decisions","value":"key-design-decisions","line":82,"column":0,"depth":2},"approach":{"type":"header","text":"Approach","value":"approach","line":152,"column":0,"depth":2},"gotchas":{"type":"header","text":"Gotchas","value":"gotchas","line":228,"column":0,"depth":2},"verification":{"type":"header","text":"Verification","value":"verification","line":277,"column":0,"depth":2}},"children":[],"parent":"jzys32zkkb5rbtcp55hb83i","data":{}},"body":"\u003ch1 id=\"9\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#9\"\u003e\u003c/a\u003e9\u003c/h1\u003e\n\u003ch2 id=\"context\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#context\"\u003e\u003c/a\u003eContext\u003c/h2\u003e\n\u003cp\u003eAll Audiobookshelf logic lives in \u003ccode\u003escripts/\u003c/code\u003e as ten loosely-coupled files: nine Python scripts plus\n\u003ccode\u003escripts/abs_refresh.sh\u003c/code\u003e, an 87-line bash orchestrator that a live cron entry runs every 5 minutes\n(\u003ccode\u003e*/5 * * * * .../abs_refresh.sh\u003c/code\u003e) and that the delivery subsystem (PR \u003ccode\u003e#34\u003c/code\u003e) shells out to via\n\u003ccode\u003eAbsTarget\u003c/code\u003e. The scripts grew organically and it shows:\u003c/p\u003e\n\u003cul\u003e\n\u003cli\u003e\u003cstrong\u003eFour HTTP stacks.\u003c/strong\u003e requests (\u003ccode\u003eabs_bookmarks.py\u003c/code\u003e, \u003ccode\u003eabs_clear_bookmarks.py\u003c/code\u003e), httpx\n(\u003ccode\u003eabs_set_chapter_titles.py\u003c/code\u003e, \u003ccode\u003eabs_clean_stale_chapters.py\u003c/code\u003e), urllib (\u003ccode\u003eabs_enrich_metadata.py\u003c/code\u003e,\n\u003ccode\u003eabs_setup_*.py\u003c/code\u003e, \u003ccode\u003eabs_sync_zotero_collections.py\u003c/code\u003e), and raw curl for the library-scan step inside\n\u003ccode\u003eabs_refresh.sh\u003c/code\u003e. No retry anywhere; the curl scan fails silently.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eTriplicated logic.\u003c/strong\u003e \u003ccode\u003eresolve_library()\u003c/code\u003e is copy-pasted (\u003ccode\u003eswanki_abs_sync.py:57\u003c/code\u003e,\n\u003ccode\u003eabs_enrich_metadata.py:75\u003c/code\u003e), as is the citation-key fallback chain and the token loader.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eNo decision record.\u003c/strong\u003e Four scripts (\u003ccode\u003eabs_enrich_metadata.py\u003c/code\u003e, \u003ccode\u003eabs_setup_libraries.py\u003c/code\u003e,\n\u003ccode\u003eabs_setup_collections.py\u003c/code\u003e, \u003ccode\u003eabs_sync_zotero_collections.py\u003c/code\u003e) have no dendron notes at all.\u003c/li\u003e\n\u003c/ul\u003e\n\u003cp\u003eTwo operational problems motivate the build now:\u003c/p\u003e\n\u003col\u003e\n\u003cli\u003e\u003cstrong\u003eSlow republish loop.\u003c/strong\u003e The only path to land one regenerated chapter on ABS is the full 7-step\nrefresh, ~20 minutes -- dominated by step 1's Zotero multi-projection repagination and zip\ndownloads, not by ABS itself (the scan trigger is a cheap POST). A targeted path -- drop the\nlocal file, scan one library, fix that item's chapters, verify -- takes seconds.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eBookmark wipe is all-or-nothing.\u003c/strong\u003e \u003ccode\u003eabs_clear_bookmarks.py\u003c/code\u003e clears every bookmark on an item.\nAfter a surgical chunk edit (\u003ccode\u003eswanki/audio/comment_edit.py:edit_chunk\u003c/code\u003e, PR \u003ccode\u003e#41\u003c/code\u003e), only the\nbookmarks inside the edited window are resolved; the rest should survive.\u003c/li\u003e\n\u003c/ol\u003e\n\u003cp\u003eThis plan consolidates everything into a new \u003ccode\u003eswanki/abs/\u003c/code\u003e package: one \u003ccode\u003eABSClient\u003c/code\u003e, the 7-step\nrefresh as a module function, a fast targeted refresh, and a windowed bookmark wipe wired into the\npublish path. User decisions already made: \u003cstrong\u003ewindowed wipe-on-replace is the default\u003c/strong\u003e (no\ntimestamp-migration math -- bookmarks are ephemeral issue flags; the durable address is chunk-text\ncontent-match), and \u003cstrong\u003ethe migration is one-pass\u003c/strong\u003e (all ~10 scripts move now, becoming thin shims or\ndeleted). The shim precedent is exact: \u003ccode\u003escripts/_swanki_zotero_artifacts.py\u003c/code\u003e is already a re-export\nshim over \u003ccode\u003eswanki/delivery/artifacts.py\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"relevant-files\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#relevant-files\"\u003e\u003c/a\u003eRelevant Files\u003c/h2\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003ePath\u003c/th\u003e\u003cth\u003eAction\u003c/th\u003e\u003cth\u003ePurpose\u003c/th\u003e\u003cth\u003eStance\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/__init__.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003ePublic API re-exports\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/client.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eSingle httpx \u003ccode\u003eABSClient\u003c/code\u003e: token chain, retry, items, scan, chapters POST, bookmark DELETE\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/projections.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003ePydantic projection models, \u003ccode\u003eload_projections\u003c/code\u003e, \u003ccode\u003eresolve_library\u003c/code\u003e, citation-key/classify/group_key routing\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/sync.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eZotero zip pull + idempotent \u003ccode\u003eextract_audio\u003c/code\u003e drop (from \u003ccode\u003eswanki_abs_sync.py\u003c/code\u003e)\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/libraries.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eIdempotent library ensure (from \u003ccode\u003eabs_setup_libraries.py\u003c/code\u003e)\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/collections.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eZotero-\u003eABS collection mirror, reconcile-don't-wipe (from \u003ccode\u003eabs_sync_zotero_collections.py\u003c/code\u003e)\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/metadata.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eAuthor + cover enrichment (from \u003ccode\u003eabs_enrich_metadata.py\u003c/code\u003e)\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/chapters.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eStale-chapter clean + retitle, merged (shared filename-\u003econtent_key derivation)\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/bookmarks.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003e\u003ccode\u003eAbsBookmark\u003c/code\u003e, \u003ccode\u003eget_bookmarks\u003c/code\u003e, \u003ccode\u003eclear_bookmarks\u003c/code\u003e, \u003ccode\u003eclear_bookmarks_in_windows\u003c/code\u003e\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/refresh.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003e\u003ccode\u003efull_refresh\u003c/code\u003e (7 steps, fcntl lock) + \u003ccode\u003etargeted_refresh\u003c/code\u003e (seconds-scale)\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/abs/__main__.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003e\u003ccode\u003epython -m swanki.abs\u003c/code\u003e CLI\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_refresh.sh\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eBecomes exec shim to \u003ccode\u003epython -m swanki.abs refresh \"$@\"\u003c/code\u003e\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_bookmarks.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eBecomes re-export shim (imported by \u003ccode\u003eabs_clear_bookmarks.py\u003c/code\u003e and the audio-fix skill)\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_clear_bookmarks.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eBecomes thin CLI shim; dry-run/\u003ccode\u003e--yes\u003c/code\u003e UX kept verbatim\u003c/td\u003e\u003ctd\u003estable rationale, superseded mechanism\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/delivery/targets/abs.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e\u003ccode\u003eAbsTarget.refresh\u003c/code\u003e calls \u003ccode\u003eswanki.abs.refresh.full_refresh(wait=True)\u003c/code\u003e, not subprocess\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003epyproject.toml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eDeclare httpx (direct import today in \u003ccode\u003eswanki/audio/_common.py\u003c/code\u003e, \u003ccode\u003eswanki/sync/zotero.py\u003c/code\u003e; only transitive)\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003e.claude/skills/audio-fix-from-annotations/SKILL.md\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eOpportunistic: point steps at \u003ccode\u003epython -m swanki.abs\u003c/code\u003e; shims mean nothing breaks if skipped\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/swanki_abs_sync.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eDELETE\u003c/td\u003e\u003ctd\u003eAbsorbed into \u003ccode\u003eswanki/abs/sync.py\u003c/code\u003e; referenced only by \u003ccode\u003eabs_refresh.sh\u003c/code\u003e\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_setup_libraries.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eDELETE\u003c/td\u003e\u003ctd\u003eAbsorbed into \u003ccode\u003elibraries.py\u003c/code\u003e; referenced only by \u003ccode\u003eabs_refresh.sh\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eundocumented\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_setup_collections.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eDELETE\u003c/td\u003e\u003ctd\u003eReferenced by nothing; reconcile behavior captured in module notes\u003c/td\u003e\u003ctd\u003eundocumented\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_sync_zotero_collections.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eDELETE\u003c/td\u003e\u003ctd\u003eAbsorbed into \u003ccode\u003ecollections.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eundocumented\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_enrich_metadata.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eDELETE\u003c/td\u003e\u003ctd\u003eAbsorbed into \u003ccode\u003emetadata.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eundocumented\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_clean_stale_chapters.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eDELETE\u003c/td\u003e\u003ctd\u003eAbsorbed into \u003ccode\u003echapters.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003ein-flux (04.30 suffix tolerance)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/abs_set_chapter_titles.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eDELETE\u003c/td\u003e\u003ctd\u003eAbsorbed into \u003ccode\u003echapters.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003ein-flux (05.14 bounds idempotency)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etests/test_abs_bookmarks.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eRe-point imports at \u003ccode\u003eswanki.abs.bookmarks\u003c/code\u003e; fixtures unchanged\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etests/test_abs_client.py\u003c/code\u003e, \u003ccode\u003e_projections.py\u003c/code\u003e, \u003ccode\u003e_chapters.py\u003c/code\u003e, \u003ccode\u003e_sync.py\u003c/code\u003e, \u003ccode\u003e_refresh.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eMocked-transport coverage per module\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/sync/zotero_client.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eRetry pattern donor (\u003ccode\u003e_is_retryable\u003c/code\u003e, \u003ccode\u003ewith_zotero_retry\u003c/code\u003e)\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/_common.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003echunk_time_window\u003c/code\u003e (:1973), \u003ccode\u003echunk_time_window_abs\u003c/code\u003e (:2033) -- window math donors\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/comment_edit.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003eedit_chunk\u003c/code\u003e returns NEW-timeline window (:285-308) -- the old-window trap\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/delivery/__main__.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003efinalize-abs\u003c/code\u003e subcommand (:71-72, :102) must keep working unchanged\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/swanki_finalize_abs.sbatch\u003c/code\u003e, \u003ccode\u003escripts/swanki_job.sbatch\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eABS_DIRTY marker + singleton finalizer; untouched\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/delivery/artifacts.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eNewest-artifact-per-content-prefix selection, reused by targeted refresh\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/_swanki_zotero_artifacts.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eThe shim precedent to copy\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003e~/Documents/projects/infra/abs/projections.yml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eExternal routing config; stays outside the repo and outside Hydra\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003escripts/publish_regen_to_abs.sh\u003c/code\u003e (+3 sibling one-shot publish scripts)\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eHistorical one-shots; keep working through the \u003ccode\u003eabs_refresh.sh\u003c/code\u003e shim, otherwise untouched\u003c/td\u003e\u003ctd\u003en/a\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003ch2 id=\"key-design-decisions\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#key-design-decisions\"\u003e\u003c/a\u003eKey Design Decisions\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\u003cstrong\u003eOne httpx \u003ccode\u003eABSClient\u003c/code\u003e with the zotero-client retry pattern.\u003c/strong\u003e Every ABS HTTP call goes through\n\u003ccode\u003eclient.py\u003c/code\u003e: \u003ccode\u003ehttpx.Client(timeout=httpx.Timeout(180, connect=60))\u003c/code\u003e, bounded exponential backoff\non \u003ccode\u003ehttpx.TimeoutException\u003c/code\u003e/\u003ccode\u003eTransportError\u003c/code\u003e/5xx, 404 terminal -- the exact classifier shape of\n\u003ccode\u003eswanki/sync/zotero_client.py:_is_retryable\u003c/code\u003e. Rejected: keeping requests (perpetuates the\n4-stack fragmentation) and per-module sessions or a \u003ccode\u003e_common.py\u003c/code\u003e (the client IS the common layer).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eOrchestration lives in \u003ccode\u003eswanki/abs/refresh.py\u003c/code\u003e, not in delivery.\u003c/strong\u003e \u003ccode\u003eAbsTarget\u003c/code\u003e stays a thin\n\u003ccode\u003eSyncTarget\u003c/code\u003e protocol adapter calling \u003ccode\u003efull_refresh(wait=True)\u003c/code\u003e. Rejected: moving the 7-step\npipeline into \u003ccode\u003eswanki/delivery/targets/abs.py\u003c/code\u003e -- delivery is a consumer of ABS capability\n(PR \u003ccode\u003e#34\u003c/code\u003e is merged and stable), not the owner of ABS internals; the cron path and the audio-fix\nskill need the same orchestration without delivery in the loop.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003escripts/abs_refresh.sh\u003c/code\u003e survives as an exec shim.\u003c/strong\u003e The live crontab fires it every 5 minutes,\nfour legacy publish scripts and the audio-fix skill reference it. A ~10-line\n\u003ccode\u003eexec python -m swanki.abs refresh \"$@\"\u003c/code\u003e shim makes the cutover atomic without touching crontab.\nRejected: deleting it and editing crontab (couples a code merge to live-box state).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eThe lock moves into Python: \u003ccode\u003efcntl.flock\u003c/code\u003e on the same \u003ccode\u003e/tmp/abs-refresh.lock\u003c/code\u003e.\u003c/strong\u003e \u003ccode\u003eflock(1)\u003c/code\u003e and\n\u003ccode\u003efcntl.flock\u003c/code\u003e are the same syscall on the same file, so during any mixed window an in-flight bash\nrun and a module run still exclude each other; the bash shim carries no lock of its own.\nNon-blocking mode catches \u003ccode\u003eBlockingIOError\u003c/code\u003e and returns skipped -- a narrow, justified exception\nper the \u003ccode\u003ewith_zotero_retry\u003c/code\u003e precedent; everything else still fails fast. Rejected: the \u003ccode\u003efilelock\u003c/code\u003e\npackage (new dependency for one fcntl call) and keeping the lock in bash (the module must be\ncallable without the shim).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eWindowed bookmark wipe runs at publish time in \u003ccode\u003eswanki/abs/bookmarks.py\u003c/code\u003e, never inside\n\u003ccode\u003eedit_chunk\u003c/code\u003e.\u003c/strong\u003e API: \u003ccode\u003eclear_bookmarks_in_windows(citation_key, windows)\u003c/code\u003e, windows in item-global\nseconds. Rejected: wiping from \u003ccode\u003eswanki/audio/comment_edit.py\u003c/code\u003e -- (a) layering: \u003ccode\u003eswanki/audio/\u003c/code\u003e\nmust not talk to the ABS server; (b) timing: \u003ccode\u003eedit_chunk\u003c/code\u003e runs before the new audio lands on ABS,\nso wiping there destroys bookmarks while the old audio is still live, and a failed publish would\norphan the wipe.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eWindows are computed on the OLD timeline with item-global offsets.\u003c/strong\u003e \u003ccode\u003eedit_chunk\u003c/code\u003e returns the\nchunk's NEW \u003ccode\u003e(start_ms, end_ms)\u003c/code\u003e while existing bookmarks sit on the old timeline, and bookmark\n\u003ccode\u003etime\u003c/code\u003e is item-global where chunk windows are per-file (traps and mechanics: Gotchas 1-2 and the\nApproach snippet). Rejected: timestamp migration of surviving bookmarks (explicit prior user\ndecision -- clear-and-re-mark).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eTargeted refresh is drop + scan + per-item chapter fix-up + verify, sourced from local disk.\u003c/strong\u003e\nIt skips steps 1-6 of the full refresh -- the ~20-minute cost is Zotero repagination, which the\nlocal-artifact source (delivery plan 2026.06.04 decision 1) makes unnecessary. It is NOT\nscan-only: a republished file has a new \u003ccode\u003e-\u0026#x3C;TS\u003e-\u0026#x3C;hash\u003e\u003c/code\u003e name, so the item's chapters point at a\ndeleted file until stale-clean + retitle run for that item. Rejected: relying on the 5-minute\ncron to fix chapters eventually (leaves the item broken in Prologue for up to a cycle, and the\ncron path is non-blocking so it can skip).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003echapters.py\u003c/code\u003e merges stale-clean and retitle.\u003c/strong\u003e Both scripts share the filename-\u003econtent_key\nderivation (\u003ccode\u003econtent_key_from_filename\u003c/code\u003e stripping \u003ccode\u003e-{summary,reading,lecture}-\u0026#x3C;TS\u003e-\u0026#x3C;hash\u003e.\u0026#x3C;ext\u003e\u003c/code\u003e),\nthe suffix-tolerance rule for manually-set titles (04.30 note), and the 0.5s bounds-drift\nidempotency check (05.14 note). The sqlite-read / API-write split is preserved: read state from\n\u003ccode\u003eabsdatabase.sqlite\u003c/code\u003e (\u003ccode\u003eABS_DB\u003c/code\u003e env), write only via the API so ABS's in-memory state updates\nwithout a restart.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003eprojections.py\u003c/code\u003e is the single home for routing.\u003c/strong\u003e \u003ccode\u003eresolve_library\u003c/code\u003e and the citation-key\nfallback chain (\u003ccode\u003edata.citationKey\u003c/code\u003e -\u003e \u003ccode\u003e\"Citation Key:\"\u003c/code\u003e regex on \u003ccode\u003eextra\u003c/code\u003e -\u003e Zotero item key),\neach currently duplicated, become one function apiece with pydantic models for projection\nentries. \u003ccode\u003eprojections.yml\u003c/code\u003e stays external at \u003ccode\u003e~/Documents/projects/infra/abs/projections.yml\u003c/code\u003e\n(delivery plan decision 7) -- every entry point takes a \u003ccode\u003eprojections_path\u003c/code\u003e with that expanduser\ndefault; tests pass fixture YAML. Rejected: Hydra-izing it (server routing is infra, not\npipeline config).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eToken chain is one function: \u003ccode\u003eABS_API_TOKEN_FILE\u003c/code\u003e -\u003e \u003ccode\u003eABS_API_TOKEN\u003c/code\u003e -\u003e default path, with\n\u003ccode\u003eexpanduser()\u003c/code\u003e before read.\u003c/strong\u003e Today only \u003ccode\u003eabs_enrich_metadata.py\u003c/code\u003e honors the env-var fallback\nand not every script expands \u003ccode\u003e~\u003c/code\u003e; unifying removes a class of works-on-one-box bugs.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eOne-pass migration with reference-verified dispositions.\u003c/strong\u003e Seven scripts are deleted\n(referenced only by \u003ccode\u003eabs_refresh.sh\u003c/code\u003e itself, or by nothing); three files become shims because\nlive consumers exist (named per-row in the Relevant Files table). Rejected: incremental\nmigration (each partial state needs its own shim story; no consumer blocks one pass).\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eDeclare httpx in \u003ccode\u003epyproject.toml\u003c/code\u003e.\u003c/strong\u003e The swanki env already resolves httpx 0.28.1, but\npyproject declares only \u003ccode\u003erequests\u003c/code\u003e (line 37) -- httpx arrives transitively via pyzotero while\ntwo swanki modules already import it directly. Pin \u003ccode\u003ehttpx\u003e=0.28\u003c/code\u003e. Drop \u003ccode\u003erequests\u003c/code\u003e only if\nnothing else in the repo uses it after migration; otherwise leave it.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eDeleted scripts' behavior becomes module documentation.\u003c/strong\u003e Four of the seven have no dendron\nnotes; their load-bearing quirks (idempotency rules, silent skip of folders with no\ncitation-key match, reconcile-don't-wipe collections) get captured in the new \u003ccode\u003eswanki.abs.*\u003c/code\u003e\nmodule notes as the durable record.\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"approach\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#approach\"\u003e\u003c/a\u003eApproach\u003c/h2\u003e\n\u003cp\u003e\u003cstrong\u003eOrder of work\u003c/strong\u003e -- bottom-up, so each layer is testable before its consumers move:\u003c/p\u003e\n\u003col\u003e\n\u003cli\u003e\u003ccode\u003eclient.py\u003c/code\u003e + \u003ccode\u003eprojections.py\u003c/code\u003e (the shared substrate).\u003c/li\u003e\n\u003cli\u003eLeaf modules \u003ccode\u003esync.py\u003c/code\u003e, \u003ccode\u003elibraries.py\u003c/code\u003e, \u003ccode\u003ecollections.py\u003c/code\u003e, \u003ccode\u003emetadata.py\u003c/code\u003e, \u003ccode\u003echapters.py\u003c/code\u003e,\n\u003ccode\u003ebookmarks.py\u003c/code\u003e -- each a near-verbatim port of its script's logic onto \u003ccode\u003eABSClient\u003c/code\u003e, preserving\nidempotency checks exactly.\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003erefresh.py\u003c/code\u003e + \u003ccode\u003e__main__.py\u003c/code\u003e.\u003c/li\u003e\n\u003cli\u003eThe cutover commit: shim \u003ccode\u003eabs_refresh.sh\u003c/code\u003e, shim \u003ccode\u003eabs_bookmarks.py\u003c/code\u003e/\u003ccode\u003eabs_clear_bookmarks.py\u003c/code\u003e,\nrewire \u003ccode\u003eAbsTarget\u003c/code\u003e, delete the seven scripts -- module landing and shim swap in the SAME commit,\nbecause the cron fires every 5 minutes and any window where \u003ccode\u003eabs_refresh.sh\u003c/code\u003e calls deleted\nscripts is a live breakage.\u003c/li\u003e\n\u003cli\u003eTargeted refresh + windowed wipe end-to-end against a real regenerated chapter.\u003c/li\u003e\n\u003cli\u003eModule dendron notes (capturing deleted-script behavior) + opportunistic skill doc updates.\u003c/li\u003e\n\u003c/ol\u003e\n\u003cp\u003e\u003cstrong\u003eClient and projections.\u003c/strong\u003e \u003ccode\u003eABSClient\u003c/code\u003e holds the base URL (\u003ccode\u003eABS_URL\u003c/code\u003e env, default\n\u003ccode\u003ehttps://abs.michaelvolk.dev\u003c/code\u003e), the token chain, one \u003ccode\u003ehttpx.Client\u003c/code\u003e, and typed methods for the\nsmall ABS surface actually used: \u003ccode\u003eGET /api/libraries\u003c/code\u003e, \u003ccode\u003eGET /api/libraries/{id}/items\u003c/code\u003e,\n\u003ccode\u003eGET /api/items/{id}?expanded=1\u003c/code\u003e, author PATCH, \u003ccode\u003ePOST /api/items/{id}/chapters\u003c/code\u003e,\n\u003ccode\u003ePOST /api/libraries/{id}/scan\u003c/code\u003e, \u003ccode\u003eGET /api/me\u003c/code\u003e (bookmarks),\n\u003ccode\u003eDELETE /api/me/item/{id}/bookmark/{time}\u003c/code\u003e. The retry wrapper is a port of \u003ccode\u003ewith_zotero_retry\u003c/code\u003e\nwith an httpx-only classifier. \u003ccode\u003eprojections.py\u003c/code\u003e models the YAML (\u003ccode\u003epush_audio\u003c/code\u003e/\u003ccode\u003epush_anki\u003c/code\u003e, Zotero\nlibrary + tag, \u003ccode\u003eaudiotypes\u003c/code\u003e) and exposes \u003ccode\u003eresolve_library\u003c/code\u003e, \u003ccode\u003ecitation_key\u003c/code\u003e, \u003ccode\u003eclassify\u003c/code\u003e,\n\u003ccode\u003egroup_key\u003c/code\u003e -- consumed by sync, collections, and metadata so the duplicated copies collapse.\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eRefresh.\u003c/strong\u003e \u003ccode\u003efull_refresh(wait: bool, projections_path: Path = DEFAULT)\u003c/code\u003e reproduces the 7 steps of\n\u003ccode\u003eabs_refresh.sh\u003c/code\u003e as function calls: zip pull, ensure libraries, mirror collections, enrich\nmetadata, clean stale chapters, set chapter titles, scan all libraries. Step 7's unretried inline\ncurl becomes \u003ccode\u003eclient.scan_library()\u003c/code\u003e -- typed, retried, errors propagate instead of vanishing. The\nfcntl lock wraps the whole function; \u003ccode\u003ewait=False\u003c/code\u003e returns a skipped status on \u003ccode\u003eBlockingIOError\u003c/code\u003e\n(cron semantics), \u003ccode\u003ewait=True\u003c/code\u003e blocks (delivery semantics). The function is environment-agnostic --\nbash-drainer, SLURM finalizer, cron shim, and interactive use all call the same API.\u003c/p\u003e\n\u003cp\u003e\u003ccode\u003etargeted_refresh(citation_key, output_dir, projections_path=DEFAULT)\u003c/code\u003e: select newest artifacts via\n\u003ccode\u003eswanki/delivery/artifacts.py\u003c/code\u003e, route through \u003ccode\u003eprojections.py\u003c/code\u003e to find EVERY projection carrying\nthe item (fan out -- an item can live in several projection libraries), drop the mp3 into each\n\u003ccode\u003e{abs_root}/{projection}/Swanki-{Kind}-{Audiotype}/{group}/\u003c/code\u003e dir using the same\nreplace-stale-same-\u003ccode\u003e(key, audio_type)\u003c/code\u003e rule as \u003ccode\u003esync.extract_audio\u003c/code\u003e, scan only the affected\nlibraries, run the per-item chapter fix-up (stale-clean + retitle for that one item), then verify\nby polling the item until its \u003ccode\u003eaudioFiles\u003c/code\u003e list the new filename. Seconds, not ~20 minutes.\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eCLI.\u003c/strong\u003e \u003ccode\u003epython -m swanki.abs\u003c/code\u003e mirrors the \u003ccode\u003epython -m swanki.delivery\u003c/code\u003e precedent:\n\u003ccode\u003erefresh [--wait]\u003c/code\u003e (full, default non-blocking to match cron), \u003ccode\u003erefresh --target \u0026#x3C;citation_key\u003e --output-dir \u0026#x3C;dir\u003e\u003c/code\u003e (targeted), \u003ccode\u003ebookmarks --citation-key \u0026#x3C;key\u003e\u003c/code\u003e (list), and\n\u003ccode\u003eclear-bookmarks --citation-key \u0026#x3C;key\u003e [--window START END]... [--yes]\u003c/code\u003e (dry-run default). The\n\u003ccode\u003eabs_refresh.sh\u003c/code\u003e shim forwards \u003ccode\u003e\"$@\"\u003c/code\u003e so \u003ccode\u003e--wait\u003c/code\u003e keeps working for the four legacy scripts that\npass it.\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eWindowed wipe and the publish path.\u003c/strong\u003e The audio-fix-from-annotations skill (the caller) drives:\nit content-matches bookmarks to chunks, snapshots each target chunk's OLD window, runs\n\u003ccode\u003eedit_chunk\u003c/code\u003e, publishes via targeted refresh, then wipes. The subtle part is the window math --\nthe one place a wrong sign or wrong timeline silently deletes the wrong bookmarks:\u003c/p\u003e\n\u003cpre class=\"language-python\"\u003e\u003ccode class=\"language-python\"\u003e\u003cspan class=\"token comment\"\u003e# BEFORE edit_chunk (which restitches and rewrites chunk_timeline.json):\u003c/span\u003e\nold_start_ms\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e old_end_ms \u003cspan class=\"token operator\"\u003e=\u003c/span\u003e chunk_time_window\u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003echunks_dir\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e audio_type\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e idx\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e\noffset_ms \u003cspan class=\"token operator\"\u003e=\u003c/span\u003e \u003cspan class=\"token builtin\"\u003esum\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e  \u003cspan class=\"token comment\"\u003e# durations of ABS-item audio files preceding this chapter file\u003c/span\u003e\nwindow \u003cspan class=\"token operator\"\u003e=\u003c/span\u003e \u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003eold_start_ms \u003cspan class=\"token operator\"\u003e+\u003c/span\u003e offset_ms\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e \u003cspan class=\"token operator\"\u003e/\u003c/span\u003e \u003cspan class=\"token number\"\u003e1000\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e\n          \u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003eold_end_ms \u003cspan class=\"token operator\"\u003e+\u003c/span\u003e offset_ms\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e \u003cspan class=\"token operator\"\u003e/\u003c/span\u003e \u003cspan class=\"token number\"\u003e1000\u003c/span\u003e \u003cspan class=\"token operator\"\u003e+\u003c/span\u003e pad_s\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e  \u003cspan class=\"token comment\"\u003e# pad forward: playhead lags the issue\u003c/span\u003e\nresult \u003cspan class=\"token operator\"\u003e=\u003c/span\u003e edit_chunk\u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e   \u003cspan class=\"token comment\"\u003e# result.start_ms/end_ms are NEW-timeline; never use for the wipe\u003c/span\u003e\ntargeted_refresh\u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e      \u003cspan class=\"token comment\"\u003e# new file lands on ABS\u003c/span\u003e\nclear_bookmarks_in_windows\u003cspan class=\"token punctuation\"\u003e(\u003c/span\u003ecitation_key\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e \u003cspan class=\"token punctuation\"\u003e[\u003c/span\u003ewindow\u003cspan class=\"token punctuation\"\u003e]\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e)\u003c/span\u003e  \u003cspan class=\"token comment\"\u003e# only after publish succeeds\u003c/span\u003e\n\u003c/code\u003e\u003c/pre\u003e\n\u003cp\u003e\u003ccode\u003eclear_bookmarks_in_windows\u003c/code\u003e filters \u003ccode\u003eget_bookmarks(citation_key=...)\u003c/code\u003e by \u003ccode\u003etime_s\u003c/code\u003e in-window and\ndeletes via the client, keeping \u003ccode\u003eabs_clear_bookmarks.py\u003c/code\u003e's UX verbatim: dry-run by default,\n\u003ccode\u003e--yes\u003c/code\u003e to delete, archive-bookmark-notes-first warning (deletion is irreversible). The whole-item\nclear remains the degenerate case (no windows = clear all), so the existing clear-and-re-mark\nworkflow loses nothing.\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eOut of scope.\u003c/strong\u003e Incremental/delta Zotero sync to speed up the FULL refresh (the targeted path\ncovers the hot loop); touching the crontab; the encyclopedia/glossary work; bookmark timestamp\nmigration; the SLURM cutover itself (\u003ccode\u003enotes/runbook.slurm-cutover.md\u003c/code\u003e stays a separate task --\nthis module just must not assume either world).\u003c/p\u003e\n\u003ch2 id=\"gotchas\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#gotchas\"\u003e\u003c/a\u003eGotchas\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003eedit_chunk\u003c/code\u003e returns the NEW-timeline window.\u003c/strong\u003e \u003ccode\u003erestitch_from_chunks\u003c/code\u003e rewrites\n\u003ccode\u003echunk_timeline.json\u003c/code\u003e before \u003ccode\u003echunk_time_window\u003c/code\u003e is called (comment_edit.py:285-289), so\n\u003ccode\u003eChunkEditResult.start_ms/end_ms\u003c/code\u003e describe where the chunk lands AFTER the edit while bookmarks\nsit on the old timeline. Sidestep: snapshot \u003ccode\u003echunk_time_window(...)\u003c/code\u003e before calling\n\u003ccode\u003eedit_chunk\u003c/code\u003e; never feed the result's window to the wipe.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eBookmark \u003ccode\u003etime\u003c/code\u003e is item-global; chunk windows are per-file.\u003c/strong\u003e A multi-chapter ABS book\nstitches files end-to-end, so a bookmark at 7400s may be 200s into chapter 5. Convert via\ncumulative preceding-file durations (the \u003ccode\u003eaudioFiles[].duration\u003c/code\u003e ordering\n\u003ccode\u003echapters_from_audiofiles\u003c/code\u003e already walks); \u003ccode\u003echunk_time_window_abs\u003c/code\u003e is the in-repo precedent.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eBookmark \u003ccode\u003etime_s\u003c/code\u003e is the playhead when the note was saved, lagging the issue by up to\nminutes\u003c/strong\u003e (documented in \u003ccode\u003eabs_bookmarks.py\u003c/code\u003e's header), so a bookmark flagging a chunk can sit\npast the chunk's end. Sidestep: pad the window forward (\u003ccode\u003epad_s\u003c/code\u003e, generous default) and keep\ndry-run-first so the human sees the selection before \u003ccode\u003e--yes\u003c/code\u003e.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eThe cron fires every 5 minutes during migration.\u003c/strong\u003e Sidestep: the single cutover commit\n(Approach step 4); the shared \u003ccode\u003e/tmp/abs-refresh.lock\u003c/code\u003e exclusion (Decision 4) covers any\nin-flight bash run.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eMulti-projection fan-out.\u003c/strong\u003e \u003ccode\u003eprojections.yml\u003c/code\u003e can route one item into several projection\nlibraries; dropping into only one leaves the others stale until the next full refresh.\nSidestep: \u003ccode\u003etargeted_refresh\u003c/code\u003e iterates all projections whose tag/kind/audiotype routing matches,\nhonoring \u003ccode\u003epush_audio: false\u003c/code\u003e.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eIdempotency checks are load-bearing.\u003c/strong\u003e Skip-existing mp3 + replace-stale-same-\u003ccode\u003e(key, type)\u003c/code\u003e\n(\u003ccode\u003eswanki_abs_sync.py:121-138\u003c/code\u003e), skip-existing \u003ccode\u003ecover.jpg\u003c/code\u003e, only-stale chapter deletion,\nskip-matching titles within 0.5s bounds drift, reconcile-don't-wipe collections\n(manually-curated ABS collections must survive). Sidestep: port each check verbatim; add\nre-run-twice tests asserting the second run is a no-op.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eCitation-key chain has three fallbacks\u003c/strong\u003e (\u003ccode\u003edata.citationKey\u003c/code\u003e -\u003e \u003ccode\u003e\"Citation Key:\"\u003c/code\u003e regex on\n\u003ccode\u003eextra\u003c/code\u003e -\u003e item key), and folders with no match are SILENTLY skipped by sync/enrich. The\nsilence is intentional (non-swanki folders coexist) but undocumented. Sidestep: one function in\n\u003ccode\u003eprojections.py\u003c/code\u003e, a three-case test, and the silent-skip documented in the module note.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003e\u003ccode\u003etests/test_abs_bookmarks.py\u003c/code\u003e imports \u003ccode\u003escripts.abs_bookmarks\u003c/code\u003e.\u003c/strong\u003e Moving the model without\nthe shim breaks the suite mid-PR. Sidestep: the shim re-exports \u003ccode\u003eAbsBookmark\u003c/code\u003e,\n\u003ccode\u003eget_bookmarks\u003c/code\u003e, \u003ccode\u003e_to_bookmark\u003c/code\u003e, \u003ccode\u003e_token\u003c/code\u003e, \u003ccode\u003eABS_URL\u003c/code\u003e exactly as\n\u003ccode\u003e_swanki_zotero_artifacts.py\u003c/code\u003e does; re-point the test imports in the same PR.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eThe bookmark DELETE endpoint keys on \u003ccode\u003e{time}\u003c/code\u003e.\u003c/strong\u003e \u003ccode\u003eabs_clear_bookmarks.py:48\u003c/code\u003e int-coerces\nwhen the float is integral; a float-formatted time that ABS stored as int 404s the delete --\nand 404 is non-retryable per the classifier, so it fails loudly. Sidestep: port the coercion\nand fixture-test both shapes.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eBoth lock modes must survive with their semantics intact.\u003c/strong\u003e Cron path: non-blocking,\nskip-and-log (the next tick covers it). Delivery/finalizer path: blocking, never silently\nno-op (queue DONE means delivered). Sidestep: \u003ccode\u003ewait\u003c/code\u003e threaded from \u003ccode\u003eAbsTarget\u003c/code\u003e and the CLI;\nthe Verification lock test asserts both.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eThe SLURM finalizer must keep working unchanged.\u003c/strong\u003e \u003ccode\u003escripts/swanki_finalize_abs.sbatch:36\u003c/code\u003e\nruns \u003ccode\u003epython -m swanki.delivery finalize-abs\u003c/code\u003e and clears the ABS_DIRTY marker on success;\n\u003ccode\u003eswanki/delivery/__main__.py:71-72\u003c/code\u003e routes that to \u003ccode\u003eAbsTarget.refresh\u003c/code\u003e. Sidestep: only\n\u003ccode\u003eAbsTarget\u003c/code\u003e's internals change (subprocess -\u003e function call); its \u003ccode\u003ename\u003c/code\u003e, signature,\n\u003ccode\u003ewait=True\u003c/code\u003e default, and dry-run printing stay.\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"verification\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#verification\"\u003e\u003c/a\u003eVerification\u003c/h2\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003e~/miniconda3/envs/swanki/bin/python -m pytest tests/ -x -q\u003c/code\u003e -- full suite green, including the\nfour \u003ccode\u003etests/test_delivery_*.py\u003c/code\u003e files untouched and \u003ccode\u003etests/test_abs_bookmarks.py\u003c/code\u003e re-pointed.\u003c/li\u003e\n\u003cli\u003eNew mocked-transport tests (httpx \u003ccode\u003eMockTransport\u003c/code\u003e or monkeypatched client):\n\u003cul\u003e\n\u003cli\u003etoken chain three-way (\u003ccode\u003eABS_API_TOKEN_FILE\u003c/code\u003e, \u003ccode\u003eABS_API_TOKEN\u003c/code\u003e, default path + expanduser);\u003c/li\u003e\n\u003cli\u003eretry classifier (timeout retried, 503 retried, 404 immediate failure);\u003c/li\u003e\n\u003cli\u003ecitation-key chain three cases; \u003ccode\u003econtent_key_from_filename\u003c/code\u003e suffix match + fall-through;\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003echapters_from_audiofiles\u003c/code\u003e cumulative start/end bounds;\u003c/li\u003e\n\u003cli\u003ewindowed-wipe selection against a fixture bookmark list, including the item-global offset and\nforward pad; bookmark-delete time coercion (int vs float);\u003c/li\u003e\n\u003cli\u003emulti-projection fan-out routing from a fixture \u003ccode\u003eprojections.yml\u003c/code\u003e.\u003c/li\u003e\n\u003c/ul\u003e\n\u003c/li\u003e\n\u003cli\u003eRe-run-twice idempotency tests: \u003ccode\u003eextract_audio\u003c/code\u003e into a tmpdir (second run extracts 0; stale\nsame-key file replaced), chapter retitle (second run posts nothing), collection reconcile\n(no-op on identical state).\u003c/li\u003e\n\u003cli\u003eLock test: hold the fixture lock, assert \u003ccode\u003efull_refresh(wait=False)\u003c/code\u003e returns skipped without\nrunning step 1; release, assert it runs; \u003ccode\u003ewait=True\u003c/code\u003e blocks then proceeds.\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epython -m swanki.delivery finalize-abs --dry-run\u003c/code\u003e prints the would-run line and exits 0\n(sbatch contract intact).\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003ebash scripts/abs_refresh.sh\u003c/code\u003e shim end-to-end on gilahyper once: logs the 7 steps, exits 0, and\na second concurrent invocation logs the skip message (mixed bash/Python lock exclusion observed\nlive).\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epython -m swanki.abs refresh --target \u0026#x3C;citation_key\u003e --output-dir \u0026#x3C;dir\u003e\u003c/code\u003e against a freshly\nregenerated chapter: file lands in every routed projection dir, scan completes, item chapters\nshow the new content_key title, wall-clock seconds.\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epython -m swanki.abs clear-bookmarks --citation-key X --window ...\u003c/code\u003e dry-run against the live\nserver lists only the in-window bookmarks; no \u003ccode\u003e--yes\u003c/code\u003e during verification.\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003e/ruff\u003c/code\u003e and \u003ccode\u003e/mypy\u003c/code\u003e skills on all new/modified Python files.\u003c/li\u003e\n\u003cli\u003eAfter merge: watch two cron ticks in \u003ccode\u003e~/.cache/abs-refresh.log\u003c/code\u003e for clean runs, and confirm the\nZotero-\u003eAnki-\u003eABS \u003ccode\u003e.delivery.json\u003c/code\u003e markers still write on the next queued job.\u003c/li\u003e\n\u003c/ul\u003e\n\u003chr\u003e\n\u003cstrong\u003eBacklinks\u003c/strong\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/ulfv49cjnn0p0oxfitfsx1n\"\u003eAbs_clean_stale_chapters\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/m30e27m30p1rf577f4wzmdj\"\u003eAbs_set_chapter_titles\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1\"\u003eSwanki_abs_sync\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu\"\u003eAbs\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/swk22wk5planservsync27a\"\u003e22\u003c/a\u003e\u003c/li\u003e\n\u003c/ul\u003e","noteIndex":{"id":"nuyfwd7iokzd7m9oax0cdx5","title":"Root-Dendron-Template","desc":"","updated":1679543378981,"created":1661538521294,"custom":{"nav_order":0,"permalink":"/"},"fname":"root","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"51fb8de5791adddbff6196b651d4ec6b","links":[],"anchors":{"project":{"type":"header","text":"Project","value":"project","line":7,"column":0,"depth":2}},"children":["m7o7r4jqe4jdwgsh3ia8sa4","t4vv7jc6woxmu378jp7kik4","y490a2sq340okmcqu0p5gi9","k0qo53e6jvew0mcyv49bu0e","a25b1nv7s477g0gn1mdztac","n0a9omcqav25docfva2ltv1","1wxyg73dmz9ep0he5rkmkm2","f3hqahyojsdtzrvkv3pm2m9","tv500hd91xmt5yjb3xfuzq7","i38m7ffgdp4r9tv6vamoi0k","363f72w27366rti0hb7yx18","zwem9gvmusqemk9v6vj4ua9","4yap54hc5ouc3wbapk9iic1","neq7gh9hophy6k4uyqpx92x","l2kzcocuui6nfgelweiksdw","sw1aati48kium2f25bi12ip","b5x1a7fxnm9d883sj3e5te0","sdp3zgutebrugpqwc6gpv5g"],"parent":null,"data":{},"body":"## Project\n\n- [Project Repository](https://github.com/Mjvolk3/Dendron-Template)\n"},"collectionChildren":null,"customHeadContent":null,"config":{"version":5,"dev":{"enablePreviewV2":true,"enableExportPodV2":true},"commands":{"lookup":{"note":{"selectionMode":"none","confirmVaultOnCreate":true,"leaveTrace":false,"bubbleUpCreateNew":true,"fuzzThreshold":0.2,"vaultSelectionModeOnCreate":"alwaysPrompt"}},"insertNote":{"initialValue":"templates"},"insertNoteLink":{"aliasMode":"none","enableMultiSelect":false},"insertNoteIndex":{"enableMarker":false},"randomNote":{},"copyNoteLink":{"aliasMode":"none"},"templateHierarchy":"template"},"workspace":{"vaults":[{"fsPath":".","name":"Swanki","selfContained":true}],"journal":{"dailyDomain":"daily","name":"journal","dateFormat":"y.MM.dd","addBehavior":"childOfDomain"},"scratch":{"name":"scratch","dateFormat":"y.MM.dd.HHmmss","addBehavior":"asOwnDomain"},"graph":{"zoomSpeed":1,"createStub":false},"enableAutoCreateOnDefinition":false,"enableXVaultWikiLink":true,"enableRemoteVaultInit":true,"workspaceVaultSyncMode":"noCommit","enableAutoFoldFrontmatter":false,"maxPreviewsCached":10,"maxNoteLength":204800,"task":{"name":"","dateFormat":"","addBehavior":"childOfCurrent","statusSymbols":{"":" ","wip":"w","done":"x","assigned":"a","moved":"m","blocked":"b","delegated":"l","dropped":"d","pending":"y"},"prioritySymbols":{"H":"high","M":"medium","L":"low"},"todoIntegration":false,"createTaskSelectionType":"selection2link","taskCompleteStatus":["done","x"]},"enableUserTags":true,"enableHashTags":true,"dendronVersion":"0.95.0","enableEditorDecorations":true,"enableFullHierarchyNoteTitle":false,"enableSmartRefs":false},"preview":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enableMermaid":true,"enablePrettyRefs":true,"enableKatex":true,"automaticallyShowPreview":false,"enableFrontmatterTags":true,"enableHashesForFMTags":false},"publishing":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enablePrettyRefs":false,"enableKatex":true,"copyAssets":true,"siteHierarchies":["root"],"writeStubs":false,"siteRootDir":"docs","seo":{"title":"Dendron","description":"Personal knowledge space"},"github":{"enableEditLink":true,"editLinkText":"Edit this page on GitHub","editBranch":"main","editViewMode":"tree"},"enableSiteLastModified":true,"enableFrontmatterTags":true,"enableHashesForFMTags":false,"enableRandomlyColoredTags":true,"enableTaskNotes":true,"enablePrettyLinks":true,"searchMode":"lookup","assetsPrefix":"/Dendron-Template","siteUrl":"https://mjvolk3.github.io/Dendron-Template/","duplicateNoteBehavior":{"action":"useVault","payload":["notes"]},"theme":"light","giscus":{"id":"comments","repo":"Mjvolk3/Dendron-Template","repoId":"R_kgDOIfijfA","category":"Announcements","categoryId":"DIC_kwDOIjXV184CTACu","mapping":"pathname","theme":"light","strict":"0","reactionsEnabled":"1","emitMetadata":"0","inputPosition":"bottom","lang":"en","loading":"lazyX"},"enableMermaid":true,"siteFaviconPath":"favicon.ico","siteIndex":"root"}}},"__N_SSG":true},"page":"/notes/[id]","query":{"id":"igujo963toc5s6pt8a0q454"},"buildId":"d6a1jF40T3LwU-LNX4lcF","assetPrefix":"/Dendron-Template","isFallback":false,"gsp":true,"scriptLoader":[]}</script></body></html>

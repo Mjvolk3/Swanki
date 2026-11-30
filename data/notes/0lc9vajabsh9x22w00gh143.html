@@ -1,0 +1,177 @@
+<h1 id="update-after-deep-learning-revolution-review"><a aria-hidden="true" class="anchor-heading icon-link" href="#update-after-deep-learning-revolution-review"></a>Update after Deep Learning Revolution Review</h1>
+<h1 id="update-after-deep-learning-revolution-review-1"><a aria-hidden="true" class="anchor-heading icon-link" href="#update-after-deep-learning-revolution-review-1"></a>Update After Deep Learning Revolution Review</h1>
+<h2 id="summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#summary"></a>Summary</h2>
+<p>Fix critical card generation issues discovered during review of Bishop Deep Learning Revolution cards, focusing on self-contained cards, proper audio humanization, and format validation.</p>
+<h2 id="issues-to-address"><a aria-hidden="true" class="anchor-heading icon-link" href="#issues-to-address"></a>Issues to Address</h2>
+<ol>
+<li><strong>Image card audio not humanizing math</strong> - Math equations in image descriptions are read as raw LaTeX</li>
+<li><strong>Missing image summaries</strong> - Some image cards have no summaries, breaking audio generation</li>
+<li><strong>Image description placement</strong> - Should come after question for better learning flow</li>
+<li><strong>External references</strong> - Cards reference images/equations not available to students</li>
+<li><strong>Cloze cards with extra questions</strong> - Violates cloze format rules</li>
+<li><strong>Duplicate answers</strong> - Regular cards showing answer on both front and back</li>
+<li><strong>Default card counts</strong> - Update to 4 regular + 1 cloze per page</li>
+</ol>
+<h2 id="implementation-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#implementation-plan"></a>Implementation Plan</h2>
+<h3 id="1-add-llm-based-math-humanization-for-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-add-llm-based-math-humanization-for-audio"></a>1. Add LLM-Based Math Humanization for Audio</h3>
+<p><strong>File</strong>: <code>swanki/utils/audio.py</code></p>
+<p>Update <code>generate_card_transcript</code> to:</p>
+<ul>
+<li>When processing image summaries, always use LLM to humanize math</li>
+<li>Add specific prompt for converting LaTeX/math to natural speech</li>
+<li>Ensure image description math is as clear as card content math</li>
+</ul>
+<pre class="language-python"><code class="language-python"><span class="token comment"># In generate_card_transcript, when image_summary_included:</span>
+<span class="token keyword">if</span> image_summary_included<span class="token punctuation">:</span>
+    <span class="token comment"># Force LLM processing for image descriptions with math</span>
+    has_math <span class="token operator">=</span> <span class="token boolean">True</span>  <span class="token comment"># Always process through LLM</span>
+</code></pre>
+<h3 id="2-enforce-image-summary-requirements"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-enforce-image-summary-requirements"></a>2. Enforce Image Summary Requirements</h3>
+<p><strong>File</strong>: <code>swanki/models/cards.py</code></p>
+<p>Add validator to PlainCard:</p>
+<pre class="language-python"><code class="language-python"><span class="token decorator annotation punctuation">@model_validator</span><span class="token punctuation">(</span>mode<span class="token operator">=</span><span class="token string">'after'</span><span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">validate_image_summary</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Ensure image cards have summaries."""</span>
+    <span class="token keyword">if</span> <span class="token punctuation">(</span>self<span class="token punctuation">.</span>front<span class="token punctuation">.</span>image_path <span class="token keyword">or</span> self<span class="token punctuation">.</span>back<span class="token punctuation">.</span>image_path<span class="token punctuation">)</span> <span class="token keyword">and</span> <span class="token keyword">not</span> <span class="token punctuation">(</span>self<span class="token punctuation">.</span>front<span class="token punctuation">.</span>image_summary <span class="token keyword">or</span> self<span class="token punctuation">.</span>back<span class="token punctuation">.</span>image_summary<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token keyword">raise</span> ValueError<span class="token punctuation">(</span><span class="token string">"Image cards must have image summaries for accessibility"</span><span class="token punctuation">)</span>
+    <span class="token keyword">return</span> self
+</code></pre>
+<h3 id="3-move-image-descriptions-after-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-move-image-descriptions-after-questions"></a>3. Move Image Descriptions After Questions</h3>
+<p><strong>File</strong>: <code>swanki/utils/audio.py</code></p>
+<p>In <code>generate_card_transcript</code>:</p>
+<ul>
+<li>Move image description to AFTER the main content</li>
+<li>Format: "Question content... [pause] Image description: ..."</li>
+<li>Update both front and back audio generation</li>
+</ul>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Instead of prepending, append image description</span>
+<span class="token keyword">if</span> is_front <span class="token keyword">and</span> has_image <span class="token keyword">and</span> card<span class="token punctuation">.</span>front<span class="token punctuation">.</span>image_summary<span class="token punctuation">:</span>
+    <span class="token comment"># Add image description at END, not beginning</span>
+    content <span class="token operator">=</span> content<span class="token punctuation">.</span>strip<span class="token punctuation">(</span><span class="token punctuation">)</span> <span class="token operator">+</span> <span class="token string">". Image description: "</span> <span class="token operator">+</span> card<span class="token punctuation">.</span>front<span class="token punctuation">.</span>image_summary
+</code></pre>
+<h3 id="4-add-self-criticism-validation-system"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-add-self-criticism-validation-system"></a>4. Add Self-Criticism Validation System</h3>
+<p><strong>File</strong>: <code>swanki/models/cards.py</code></p>
+<p>Create new validation class:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">CardValidator</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Validates card quality using LLM self-criticism."""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> openai_client<span class="token punctuation">:</span> OpenAI<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>client <span class="token operator">=</span> openai_client
+    
+    <span class="token keyword">def</span> <span class="token function">validate_card</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> card<span class="token punctuation">:</span> PlainCard<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">tuple</span><span class="token punctuation">[</span><span class="token builtin">bool</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Check if card is self-contained and well-formatted."""</span>
+        is_cloze <span class="token operator">=</span> <span class="token string">"{{c"</span> <span class="token keyword">in</span> card<span class="token punctuation">.</span>front<span class="token punctuation">.</span>text
+        
+        validation_prompt <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"""
+        Evaluate this flashcard for quality and format issues:
+        
+        Front: </span><span class="token interpolation"><span class="token punctuation">{</span>card<span class="token punctuation">.</span>front<span class="token punctuation">.</span>text<span class="token punctuation">}</span></span><span class="token string">
+        Back: </span><span class="token interpolation"><span class="token punctuation">{</span>card<span class="token punctuation">.</span>back<span class="token punctuation">.</span>text <span class="token keyword">if</span> <span class="token keyword">not</span> is_cloze <span class="token keyword">else</span> <span class="token string">"[Cloze card - no back content]"</span><span class="token punctuation">}</span></span><span class="token string">
+        Has Image: </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">bool</span><span class="token punctuation">(</span>card<span class="token punctuation">.</span>front<span class="token punctuation">.</span>image_path <span class="token keyword">or</span> card<span class="token punctuation">.</span>back<span class="token punctuation">.</span>image_path<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">
+        
+        Check for these CRITICAL issues:
+        1. Does the card reference external content not provided (figures, equations, "the image" without having an image)?
+        2. For regular cards: Does the front reveal the answer?
+        3. For cloze cards: Does it ask additional questions after the cloze?
+        4. Is the card self-contained - can a student understand it without external context?
+        
+        Return JSON: {{"valid": true/false, "issues": ["list of issues"], "suggestion": "how to fix"}}
+        """</span></span>
+        
+        <span class="token comment"># Use structured output with instructor</span>
+        <span class="token comment"># Return validation result</span>
+</code></pre>
+<h3 id="5-update-card-generation-prompts"><a aria-hidden="true" class="anchor-heading icon-link" href="#5-update-card-generation-prompts"></a>5. Update Card Generation Prompts</h3>
+<p><strong>File</strong>: <code>swanki/config/generator.py</code></p>
+<p>Add to prompts:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Add to FORBIDDEN CONTENT section:</span>
+<span class="token string">"- ANY reference to 'the image', 'the figure', 'the diagram' in non-image cards"</span>
+<span class="token string">"- References like 'equation 1.1' or 'formula above' without providing the equation"</span>
+<span class="token string">"- For image cards: assuming student can see details not in the description"</span>
+
+<span class="token comment"># Add to CRITICAL CLOZE RULES:</span>
+<span class="token string">"- Cloze cards must be COMPLETE STATEMENTS, not questions"</span>
+<span class="token string">"- NEVER add questions after the cloze deletion"</span>
+<span class="token string">"- BAD: 'The algorithm is {{c1::O(n log n)}}. Why is this important?'"</span>
+<span class="token string">"- GOOD: 'The algorithm has time complexity {{c1::O(n log n)}}'"</span>
+
+<span class="token comment"># Add to REGULAR Q&#x26;A rules:</span>
+<span class="token string">"- The question MUST NOT contain the answer"</span>
+<span class="token string">"- Front and back must be completely distinct"</span>
+<span class="token string">"- If you reveal the answer in the question, the card is useless"</span>
+</code></pre>
+<h3 id="6-add-validation-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#6-add-validation-pipeline"></a>6. Add Validation Pipeline</h3>
+<p><strong>File</strong>: <code>swanki/pipeline/pipeline.py</code></p>
+<p>After card generation:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Validate each card with self-criticism</span>
+validator <span class="token operator">=</span> CardValidator<span class="token punctuation">(</span>openai_client<span class="token punctuation">)</span>
+validated_cards <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+
+<span class="token keyword">for</span> card <span class="token keyword">in</span> generated_cards<span class="token punctuation">:</span>
+    is_valid<span class="token punctuation">,</span> issues <span class="token operator">=</span> validator<span class="token punctuation">.</span>validate_card<span class="token punctuation">(</span>card<span class="token punctuation">)</span>
+    <span class="token keyword">if</span> <span class="token keyword">not</span> is_valid<span class="token punctuation">:</span>
+        logger<span class="token punctuation">.</span>warning<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Card failed validation: </span><span class="token interpolation"><span class="token punctuation">{</span>issues<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+        <span class="token comment"># Either regenerate or skip</span>
+        <span class="token keyword">if</span> <span class="token string">"answer in question"</span> <span class="token keyword">in</span> issues<span class="token punctuation">:</span>
+            <span class="token comment"># Regenerate with specific prompt to fix</span>
+            regenerated <span class="token operator">=</span> regenerate_card_fixing_issues<span class="token punctuation">(</span>card<span class="token punctuation">,</span> issues<span class="token punctuation">)</span>
+            validated_cards<span class="token punctuation">.</span>append<span class="token punctuation">(</span>regenerated<span class="token punctuation">)</span>
+        <span class="token keyword">else</span><span class="token punctuation">:</span>
+            <span class="token comment"># Skip problematic cards</span>
+            <span class="token keyword">continue</span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        validated_cards<span class="token punctuation">.</span>append<span class="token punctuation">(</span>card<span class="token punctuation">)</span>
+</code></pre>
+<h3 id="7-update-default-configuration"><a aria-hidden="true" class="anchor-heading icon-link" href="#7-update-default-configuration"></a>7. Update Default Configuration</h3>
+<p><strong>File</strong>: <code>swanki/config/generator.py</code></p>
+<p>Change pipeline defaults:</p>
+<pre class="language-python"><code class="language-python"><span class="token string">"processing"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span>
+    <span class="token string">"num_cards_per_page"</span><span class="token punctuation">:</span> <span class="token number">4</span><span class="token punctuation">,</span>  <span class="token comment"># Changed from 3</span>
+    <span class="token string">"cloze_cards_per_page"</span><span class="token punctuation">:</span> <span class="token number">1</span><span class="token punctuation">,</span>  <span class="token comment"># Changed from 2</span>
+    <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<h3 id="8-enhanced-error-messages"><a aria-hidden="true" class="anchor-heading icon-link" href="#8-enhanced-error-messages"></a>8. Enhanced Error Messages</h3>
+<p><strong>File</strong>: <code>swanki/processing/anki_processor.py</code></p>
+<p>When cards fail validation, provide clear feedback:</p>
+<ul>
+<li>Which specific validation rule was violated</li>
+<li>Suggestion for how to fix</li>
+<li>Whether it's a format issue or content issue</li>
+</ul>
+<h2 id="testing-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#testing-plan"></a>Testing Plan</h2>
+<ol>
+<li>Generate cards from a document with complex math in images</li>
+<li>Verify image descriptions are humanized properly</li>
+<li>Test validation catches:
+<ul>
+<li>Cards referencing missing content</li>
+<li>Cloze cards with extra questions</li>
+<li>Regular cards with answers in questions</li>
+</ul>
+</li>
+<li>Confirm audio places image descriptions after questions</li>
+<li>Validate new default counts (4+1 per page)</li>
+</ol>
+<h2 id="files-to-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#files-to-modify"></a>Files to Modify</h2>
+<ol>
+<li><code>swanki/utils/audio.py</code> - Math humanization, image description placement</li>
+<li><code>swanki/models/cards.py</code> - Add validators and self-criticism</li>
+<li><code>swanki/config/generator.py</code> - Update prompts and defaults</li>
+<li><code>swanki/pipeline/pipeline.py</code> - Add validation pipeline</li>
+<li><code>swanki/processing/anki_processor.py</code> - Enhanced error reporting</li>
+</ol>
+<h2 id="expected-outcomes"><a aria-hidden="true" class="anchor-heading icon-link" href="#expected-outcomes"></a>Expected Outcomes</h2>
+<ul>
+<li>All image descriptions in audio will have properly humanized math</li>
+<li>No cards will reference external content not available to students</li>
+<li>Cloze cards will be pure cloze format without extra questions</li>
+<li>Regular cards will have clear Q&#x26;A separation</li>
+<li>Image descriptions will enhance, not interrupt, the question flow</li>
+<li>Failed cards will be regenerated or skipped with clear explanations</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

@@ -1,0 +1,312 @@
+<h1 id="21"><a aria-hidden="true" class="anchor-heading icon-link" href="#21"></a>21</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>The audio pipeline can ship transcripts that are word-fluent but factually or
+structurally wrong, and nothing today catches it. Three failures surfaced in
+production this session, all on the READING and LECTURE transcript tracks:</p>
+<ol>
+<li><strong>Source-fidelity drift.</strong> On CH03 the reading Pass-2 LLM spliced the clause
+"as small as 22 nucleotide residues long" out of one source page and injected
+it into three unrelated reading chunks. The only guard at that boundary is a
+token-count length-ratio floor (<code>_PASS2_CHUNK_MIN_RATIO = 0.85</code> in
+<code>swanki/audio/reading.py</code>), which is blind to insertions and duplications: a
+chunk that drops one sentence and gains another nets out near 1.0 and passes.</li>
+<li><strong>Wrong acronym expansion.</strong> On CH03/CH04 a two-layer interaction produced a
+phantom enzyme. Pass-2 rule 2 does first-use expansion ("adenosine
+triphosphate, ATP") once per document; then <code>expand_acronyms_for_tts</code>
+(<code>swanki/audio/_common.py:661</code>) letter-spells the surviving token
+"ATP" -> "A-T-P". The two compose to "adenosine triphosphate, A-T-P
+sulfurylase" -- a nonexistent name -- with neither layer aware of the other.</li>
+<li><strong>Incorrect / outdated content.</strong> No pass checks whether a claim in the
+transcript is simply wrong or stale relative to current knowledge.</li>
+</ol>
+<p>The existing card correctness gate (<code>swanki/pipeline/card_correctness.py</code>,
+PR <code>#24</code>) is the right structural model but does not help here: it hooks at
+<code>generate_outputs</code>, and <code>audio_only</code> runs skip that path entirely, so
+audio-only regenerations get zero correctness coverage. This plan adds a
+<strong>separate, report-only audio correctness critic</strong> that lives on the audio path,
+survives <code>audio_only</code>, emits a per-chapter JSON audit per track, and never
+mutates audio. Modes 1+2 are pure deterministic (stdlib <code>difflib</code>, no LLM, cheap)
+and default ON; mode 3 is the single optional LLM factual pass, default OFF.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/audio/reading_correctness.py</code></td><td>NEW</td><td>Critic module: normalized clause diff + acronym-double-emit validator + optional factual hook; per-chapter audit writer</td><td>n-a</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>MODIFY</td><td>Emit per-chunk fidelity signal inside Pass-2 loop (~307-314); run acronym validator on final <code>tts_transcript</code> (~370)</td><td>in-flux</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>MODIFY</td><td>Optional LLM claims-level factual hook (default off)</td><td>in-flux</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>MODIFY</td><td>New audio-path hook at <code>generate_reading_audio</code> (~2372) / <code>generate_lecture_audio</code> (~2424) call sites; write the two audits; double-nest config read</td><td>in-flux</td></tr><tr><td><code>swanki/llm/agents.py</code></td><td>MODIFY</td><td>Register factual-pass agent additively next to <code>card_correctness_agent</code> (~51); reuse <code>get_model_string</code> (~87)</td><td>stable</td></tr><tr><td><code>swanki/models/cards.py</code></td><td>MODIFY</td><td>Add new audio audit Pydantic models near <code>CardCorrectnessAssessment</code> (~1293)</td><td>stable</td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>REFERENCE</td><td><code>expand_acronyms_for_tts</code> (~661), <code>_ROMAN_NUMERAL_WORDS</code> (~633), <code>extract_acronyms</code> (~2355) -- validator must mirror their rules</td><td>in-flux</td></tr><tr><td><code>swanki/pipeline/card_correctness.py</code></td><td>REFERENCE</td><td>Structural template: verdict shape, fail-open, <code>write_audit</code> atomic pattern (~294)</td><td>stable</td></tr><tr><td><code>swanki/conf/audio_correctness_gate/default.yaml</code></td><td>NEW</td><td>Hydra group: per-track + per-mode toggles, model override</td><td>n-a</td></tr><tr><td><code>swanki/conf/config.yaml</code></td><td>MODIFY</td><td>Register group in defaults list (~12) AND top-level null slot (~28)</td><td>provisional</td></tr><tr><td><code>swanki/conf/audio/reading.yaml</code></td><td>REFERENCE</td><td>Preprocessor block holds <code>acronym_allowlist</code> the validator honors</td><td>undocumented</td></tr><tr><td><code>notes/swanki.audio.reading_correctness.md</code></td><td>NEW</td><td>Paired dendron design note (mandatory)</td><td>n-a</td></tr><tr><td><code>tests/test_reading_correctness.py</code></td><td>NEW</td><td>Paired test file: real fixtures for modes 1+2, monkeypatch for mode 3</td><td>n-a</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>New report-only audio-path hook, not a reuse of the card chokepoint.</strong>
+The card gate fires at <code>generate_outputs</code>, which <code>audio_only</code> skips; audio
+regens would get no coverage. So orchestration + audit emission is a NEW hook
+at the <code>generate_reading_audio</code> / <code>generate_lecture_audio</code> call sites in
+<code>pipeline.py</code> (~2372/2424), because that is the one place both full runs and
+<code>audio_only</code> runs pass through. The fidelity signal is COLLECTED inside the
+<code>reading.py</code> Pass-2 loop; the audit is WRITTEN by the new hook.</p>
+</li>
+<li>
+<p><strong>Deterministic checks default ON, LLM check default OFF.</strong> Modes 1+2 have no
+API cost and catch the exact failures we saw, so gating them behind an
+opt-in would leave the known bugs unguarded; they run by default. Mode 3 is
+the only network call and can be noisy, so it is opt-in, mirroring how the
+card gate resolves its model (gate override else <code>get_model_string(llm)</code>).</p>
+</li>
+<li>
+<p><strong>Diff at the Pass-2 input->output boundary, not against page files.</strong> The
+check compares <code>chunk</code> (post-humanize source window) to <code>chunk_transcript</code>
+(Pass-2 output) inside the loop, a natural 1:1 pair needing no alignment.
+Diffing against <code>clean-md-singles/page-*.md</code> was rejected: Pass-2 tokenizes
+post-humanize text into 3000-token <code>cl100k_base</code> windows over reordered prose,
+which map to no page boundary, making page-level alignment intractable.</p>
+</li>
+<li>
+<p><strong>New Pydantic models, new writer -- not <code>write_audit</code> reuse.</strong> The audio
+audit records chunk index, inserted/duplicated/dropped blocks, acronym
+findings, and a <code>fell_back</code> flag -- a different schema from <code>CardAuditEntry</code>.
+We follow <code>write_audit</code>'s atomic temp-then-rename <code>json.dump(indent=2, ensure_ascii=False)</code> PATTERN but define new models and a new writer, because
+calling the card writer with a foreign schema would be wrong.</p>
+</li>
+<li>
+<p><strong>Normalize both sides before diffing.</strong> Legitimate, meaning-preserving
+Pass-2 edits (acronym first-use expansion, "et al" / citation collapse,
+<code>---SECTION_BREAK---</code> markers, per-digit codeword spelling) must not flood the
+diff. Both sides are normalized first; SequenceMatcher then runs over
+sentence-normalized tokens and only residual inserted/duplicated/dropped
+blocks are flagged.</p>
+</li>
+<li>
+<p><strong><code>fell_back</code> -> <code>not_assessed</code>, never <code>pass</code>.</strong> When Pass-2 exhausts its
+retries (<code>_CHUNK_RETRY_ATTEMPTS</code>) it returns the humanized input verbatim, so
+output==input makes the diff trivially clean -- but that cleanliness is
+meaningless. Such chunks are marked <code>not_assessed</code>, not <code>pass</code>, so the audit
+never launders a fallback as a verified-clean chunk.</p>
+</li>
+<li>
+<p><strong>Reading gets the clause diff; lecture does not.</strong> Lecture is reformulated
+first-person prose (openings, roadmaps, SI injection), so a clause-exact diff
+floods false positives. Lecture receives ONLY the optional LLM factual pass
+(claims, not wording). Reading receives both deterministic checks plus, if
+enabled, the factual pass.</p>
+</li>
+<li>
+<p><strong>One Hydra group, not two.</strong> A single <code>audio_correctness_gate</code> group carries
+per-track (reading/lecture) and per-mode toggles. Rejected: two sibling
+groups (<code>reading_correctness_gate</code> + <code>lecture_correctness_gate</code>), which
+doubles registration sites and config surface for two checks that share one
+audit shape and one hook. (Recorded in Open Questions.)</p>
+</li>
+<li>
+<p><strong>Calibration lives in the prompt, high-acceptance, factual-only.</strong> Mirroring
+the card gate's <code>GATE_INSTRUCTIONS</code>: the factual pass is a factual-error
+catcher with a VERY HIGH acceptance rate, when-in-doubt-PASS, style out of
+bounds. Calibration is expressed in the prompt, not baked into model choice.</p>
+</li>
+<li>
+<p><strong>Fail-fast except fail-open on assessment failure.</strong> Following the card gate
+(fail-open precedent, commit <code>14fbfab</code>): an LLM assessment that errors or
+exhausts safety retries yields <code>assessment_failed</code>, is kept and logged, and
+never blocks or mutates. Deterministic-path bugs fail fast.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><strong>Critic module (<code>swanki/audio/reading_correctness.py</code>).</strong> Modeled on
+<code>card_correctness.py</code> but wired as a separate report-only audio-path hook. It
+holds: the two deterministic reading functions, the acronym validator, the
+optional lecture factual function, the new Pydantic models' orchestration, and
+the new atomic audit writer.</p>
+<p><strong>Reading check 1 -- normalized clause diff (deterministic, default on).</strong>
+Collected per-chunk inside the Pass-2 loop at <code>reading.py:~307-314</code>. For each
+<code>(chunk, chunk_transcript, fell_back)</code> triple: if <code>fell_back</code>, record the chunk
+as <code>not_assessed</code> and skip diffing. Otherwise normalize both sides, run
+<code>difflib.SequenceMatcher</code> over sentence-normalized tokens, and record residual
+<code>inserted</code> / <code>duplicated</code> / <code>dropped</code> blocks with the chunk index. Normalization
+rules: strip <code>---SECTION_BREAK---</code>; collapse citations and "et al"; treat
+acronym first-use expansion ("X (Full Form)" -> "Full Form, X") and per-digit
+codeword spelling as ALLOWED edits (align them out before comparison); lowercase
+and split on sentence boundaries.</p>
+<p><strong>Reading check 2 -- acronym double-emit validator (deterministic, default
+on).</strong> Run ONCE post-scrubber on the final <code>tts_transcript</code> (<code>reading.py:~370</code>),
+because the phantom name only exists after <code>expand_acronyms_for_tts</code> runs. Using
+<code>extract_acronyms</code> (<code>_common.py:~2355</code>) semantics and the same letter-spell rule
+set, detect the pattern where an expanded first-use ("adenosine triphosphate,
+ATP") is immediately followed by the letter-spelled form of the same acronym
+("A-T-P ..."), i.e. "adenosine triphosphate, A-T-P sulfurylase". Honor the
+Roman-numeral carve-out (<code>_ROMAN_NUMERAL_WORDS</code>, <code>_common.py:~633</code>) so "II"->"two"
+is never flagged, and honor the <code>acronym_allowlist</code> from <code>conf/audio/reading.yaml</code>.
+This REPORTS a known generator gap (Pass-2 rule 2 expands once per doc but rule 9
+leaves each chunk blind to others); the critic does not fix the generator.</p>
+<p><strong>Lecture factual pass (LLM, default off).</strong> An optional claims-level factual
+check in <code>lecture.py</code> that assesses claims not wording, with the card-gate model
+resolution (gate override else <code>get_model_string(llm)</code>) and a new agent
+registered additively in <code>agents.py</code>. Verdicts follow the card gate:
+<code>pass</code> / <code>fixed</code> / <code>dropped</code> / <code>assessment_failed</code> (fail-open). Report-only --
+<code>fixed</code>/<code>dropped</code> verdicts are recorded, never applied to audio.</p>
+<p><strong>Audit emission (new hook).</strong> Two collection points feed ONE per-chapter audit
+per track. For reading: the per-chunk fidelity blocks accumulate in the Pass-2
+loop and the acronym findings come from the single post-scrubber call; the new
+hook at <code>generate_reading_audio</code> writes <code>reading-correctness-assessment.json</code>.
+For lecture: the factual verdicts feed <code>lecture-correctness-assessment.json</code> via
+the hook at <code>generate_lecture_audio</code>. Both writers use the atomic
+temp-then-rename <code>json.dump(indent=2, ensure_ascii=False)</code> pattern with a
+<code>summary</code> count block plus per-chunk / per-claim entries.</p>
+<p><strong>Config wiring.</strong> New group <code>conf/audio_correctness_gate/default.yaml</code> with
+<code>enabled: true</code>, <code>report_only: true</code>, per-track and per-mode toggles, and a
+<code>model</code> override slot. Registered in BOTH <code>config.yaml</code> places: the defaults list
+(~12) and the top-level null slot (~28). Read at the hook via the double-nest
+form <code>cfg.get("audio_correctness_gate", {}).get("audio_correctness_gate", {})</code>
+(see Gotchas).</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong>Page-diff is intractable</strong> (see Decision 3). Sidestep: diff the in-loop
+<code>chunk</code> vs <code>chunk_transcript</code> pair only.</li>
+<li><strong>Legit transforms look like drift</strong> (see Decision 5). Sidestep:
+normalize/align them out before SequenceMatcher so only residual blocks flag.</li>
+<li><strong>Lecture is not verbatim</strong> (see Decision 7). Sidestep: no clause diff on
+lecture; claims-level LLM pass only.</li>
+<li><strong>Two-layer acronym.</strong> The phantom name exists only after BOTH Pass-2 rule 2
+and <code>expand_acronyms_for_tts</code> run. Sidestep: validate the FINAL
+<code>tts_transcript</code> (post-scrubber), not the raw transcript, and honor the same
+allowlist + Roman-numeral carve-out.</li>
+<li><strong>Config double-nest silent no-op.</strong> Hydra group values land under
+<code>cfg["audio_correctness_gate"]["audio_correctness_gate"]</code>; a single <code>.get</code>
+silently returns <code>None</code> and disables everything. Sidestep: register in BOTH
+config sites and read via the double <code>.get(group, {}).get(group, {})</code>.</li>
+<li><strong><code>fell_back</code> masks drift</strong> (see Decision 6). Sidestep: mark <code>not_assessed</code>.</li>
+<li><strong>pydantic-ai v2 breaking release.</strong> <code>pydantic-ai</code> is currently unbounded in
+deps (installed 1.51.0); per scout web-search, a breaking v2.0 landed
+2026-06-23. Sidestep: pin <code>pydantic-ai>=1.51,&#x3C;2</code> as out-of-PR-scope hygiene so
+a silent major bump does not break <code>agents.py</code>.</li>
+<li><strong>Module-name conflation.</strong> <code>swanki/ocr/reading_order.py</code> (OCR box reorder,
+untracked) is NOT <code>swanki/processing/reading_reorder.py</code> (figure reorder,
+called at <code>reading.py:201</code>); neither is a diff reference. Sidestep: the diff
+reference is the in-loop Pass-2 pair, nothing else.</li>
+<li><strong>Stale docstring copy.</strong> The card gate's <code>write_audit</code> docstring history
+mentioned <code>.yaml</code> while writing <code>.json</code>; do not copy stale wording -- write
+fresh docstrings.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p><strong>Tests (<code>tests/test_reading_correctness.py</code>, stronger than the card gate).</strong></p>
+<ul>
+<li>Mode 1: feed a fixture where the "as small as 22 nucleotide residues long"
+clause is spliced into a chunk whose source window lacks it; assert the diff
+reports it as <code>inserted</code>/<code>duplicated</code>. Feed a clean chunk; assert no findings.
+Feed a <code>fell_back=True</code> chunk; assert <code>not_assessed</code>, not <code>pass</code>. No LLM mock.</li>
+<li>Mode 2: feed "adenosine triphosphate, A-T-P sulfurylase" on the final
+<code>tts_transcript</code>; assert the double-emit is flagged. Feed "II"->"two" and an
+allowlisted acronym; assert NOT flagged. No LLM mock.</li>
+<li>Mode 3: monkeypatch the assessment function (as <code>tests/test_card_correctness.py</code>
+monkeypatches <code>_assess_card</code>) to return canned verdicts; assert <code>assessment_failed</code>
+is fail-open and report-only leaves audio untouched.</li>
+</ul>
+<p><strong>Commands.</strong></p>
+<ul>
+<li><code>/ruff</code> and <code>/mypy</code> on the changed files.</li>
+<li><code>~/opt/miniconda3/envs/swanki/bin/Swanki python -m pytest tests/test_reading_correctness.py -q</code></li>
+<li>Regression: <code>pytest tests/test_card_correctness.py tests/test_audio_*.py -q</code>.</li>
+</ul>
+<p><strong>Manual smoke.</strong> Mode 2's acronym check runs over CH03's final <code>tts_transcript</code>:
+confirm the "adenosine triphosphate, A-T-P sulfurylase" double-emit is flagged.
+Mode 1's fidelity diff needs the in-loop Pass-2 input->output pair, which the
+<code>chunk_manifest</code> does NOT store (output text only) -- so it cannot be smoke-tested
+by scanning the manifest; re-run CH03 reading with the hook enabled and confirm
+the "22 nucleotide" splice is flagged. Then confirm no <code>.mp3</code> is modified
+(report-only) and that <code>reading-correctness-assessment.json</code> shows a <code>summary</code>
+block, per-chunk entries, and <code>not_assessed</code> for any fallback chunk.</p>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ul>
+<li><strong>One Hydra group vs two.</strong> We proceed with ONE group
+(<code>audio_correctness_gate</code>) carrying per-track + per-mode toggles; confirm this
+over two sibling groups before implementation lands.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/2fa0aea9601dc1a1c85d5cef">Reading Correctness</a></li>
+<li><a href="/Dendron-Template/notes/s7ywviuh2s5s81w4xa405vr">9</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

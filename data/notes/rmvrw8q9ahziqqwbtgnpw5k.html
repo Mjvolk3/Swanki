@@ -1,0 +1,460 @@
+<h1 id="split-generation-and-utility-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#split-generation-and-utility-models"></a>Split generation and utility models</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Swanki runs every LLM call through one model. <code>swanki/conf/models/default.yaml</code>
+sets <code>models.llm.provider: openai-responses</code> / <code>models.llm.model: gpt-5.6-sol</code>,
+and all ~25 call sites resolve that same string via
+<code>get_model_string()</code> (<code>swanki/llm/agents.py:95-106</code>).</p>
+<p>Measured on one 46-page chapter yielding 166 cards: roughly 800-900 LLM calls,
+of which about 85% are mechanical text transformation -- 332 per-card audio
+transcripts, 315 reading-chunk transcripts, 48 figure descriptions, 20 summary
+chunks. Card <em>generation</em> is under 10% of calls. Reasoning-token overhead is
+largely per-call, so paying reasoning prices for "rewrite this cloze as spoken
+prose" is where the money goes; two record-spend days lined up with heavy
+generation runs on sol.</p>
+<p>Two deliverables, in this order (Decision 6): <strong>accounting</strong> (a per-run JSON
+artifact of model, tier, label and token counts per call -- no pricing
+constants), then <strong>routing</strong> (a cheap utility tier for mechanical
+transformation; generation, critique and all correctness gates stay strong).</p>
+<p>There is no choke point today. <code>with_safety_retry()</code>
+(<code>swanki/llm/safety.py:138</code>) covers 22 call sites and already returns the full
+<code>RunResult</code> -- usage is free there. The other 14 call <code>agent.run_sync()</code> bare
+(13 tracked + one untracked), so they are invisible to both routing and
+accounting. Routing and accounting are therefore the <em>same</em> problem: one
+missing seam.</p>
+<p>Agents need no changes. Every agent in <code>swanki/llm/agents.py</code> is a model-less
+module-level singleton; the model string is passed per call. The split is
+entirely call-site routing.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th></tr></thead><tbody><tr><td><code>swanki/pipeline/run_agent.py</code></td><td>NEW</td><td>Universal <code>run_agent(agent, msg, *, tier, label, ...)</code> wrapper (Decision 2)</td></tr><tr><td><code>swanki/pipeline/usage_ledger.py</code></td><td>NEW</td><td>Thread-safe in-process ledger + atomic merge-on-write of <code>llm-usage.json</code></td></tr><tr><td><code>swanki/conf/models/default.yaml</code></td><td>MODIFY</td><td>Add <code>models.llm.utility.{provider,model}</code>; leave <code>models.llm.{provider,model}</code> as the generation tier</td></tr><tr><td><code>swanki/conf/models/{anthropic,fish_speech*,openai_tts}.yaml</code></td><td>MODIFY</td><td>Same additive sub-block per preset; <code>openai_tts.yaml</code> <code>provider: openai</code> is TTS-only -- do not touch it</td></tr><tr><td><code>swanki/llm/agents.py</code></td><td>REFERENCE</td><td><code>get_model_string()</code> :95-106; model-less singletons. Hard invariant: never revert <code>openai-responses</code> to <code>openai</code></td></tr><tr><td><code>swanki/llm/safety.py</code></td><td>REFERENCE</td><td><code>with_safety_retry</code> :138; returns full <code>RunResult</code>, so <code>.usage()</code> is available</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>MODIFY</td><td>9 wrapped sites (:919 summary, :1115/:1193/:1410/:1727/:3083 card gen, :2985 card feedback, :3220 audio feedback, :3297 text agent); gate model resolution :1964/:1997/:2509; audio pool :2334; artifact from <code>self.output_base</code> (set :246). Churning -- rebase often</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>MODIFY</td><td>8 sites: 4 via <code>with_safety_retry</code>, 4 bare (:208, :451, :1612 critic; :1725 refine) -- critique stays generation</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>MODIFY</td><td>:239 card->spoken transcript (highest-volume utility candidate), :730 <code>_humanize_citation</code></td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>MODIFY</td><td>:2536 <code>humanize_latex</code> (utility); 8-thread pool :1363</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>MODIFY</td><td>:125 bare <code>text_agent.run_sync</code> -- summary chunk transcripts (utility)</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>MODIFY</td><td>:131 reading-chunk transcripts (utility, ~315 calls/chapter); in-flux under open <code>plan.audio-reading-correctness-critic.2026.07.21</code></td></tr><tr><td><code>swanki/audio/reading_correctness.py</code></td><td>MODIFY</td><td>:319 critic -- stays generation</td></tr><tr><td><code>swanki/audio/comment_edit.py</code></td><td>MODIFY</td><td>:106 annotation-driven edit -- generation</td></tr><tr><td><code>swanki/pipeline/card_correctness.py</code></td><td>MODIFY</td><td>:123 gate call, :238 8-thread pool; stays generation, gains accounting</td></tr><tr><td><code>swanki/pipeline/image_leak_gate.py</code></td><td>MODIFY</td><td>:97/:119 gate calls, :230 pool; stays generation; in-flux (1 day old)</td></tr><tr><td><code>swanki/pipeline/glossary.py</code></td><td>MODIFY</td><td>:63 enumeration (classification -> utility), :160 definition-card gen (generation)</td></tr><tr><td><code>swanki/pipeline/section_classifier.py</code></td><td>MODIFY</td><td>:286 bare -- classification, utility</td></tr><tr><td><code>swanki/pipeline/problem_set.py</code></td><td>MODIFY</td><td>:878 pairing, :1062 card gen -- both bare, both generation</td></tr><tr><td><code>swanki/processing/image_processor.py</code></td><td>MODIFY</td><td>:281 figure description (~48/chapter, utility candidate); <code>max_tokens: 8000</code> + <code>temperature: 0.3</code> :285; documented invariant: <code>model</code> ctor arg required on purpose, no default</td></tr><tr><td><code>swanki/processing/table_processor.py</code></td><td>MODIFY</td><td>:111 table transcription (utility); <code>max_tokens: 4000</code> + <code>temperature: 0.3</code> :115</td></tr><tr><td><code>swanki/utils/pdf_classifier.py</code></td><td>MODIFY</td><td>:110-111 hardcodes <code>"openai:gpt-5.4-nano-2026-03-17"</code> -- prior art for a cheap tier; fold into the utility tier</td></tr><tr><td><code>swanki/ocr/reading_order.py</code></td><td>REFERENCE</td><td>:161 bare <code>run_sync</code>, <strong>UNTRACKED</strong> -- do not migrate or stage (Gotcha 4)</td></tr><tr><td><code>swanki/conf/card_correctness_gate/default.yaml</code></td><td>REFERENCE</td><td><code>model: null</code> override -- documented hook for pinning a strong gate model when the main model is downgraded</td></tr><tr><td><code>pyproject.toml</code></td><td>MODIFY</td><td>Tighten <code>pydantic-ai>=0.1</code> (:30) to <code>>=1.77,&#x3C;2</code></td></tr><tr><td><code>tests/test_agents.py</code></td><td>MODIFY</td><td>5 <code>get_model_string</code> default tests; add tier-resolution tests</td></tr><tr><td><code>tests/test_config_resolution.py</code></td><td>REFERENCE</td><td>:83-100 asserts <code>"provider" in llm</code> across 7 presets; :18-33 pins <code>temperature == 0.7</code>. Additive config shape keeps both green</td></tr><tr><td><code>tests/test_usage_ledger.py</code></td><td>NEW</td><td>Ledger merge, concurrency, reasoning-nesting, artifact shape</td></tr><tr><td><code>docs/{cli-usage.md:91,configuration.md:150,quickstart.md:74}</code></td><td>MODIFY</td><td>All three print <code>models.llm.model=...</code>; the working override is <code>models.models.llm.model=...</code> (Gotcha 7)</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Config change is additive; <code>models.llm.{provider,model}</code> stays as-is and
+remains the generation tier.</strong> Add a <code>models.llm.utility</code> sub-block. The
+decisive reason is the three gate-resolution sites (<code>pipeline.py:1964</code>,
+<code>:1997</code>, <code>:2509</code>) which do
+<code>gate_cfg.get("model") or get_model_string(llm_config)</code>. If <code>models.llm</code>
+keeps meaning "the strong model", the gates stay strong with <em>zero</em> code
+change -- correct behaviour is the default rather than something a reviewer
+has to notice. Rejected: renaming to <code>models.llm.generation</code> /
+<code>models.llm.utility</code> symmetrically -- tidier, but it silently repoints every
+gate at the new fallback, breaks <code>tests/test_config_resolution.py:83-100</code>,
+and invalidates every documented override string in the wild.</p>
+</li>
+<li>
+<p><strong>One universal <code>run_agent()</code> wrapper is the seam for both routing and
+accounting.</strong> It resolves the tier to a model string, delegates to
+<code>with_safety_retry</code>, and records usage from the returned <code>RunResult</code>.
+Migrating every site to it also gives the 14 bare <code>run_sync</code> calls
+safety-retry coverage as a side effect -- a robustness win currently missing
+at, e.g., <code>problem_set.py:878</code> and <code>glossary.py:63</code>. Rejected: instrumenting
+<code>safety.py</code> alone. That leaves ~40% of calls unmeasured and still needs
+separate routing plumbing at every bare site, i.e. the same edit twice.</p>
+</li>
+<li>
+<p><strong>The new module lives under <code>swanki/pipeline/</code>, not <code>swanki/llm/</code>.</strong>
+<code>pyproject.toml:166-169</code> relaxes mypy for <code>swanki.audio.*</code>,
+<code>swanki.pipeline.*</code>, <code>swanki.presentation.*</code>, <code>swanki.models.*</code> -- but <em>not</em>
+<code>swanki.llm.*</code>, which stays strict. A generic wrapper over <code>Agent[Any, Any]</code>
+returning heterogeneous <code>RunResult</code> types will fight strict mypy for no
+benefit, and it is pipeline plumbing anyway.</p>
+</li>
+<li>
+<p><strong>All three gates -- card_correctness, image_leak, audio_correctness --
+stay on the generation tier.</strong> The card-correctness gate is a <em>factual</em>
+catcher with a deliberately high acceptance rate, and the recorded user
+position is to push back on cheaper/stricter screening;
+<code>notes/swanki.pipeline.image_leak_gate.md</code> (2026.08.10) separately documents
+a measured 249-vs-85 detection gap proving the judgment is semantic, not
+lexical -- a non-reasoning model regresses it.
+<code>card_correctness_gate/default.yaml</code> anticipates this exact request: its
+<code>model: null</code> override exists "so a deliberately-strong model can be pinned
+for the gate even if a run downgrades the main model for cost." If gate cost
+proves material, the levers are <code>max_workers</code> or sampling, not model strength.</p>
+</li>
+<li>
+<p><strong>Only mechanical transformation routes to utility:</strong> card->spoken transcript
+(<code>card.py:239</code>), reading chunks (<code>reading.py:131</code>), summary chunks
+(<code>summary.py:125</code>), <code>humanize_latex</code> (<code>_common.py:2536</code>),
+<code>_humanize_citation</code> (<code>card.py:730</code>), figure description
+(<code>image_processor.py:281</code>), table transcription (<code>table_processor.py:111</code>),
+section classification (<code>section_classifier.py:286</code>), glossary <em>enumeration</em>
+(<code>glossary.py:63</code>), and the pdf cut classifier (<code>pdf_classifier.py:111</code>,
+already cheap). Everything that invents content or renders judgment -- card
+generation, problem pairing, glossary definition cards, lecture and reading
+critique, comment-driven edits, all gates -- stays on generation. The test is
+"does the output depend on knowing whether the content is <em>right</em>", not "is
+it short".</p>
+</li>
+<li>
+<p><strong>Ship accounting first, routing second, as two merges.</strong> The 85% claim is
+inferred, not measured; landing the wrapper plus the ledger and reading one
+chapter's real distribution converts it into a measured decision and produces
+the baseline that makes the routing PR reviewable. It also de-risks the
+migration: if <code>run_agent</code> breaks something it lands alone, with no
+simultaneous model change to confound the bisect.</p>
+</li>
+<li>
+<p><strong>Both tiers keep the <code>openai-responses:</code> prefix.</strong>
+<code>pydantic_ai/models/__init__.py:1346</code> maps that prefix to
+<code>OpenAIResponsesModel</code> unconditionally, with no model-name gating -- a cheap
+model on the Responses API needs no provider change. This preserves the hard
+invariant in <code>notes/swanki.llm.agents.md</code> (2026.07.27): reasoning models
+refuse function tools on <code>/v1/chat/completions</code> and every swanki agent uses
+structured output. Never flip <code>openai-responses</code> back to <code>openai</code>.</p>
+</li>
+<li>
+<p><strong>Utility model must have <code>thinking_always_enabled=False</code>.</strong> Verified by
+running pydantic-ai 1.77.0's profile function in the swanki env:
+<code>gpt-5.6-sol</code> and <code>gpt-5.5</code> are both <code>thinking_always=True</code> /
+<code>effort_none=False</code> -- so <strong>gpt-5.5 is not a viable utility model</strong>; it would
+still bill reasoning tokens and still have <code>temperature</code> stripped.
+<code>gpt-5.4-mini</code> and <code>gpt-5.4-nano</code> are both <code>thinking_always=False</code> /
+<code>effort_none=True</code>, and both are in <code>KnownModelName</code>. Cause is
+<code>pydantic_ai/profiles/openai.py:150-193</code>:
+<code>is_gpt_5_1_plus = model_name.startswith(('gpt-5.1','gpt-5.2','gpt-5.3','gpt-5.4'))</code>,
+and anything matching <code>gpt-5</code> outside that window is force-set to
+<code>thinking_always_enabled=True</code>.</p>
+</li>
+<li>
+<p><strong>Reasoning tokens nest <em>under</em> output tokens in the artifact, never as a
+sibling.</strong> On the Responses API <code>output_tokens</code> already <em>includes</em> reasoning
+tokens; pydantic-ai surfaces them separately at
+<code>RunUsage.details["reasoning_tokens"]</code>
+(<code>pydantic_ai/models/openai.py:3076-3078</code>). Recording them flat alongside
+<code>output_tokens</code> double-counts. Schema:
+<code>{"output_tokens": N, "output_detail": {"reasoning_tokens": M}}</code>, <code>M &#x3C;= N</code>.</p>
+</li>
+<li>
+<p><strong>Aggregate by returning usage out of workers, never by mutating a shared
+accumulator.</strong> <code>RunUsage.incr</code> in 1.77.0 does plain <code>+=</code> with no lock
+(verified by source inspection), and there are four 8-thread pools
+(<code>card_correctness.py:238</code>, <code>image_leak_gate.py:230</code>, <code>_common.py:1363</code>,
+<code>pipeline.py:2334</code>) -- a shared accumulator loses rows non-deterministically,
+and an accounting artifact that undercounts under load is worse than none
+because it looks authoritative. Workers return their usage rows and the
+existing <code>as_completed</code> loops fold them in on the main thread. The
+module-level ledger still takes a <code>threading.Lock</code> on append as a backstop
+for sites outside a pool.</p>
+</li>
+<li>
+<p><strong>Pin <code>pydantic-ai>=1.77,&#x3C;2</code></strong> (from <code>>=0.1</code> at <code>pyproject.toml:30</code>).
+Installed is 1.77.0 with openai 2.30.0, where <code>input_tokens</code> /
+<code>output_tokens</code> are the live names and <code>request_tokens</code> / <code>response_tokens</code>
+survive only as <code>@deprecated</code> properties plus <code>AliasChoices</code> aliases
+(<code>pydantic_ai/usage.py:22-35, 62-68</code>). v2.0.0 (2026-06-23) removes those
+aliases, renames <code>vendor_details</code> -> <code>provider_details</code>, and flips a bare
+<code>openai:</code> prefix to Responses -- any of which silently reshapes the ledger.
+(pydantic.dev/docs/ai/changelog, fetched 2026-08-11.)</p>
+</li>
+<li>
+<p><strong>The artifact goes to <code>self.output_base</code>, not <code>output_dir</code>.</strong>
+<code>output_dir</code> is skipped on <code>audio_only</code> reruns, which are exactly the runs
+whose cost this work is meant to explain. <code>self.output_base</code> is set
+unconditionally at <code>pipeline.py:246</code>.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>Add the ledger and the wrapper first, then migrate every call site in one
+mechanical sweep -- all to <code>tier="generation"</code> initially, so the first merge is
+behaviour-preserving by construction and a reviewer only checks call shape,
+never model choice. Bare <code>agent.run_sync(...)</code> callers that used the value
+directly now take <code>.output</code>; callers already on <code>with_safety_retry</code> change one
+argument (<code>model=</code> becomes <code>tier=</code>). Tier resolution reads <code>models.llm</code> for
+generation and <code>models.llm.utility</code> for utility, and validates the tier string
+at config load (Gotcha 6).</p>
+<p>The ledger is a module-level list of dict rows plus a lock. Each row is
+<code>{label, tier, model, input_tokens, cache_read_tokens, output_tokens, output_detail: {reasoning_tokens}, requests, tool_calls, failed_attempts}</code>
+(<code>failed_attempts</code> per Gotcha 8). At end of run the pipeline writes
+<code>llm-usage.json</code> under <code>self.output_base</code>, merging any existing file so
+audio-only reruns append to the same run record, and writing temp-then-rename so
+a killed SLURM job cannot leave a truncated artifact. It carries per-call rows
+plus rollups by tier and by label: the by-tier rollup validates or falsifies the
+85% premise, the by-label rollup identifies the next thing worth moving.</p>
+<p>Only after that lands, and after one instrumented chapter has been read, does the
+second merge flip the ~10 mechanical sites to <code>tier="utility"</code>, add the utility
+model to each <code>swanki/conf/models/*.yaml</code> preset, and drop <code>pdf_classifier.py</code>'s
+hardcoded <code>"openai:gpt-5.4-nano-2026-03-17"</code>.</p>
+<p>Rebase early against the <code>plan/swanki-corrections-into-source</code> worktree: it adds
+39 lines to <code>pipeline.py</code> at <code>@@ -2224</code>, <code>@@ -2404</code>, <code>@@ -2493</code> -- the audio path,
+precisely where audio usage capture goes.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>A blind sed over <code>provider: openai</code> breaks TTS.</strong>
+<code>swanki/conf/models/openai_tts.yaml</code> uses it for the <em>TTS</em> block, not the LLM
+block. Edit <code>models.llm</code> sub-keys by path, never by pattern.</p>
+</li>
+<li>
+<p><strong><code>temperature: 0.3</code> goes live for the first time if a site moves tiers.</strong>
+<code>models.llm.temperature: 0.7</code> is dead config -- zero reads tree-wide. The
+only real LLM temperatures are three hardcoded <code>0.3</code> literals
+(<code>image_leak_gate.py:123</code>, <code>image_processor.py:285</code>,
+<code>table_processor.py:115</code>), and reasoning models <em>strip</em> <code>temperature</code>, so
+none has ever taken effect. Decision 4 keeps the gate strong, but
+<code>image_processor</code> and <code>table_processor</code> are utility candidates -- on a
+non-reasoning model their <code>0.3</code> suddenly applies. Pin temperature
+deliberately at any site that moves, and eyeball the first outputs.</p>
+</li>
+<li>
+<p><strong>Do not lower <code>max_tokens</code> per tier without a retest.</strong>
+<code>image_processor</code>'s 1024 -> 8000 and <code>table_processor</code>'s 256 -> 4000 were
+crash fixes: reasoning tokens consume the budget before any visible output
+appears. A cheap non-reasoning model needs less, but that is a measurement,
+not an assumption -- and truncation here fails as a silently empty figure
+description.</p>
+</li>
+<li>
+<p><strong><code>swanki/ocr/reading_order.py</code> is untracked, not dead.</strong> It shows as <code>??</code>
+and holds a bare <code>run_sync</code> at :161 -- uncommitted in-flight work from a
+concurrent agent in another worktree. Do not migrate, delete, or stage it.</p>
+</li>
+<li>
+<p><strong>~5 of the ~25 sites have no <code>label=</code>.</strong> Those become unattributable ledger
+rows, defeating the by-label rollup that decides what to move next. Add a
+label at every site during the sweep; there is no second chance this cheap.</p>
+</li>
+<li>
+<p><strong>A typo'd tier or model name fails silently, not loudly.</strong>
+<code>gpt-5.6-sol</code> is not in <code>KnownModelName</code>; pydantic-ai falls back to a
+generic profile rather than raising. So a mistyped utility model would run,
+produce plausible output, and quietly behave like an unprofiled model.
+Validate tier strings at config load and log the resolved model string per
+tier once at startup.</p>
+</li>
+<li>
+<p><strong><code>config.get("models", {}).get("models", {})</code> -- the doubled key is real</strong>
+(Hydra group name nested under the group key), appears 18 times repo-wide,
+and tier resolution must reproduce it. It is also why <code>docs/cli-usage.md:91</code>,
+<code>docs/configuration.md:150</code> and <code>docs/quickstart.md:74</code> are wrong: they print
+<code>models.llm.model=gpt-4</code>, but the override that binds is
+<code>models.models.llm.model=...</code>. Fix all three -- this plan doubles the
+override strings users will type.</p>
+</li>
+<li>
+<p><strong>The ledger undercounts retried calls.</strong> <code>with_safety_retry</code> re-raises on
+exhaustion and returns only the successful <code>RunResult</code>, so tokens burned by
+refused or transient-failed attempts never reach <code>.usage()</code>. Record
+<code>failed_attempts</code> per row and treat the artifact as a floor on spend, not
+an exact figure.</p>
+</li>
+<li>
+<p><strong>Do not aggregate usage in a shared <code>RunUsage</code> across threads</strong> -- unlocked
+<code>incr</code>, four 8-thread pools; mechanism and fix in Decision 10.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><code>pytest tests/test_config_resolution.py tests/test_agents.py -q</code> -- all must
+stay green <strong>with no test edits</strong>; any red means the config change stopped
+being additive.</li>
+<li><code>pytest tests/test_usage_ledger.py -q</code> -- new: merge-on-write of an existing
+artifact, concurrent <code>record()</code> from 16 threads preserving row count, and
+<code>output_detail.reasoning_tokens &#x3C;= output_tokens</code>.</li>
+<li><code>pytest -q</code> full suite, inside the swanki conda env -- the bare-<code>PATH</code> python
+is the base env with pydantic-ai <strong>1.51.0</strong>, so a green run there says nothing
+about the 1.77.0 usage API this work depends on.</li>
+<li><code>grep -rn "\.run_sync(" --include="*.py" swanki/</code> -- the completeness check for
+the sweep: the only tracked hits left should be inside <code>swanki/llm/safety.py</code>,
+plus the untracked <code>swanki/ocr/reading_order.py:161</code>.</li>
+<li><strong>Smoke, merge 1:</strong> one chapter via
+<code>SWANKI_QUEUE_EXECUTOR=slurm scripts/swanki_enqueue.sh --pdf ... --key ...</code>,
+all sites still on <code>tier="generation"</code>. Confirm the deck matches a pre-change
+run for the same input, then read <code>&#x3C;output_base>/llm-usage.json</code>: row count
+in the 800-900 band, and a by-label rollup showing whether mechanical
+transformation really is ~85% of calls. Record that number in this note.</li>
+<li><strong>Smoke, merge 2:</strong> rerun the same chapter with utility routing on. Per-label
+call counts should be unchanged, the by-tier split should show the expected
+mass on utility, and generation-tier reasoning tokens should drop by roughly
+the mechanical share. Then hand-read a sample of spoken transcripts and
+figure descriptions -- the routing is only safe if the <em>text</em> holds up, and
+no test asserts that.</li>
+<li>Confirm <code>llm-usage.json</code> appears on an <code>audio_only</code> rerun (Decision 12); if
+it lands under <code>output_dir</code> it vanishes on exactly those runs.</li>
+</ul>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li><strong>Which utility model.</strong> The user mentioned "luna". It does not exist in this
+repo, is not in pydantic-ai's <code>KnownModelName</code>, and could not be verified
+anywhere -- so this plan does not invent it. It defaults to <strong><code>gpt-5.4-mini</code></strong>
+on the <code>openai-responses</code> prefix; <code>gpt-5.4-nano</code> is the cheaper alternative
+and already runs in production at <code>pdf_classifier.py:111</code>, decent evidence it
+suffices for classification at minimum. Both are profile-verified
+<code>thinking_always_enabled=False</code>, and swapping between them is a one-line
+change in <code>swanki/conf/models/*.yaml</code>. If "luna" is real it must be
+profile-tested first: <code>thinking_always_enabled</code> must come back <code>False</code>, or it
+is not a utility model whatever it costs -- Decision 8 is where <code>gpt-5.5</code>
+fails exactly this test.</li>
+<li><strong>Does figure description survive the downgrade?</strong> It is multimodal and
+<code>image_processor.py</code> carries a documented invariant that its <code>model</code> ctor
+arg is required on purpose. Vision quality on the utility tier is the one
+routing choice in Decision 5 that the merge-1 ledger cannot settle -- it
+needs a hand read of ~10 descriptions before/after.</li>
+<li><strong>Should the ledger be aggregated across a book's chapters?</strong> Each chapter
+writes its own <code>llm-usage.json</code> under its own <code>output_base</code>. A per-book
+rollup would answer "what did this book cost" directly, but nothing in the
+pipeline owns book-level state today. Deferred until the per-chapter
+artifact has proven useful.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/3wkq8n5xvbr72mzt9chdpal">Run_agent</a></li>
+<li><a href="/Dendron-Template/notes/9pq4x7m2vbnr5tzc8wkdhaj">Usage_ledger</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

@@ -1,0 +1,232 @@
+<h1 id="14"><a aria-hidden="true" class="anchor-heading icon-link" href="#14"></a>14</h1>
+<h1 id="hamming-lecture-audio-quality-fixes"><a aria-hidden="true" class="anchor-heading icon-link" href="#hamming-lecture-audio-quality-fixes"></a>Hamming lecture audio-quality fixes</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Between 2026-04-27 and 2026-05-14 the user dropped 33 BookPlayer bookmarks against <code>Swanki-Book-Lecture/hammingArtDoingScience2020</code>. The annotations cluster into 12 themes — the dominant complaint (Theme 4) is monotone "droning on" at the tail of long fish-speech chunks, and a NEW theme since the Apr-30 boundary-fix bundle is inter-topic transition abruptness (Theme 12: chapter 2's "space and time" pivot "comes out of nowhere"). The prior boundary-fix bundle (<code>tail_buffer_ms=350</code>, <code>chunk_pause_ms=700</code>, <code>chunk_crossfade_ms=50</code>, <code>gain_match_target_dbfs=-25.0</code>) addressed the most aggressive clipping but did not touch chunker shape, post-refine guards beyond duplicate-opener stripping, or pronunciation overrides. This plan fixes all 12 themes without regressing the first-person book voice critic patches landed Apr-30, and without reverting the Apr-26 <code>[long pause]</code> -> <code>[pause]</code> change that solved the audible-breath artifact.</p>
+<p>It also corrects two unit tests on <code>main</code> (<code>tests/test_audio_common.py:351,375</code>) that have been wrong since 2026-04-26: they assert <code>[long pause]</code> against a production helper that now emits <code>[pause]</code>. Production stays; the tests change.</p>
+<p>No kanban issue is associated with this work.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Purpose</th><th>Tag</th></tr></thead><tbody><tr><td><code>swanki/audio/_common.py</code></td><td>Chunker (<code>chunk_text_paragraphs</code>), <code>append_chunk_pause</code>, <code>combine_audio_with_section_pauses</code> (tail-buffer constant at line 830), <code>_normalize_fish_speech_punct</code>, post-refine scrubbers</td><td>MODIFY</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>Lecture writer + critic + refine loop, <code>_strip_duplicate_openers</code> (line 117) — the precedent for new deterministic guards</td><td>MODIFY</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>Summary audio path; shares <code>_common</code> chunker/post-refine layer</td><td>REFERENCE</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>Reading audio path; same shared layer</td><td>REFERENCE</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>Per-card audio; pronunciation overrides apply via shared TTS path</td><td>REFERENCE</td></tr><tr><td><code>swanki/models/cards.py</code></td><td><code>LectureTranscriptFeedback</code> (line 1352) — extend with <code>bridge_quality</code> and <code>repeated_phrase</code> dimensions</td><td>MODIFY</td></tr><tr><td><code>swanki/utils/formatting.py</code></td><td><code>humanize_citation_key</code> (line 184) — extend to absorb chapter slugs (<code>*_03_history-of-computers-hardware</code> -> "Chapter three, history of computers and hardware")</td><td>MODIFY</td></tr><tr><td><code>swanki/conf/models/fish_speech.yaml</code></td><td>Base fish-speech config; add nested <code>tts.{preprocessor,chunking,postprocessor}</code> sub-trees</td><td>MODIFY</td></tr><tr><td><code>swanki/conf/models/fish_speech_hamming.yaml</code></td><td>Per-paper override; pronunciation table (SAR -> "sar"; Decisively phoneme override) lives here, NOT in base</td><td>MODIFY</td></tr><tr><td><code>swanki/conf/models/fish_speech_audrey.yaml</code></td><td>Sibling per-paper variant; mirror new sub-tree skeleton (no per-paper overrides yet)</td><td>MODIFY</td></tr><tr><td><code>swanki/conf/models/fish_speech_bechtel.yaml</code></td><td>Same as audrey</td><td>MODIFY</td></tr><tr><td><code>swanki/conf/prompts/default.yaml</code></td><td>Lecture writer prompt; add bridging-sentence instruction for sections after the first</td><td>MODIFY</td></tr><tr><td><code>swanki/conf/prompts/book_voice.yaml</code></td><td>Book-voice prompt twin; mirror bridging instruction (must keep first-person whitelist intact)</td><td>MODIFY</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>Load-bearing flat-listed <code>tts_kwargs</code> dict at lines 1902-1908; add three nested keys via single <code>OmegaConf.to_container(resolve=True)</code> conversion</td><td>MODIFY</td></tr><tr><td><code>tests/test_audio_common.py</code></td><td>Fix the two broken assertions at lines 351 and 375; add coverage for chunker <code>max_chars=700</code>, <code>gain_match_target_dbfs</code>, <code>chunk_pause_ms</code>, slug stripper, repeated-phrase detector, sigh-tag scrubber</td><td>MODIFY</td></tr><tr><td><code>tests/test_audio_lecture.py</code></td><td>Add tests for <code>bridge_quality</code> critic dimension and refiner first-person whitelist preservation</td><td>MODIFY (or NEW if absent)</td></tr><tr><td><code>tests/test_formatting.py</code></td><td>Add cases for chapter-slug humanization</td><td>MODIFY (or NEW if absent)</td></tr><tr><td><code>/scratch/hammingArtDoingScience2020/rerun_hamming_lectures.sh</code></td><td>Existing batch regen entry-point; rerun after merge to validate against the 33 bookmarks</td><td>REFERENCE</td></tr><tr><td><code>scripts/abs_refresh.sh</code></td><td>Pushes regenerated mp3s to BookPlayer; invoked as <code>scripts/abs_refresh.sh hammingArtDoingScience2020</code> after rerun</td><td>REFERENCE</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Do NOT revert <code>[pause]</code> -> <code>[long pause]</code>.</strong> The Apr-26 design note (<code>swanki.audio._common#20260426...</code>) records that Fish renders the long form as audible breath/sigh — exactly the Theme 9 artifact the user is still hearing in older audio. The two failing tests at <code>tests/test_audio_common.py:351,375</code> are stale; production is correct. Fix the tests.</p>
+</li>
+<li>
+<p><strong>Theme 1 (edge cutoffs) is downstream of Theme 4 (monotone tail).</strong> <code>tail_buffer_ms=350</code> at <code>swanki/audio/_common.py:830</code> is the empirical sweet spot (v7=0 clipped, v8=150 clipped, v9=350 clean — see Apr-30 dendron entry). The "edge cutoff" listener perception is most likely sentence-cut-mid-thought from the chunker, not waveform truncation. Tightening <code>max_chars</code> fixes both themes via the same lever.</p>
+</li>
+<li>
+<p><strong>Theme 4 fix: tighten <code>chunk_text_paragraphs</code> <code>max_chars</code> cap to ~700 and add an in-paragraph sentence-fallback branch for over-budget paragraphs.</strong> Rejected: a new sentence-greedy <code>chunk_text_sentences</code> helper. Paragraph boundaries are a real prosodic signal; pure sentence packing would lose them and read worse. Add a parameter + fallback to the existing function instead of forking.</p>
+</li>
+<li>
+<p><strong>Theme 12 (transition abruptness) gets a writer-prompt instruction AND a critic dimension, not a deterministic check.</strong> Add one line to both <code>default.yaml</code> and <code>book_voice.yaml</code>: every section after the first must open with one sentence bridging from the prior topic. Add <code>bridge_quality: bool</code> to <code>LectureTranscriptFeedback</code> so the refine loop can flag and rewrite weak openers. No regex can validate "thematic continuity"; the critic is the right layer. Both inherit the existing first-person whitelist so book voice survives.</p>
+</li>
+<li>
+<p><strong>Pronunciation overrides live in <code>fish_speech_hamming.yaml</code>, not the base <code>fish_speech.yaml</code>.</strong> SAR ("Synthetic Aperture Radar") and "Decisively" are Hamming-domain context; other papers shouldn't inherit them. Per-paper Hydra variants are the right scope.</p>
+</li>
+<li>
+<p><strong>YAML shape: nested sub-trees under <code>models.tts.{preprocessor,chunking,postprocessor}</code>.</strong> Each sub-tree is a dict passed through to the audio layer as a nested dict in <code>tts_kwargs</code>. Single <code>OmegaConf.to_container(resolve=True)</code> conversion at the pipeline.py build site keeps the audio layer decoupled from Hydra's <code>DictConfig</code>. Per-paper variants override individual sub-keys via Hydra's normal merge.</p>
+</li>
+<li>
+<p><strong>Theme 8 (filename slug leaking into intro audio) needs a grep pass, not just a function edit.</strong> The slug <code>hammingArtDoingScience2020_03_history-of-computers-hardware</code> is being interpolated raw somewhere in chapter-intro/bookend script generation. Find every site, then route it through an extended <code>humanize_citation_key</code> that also handles <code>_NN_chapter-slug</code> suffixes.</p>
+</li>
+<li>
+<p><strong>Repeated-phrase detector (Theme 5), filename-slug stripper (Theme 8), and sigh-tag scrubber (Theme 9) all live on the existing <code>_strip_duplicate_openers</code> / <code>_normalize_fish_speech_punct</code> post-refine layer.</strong> No new architectural surface — these are deterministic guards in the same idiom as the existing duplicate-opener and Fish-tag whitelist code.</p>
+</li>
+<li>
+<p><strong>Out of scope:</strong> pinning <code>pydantic-ai</code>, pydub/audioop speculation (verify-don't-act — production audio works today; one-line <code>python -c "import pydub; from pydub import AudioSegment"</code> is the only check needed), bookend-audio caching (no cache exists; nothing to invalidate).</p>
+</li>
+<li>
+<p><strong>Theme 10 (chronology drift, Babbage placement) is a critic-prompt nudge, not an algorithmic fix.</strong> Add a one-line "preserve source-text chronology of named historical figures" item to the lecture critic prompt. Cheap, low-risk; refine loop owns it.</p>
+</li>
+<li>
+<p><strong>Theme 11 (intra-passage verbal connectives) folds into the writer prompt, not the critic.</strong> A "use connective phrases between consecutive sentences within a passage" sentence in <code>default.yaml</code>/<code>book_voice.yaml</code> is enough; flagging missing connectives in the critic would over-trigger and regress book voice.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>The work decomposes into five layers, each independently testable. Execution order matters because layer 5 (pipeline.py wiring) is load-bearing — without it, the YAML sub-trees added in layer 1 are silently dropped.</p>
+<p><strong>Layer 1 — Hydra config sub-trees (<code>swanki/conf/models/fish_speech*.yaml</code>).</strong> Add three nested groups under <code>models.tts</code>: <code>preprocessor</code> (acronym/word pronunciation table, sigh-tag scrubber toggles), <code>chunking</code> (<code>max_chars</code>, <code>min_chars</code>, <code>paragraph_priority</code>), <code>postprocessor</code> (<code>gain_match_target_dbfs</code>, <code>chunk_pause_ms</code>, <code>chunk_tail_trim_ms</code>, <code>chunk_crossfade_ms</code>). Base <code>fish_speech.yaml</code> carries empty/default sub-trees; <code>fish_speech_hamming.yaml</code> overrides only the pronunciation table. Audrey/Bechtel variants get the empty skeleton so the merge shape is uniform.</p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token comment"># swanki/conf/models/fish_speech.yaml (illustrative shape)</span>
+<span class="token key atrule">tts</span><span class="token punctuation">:</span>
+  <span class="token key atrule">provider</span><span class="token punctuation">:</span> fish_speech
+  <span class="token key atrule">server_url</span><span class="token punctuation">:</span> http<span class="token punctuation">:</span>//localhost<span class="token punctuation">:</span><span class="token number">8080</span>
+  <span class="token key atrule">reference_id</span><span class="token punctuation">:</span> british<span class="token punctuation">-</span>prof
+  <span class="token key atrule">preprocessor</span><span class="token punctuation">:</span>
+    <span class="token key atrule">pronunciations</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token punctuation">}</span>      <span class="token comment"># per-paper variants fill this</span>
+    <span class="token key atrule">strip_forbidden_tags</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">chunking</span><span class="token punctuation">:</span>
+    <span class="token key atrule">max_chars</span><span class="token punctuation">:</span> <span class="token number">700</span>
+    <span class="token key atrule">paragraph_priority</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">postprocessor</span><span class="token punctuation">:</span>
+    <span class="token key atrule">gain_match_target_dbfs</span><span class="token punctuation">:</span> <span class="token number">-25.0</span>
+    <span class="token key atrule">chunk_pause_ms</span><span class="token punctuation">:</span> <span class="token number">700</span>
+    <span class="token key atrule">chunk_crossfade_ms</span><span class="token punctuation">:</span> <span class="token number">50</span>
+</code></pre>
+<p><strong>Layer 2 — pipeline.py wiring (<code>swanki/pipeline/pipeline.py:1902-1908</code>).</strong> The flat-listed dict only forwards five hand-named keys; nested sub-trees would be silently dropped. Replace with a single <code>OmegaConf.to_container(tts_config, resolve=True)</code> call (or equivalent), then build <code>tts_kwargs</code> by merging in the three sub-trees as nested dicts. This is the load-bearing edit — without it, layer 1 has no effect.</p>
+<p><strong>Layer 3 — chunker and audio assembly (<code>swanki/audio/_common.py</code>).</strong> Tighten <code>chunk_text_paragraphs</code> to accept <code>max_chars</code> (default 700) and add a within-paragraph sentence-fallback branch when a single paragraph exceeds the cap. Wire <code>postprocessor</code> knobs (<code>gain_match_target_dbfs</code>, <code>chunk_pause_ms</code>, <code>chunk_crossfade_ms</code>) through to <code>combine_audio_with_section_pauses</code> so they become test-reachable; do NOT touch the <code>tail_buffer_ms=350</code> constant at line 830. Add deterministic post-refine scrubbers in the <code>_normalize_fish_speech_punct</code> neighborhood: a sigh/breath tag scrubber (Theme 9) that strips any tag not on the existing whitelist, a repeated-phrase detector (Theme 5) that removes consecutive near-duplicates above a similarity threshold, and a filename-slug stripper (Theme 8) called on every site identified by the grep pass. Extend <code>humanize_citation_key</code> in <code>swanki/utils/formatting.py:184</code> to handle <code>_NN_chapter-slug</code> suffixes (zero-padded chapter number -> "chapter three", slug -> spaces).</p>
+<p><strong>Layer 4 — writer prompts and critic dimensions.</strong> In <code>swanki/conf/prompts/default.yaml</code> and <code>book_voice.yaml</code>, add: (a) one sentence requiring a bridging opener for every section after the first (Theme 12); (b) one sentence about intra-passage verbal connectives (Theme 11); (c) one critic-prompt line preserving source-text chronology of named figures (Theme 10). In <code>swanki/models/cards.py:1352</code>, extend <code>LectureTranscriptFeedback</code> with <code>bridge_quality: bool</code> and <code>repeated_phrase: bool</code> dimensions plus matching critic-prompt items. The refiner already whitelists first-person framings; the new dimensions inherit that contract — verify by reading the existing whitelist code path before editing the critic prompt. Use <code>model_validate(dump | {...})</code> to construct any update copies (Pydantic 2 <code>model_copy(update=...)</code> does not re-run validators).</p>
+<p><strong>Layer 5 — <code>lecture.py</code> post-refine sequencing.</strong> The deterministic scrubbers added in layer 3 must run AFTER refine and BEFORE TTS — same insertion point as <code>_strip_duplicate_openers</code> (<code>swanki/audio/lecture.py:117</code>). Order: duplicate-opener -> repeated-phrase -> slug-stripper -> sigh-tag -> Fish-tag normalization. No new public surface; just call sites.</p>
+<p><strong>Test layer.</strong> Fix <code>tests/test_audio_common.py:351,375</code> to assert <code>[pause]</code>. Add coverage for the previously-untested <code>combine_audio_with_section_pauses</code> parameters (<code>gain_match_target_dbfs</code>, <code>chunk_pause_ms</code>, <code>chunk_tail_trim_ms</code>, <code>chunk_crossfade_ms</code> > 0). Add chunker tests for <code>max_chars=700</code> and the in-paragraph fallback. Add tests for the slug stripper, repeated-phrase detector, and sigh-tag scrubber. Add a critic test for <code>bridge_quality</code> and a refiner test confirming the first-person whitelist still wins ("I think", "in my view", "we will see" survive a regenerate cycle).</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>Reverting <code>[pause]</code> -> <code>[long pause]</code> re-introduces Theme 9.</strong> The two stale test assertions look like the source of truth, but they have been wrong since 2026-04-26. The dendron entry <code>swanki.audio._common#20260426...</code> is the authority. Fix the tests; production is right.</p>
+</li>
+<li>
+<p><strong><code>tts_kwargs</code> at <code>swanki/pipeline/pipeline.py:1902-1908</code> is a flat hand-listed dict.</strong> Adding nested sub-trees to YAML without editing this site means they get silently dropped — no error, no warning, audio quality just doesn't change. Layer 5 of the layer-stack must precede or co-merge with the YAML edits. This is the single load-bearing edit.</p>
+</li>
+<li>
+<p><strong>Hydra config groups don't auto-merge across variants.</strong> <code>book_voice.yaml</code> duplicates <code>default.yaml</code>'s schema; <code>fish_speech_hamming.yaml</code> duplicates <code>fish_speech.yaml</code>'s schema. Adding a sub-tree to the base file does NOT propagate — each per-paper variant must mirror the new sub-tree skeleton or Hydra's merge will leave gaps.</p>
+</li>
+<li>
+<p><strong><code>OmegaConf.DictConfig</code> is not a <code>dict</code>.</strong> Passing it directly to a Pydantic model constructor or to <code>**kwargs</code> works in some places and silently misbehaves in others. Convert once at the pipeline.py build site with <code>OmegaConf.to_container(tts_config, resolve=True)</code> before doing any dict construction or pydantic validation.</p>
+</li>
+<li>
+<p><strong>Pydantic 2 <code>model_copy(update=...)</code> does not re-run validators.</strong> When constructing modified <code>LectureTranscriptFeedback</code> instances (e.g., in a test or refine helper), use <code>model_validate(instance.model_dump() | {...})</code> instead. Otherwise constraints on the new <code>bridge_quality</code>/<code>repeated_phrase</code> fields silently slip through.</p>
+</li>
+<li>
+<p><strong><code>generate_bookend_audio</code> does NOT cache.</strong> Bookend audio is regenerated every run, so changing <code>humanize_citation_key</code> takes effect on the very next pipeline invocation — no cache invalidation step needed. (The trap is the inverse: assuming a cache exists and writing invalidation code that does nothing.)</p>
+</li>
+<li>
+<p><strong>First-person book voice must survive every refine cycle.</strong> The Apr-30 critic + refiner whitelist ("I think", "in my view", "we will see") is the only thing keeping Hamming's voice from being normalized into third-person lecture style. New critic dimensions (<code>bridge_quality</code>, <code>repeated_phrase</code>) and new writer prompt lines must not introduce instructions that conflict with the whitelist. Read <code>swanki/audio/lecture.py</code> whitelist code before editing prompts.</p>
+</li>
+<li>
+<p><strong><code>tail_buffer_ms=350</code> at <code>swanki/audio/_common.py:830</code> is empirically tuned.</strong> v7=0 clipped, v8=150 clipped, v9=350 clean. Don't "round" or "simplify" it. The deliberator concluded Theme 1 is downstream of Theme 4; the chunker fix should obviate the urge to touch this.</p>
+</li>
+<li>
+<p><strong>Fish-tag whitelist is small and load-bearing.</strong> Allowed: <code>[pause]</code>, <code>[short pause]</code>, <code>[long pause]</code> (section boundaries only), <code>[emphasis]</code>, <code>[excited]</code>, <code>[delight]</code>, <code>[gasp]</code>, <code>[laughing tone]</code>, <code>[chuckle]</code>, <code>[amused]</code>, <code>[thoughtful]</code>, <code>[curious]</code>, <code>[serious]</code>, <code>[sincere]</code>. The new sigh-tag scrubber must use this exact list as its allowlist — anything else (including hallucinated <code>[inhale]</code>, <code>[exhale]</code>, <code>[sigh]</code>, <code>[clearing throat]</code>) gets stripped.</p>
+</li>
+<li>
+<p><strong>pydub on Python 3.13 is a verify-don't-act item.</strong> Production audio works today. One-line check (<code>python -c "from pydub import AudioSegment; AudioSegment.silent(100)"</code>) is sufficient; do not preemptively pin or upgrade.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><code>pytest tests/test_audio_common.py tests/test_audio_lecture.py tests/test_formatting.py</code> — all green, including the corrected <code>[pause]</code> assertions and the new coverage.</li>
+<li><code>python -c "from pydub import AudioSegment; AudioSegment.silent(100)"</code> — confirms pydub still operational on the workstation Python.</li>
+<li><code>bash /scratch/hammingArtDoingScience2020/rerun_hamming_lectures.sh</code> — regenerate all Hamming chapter lectures with the new chunker, post-refine guards, and pronunciation overrides.</li>
+<li><code>bash scripts/abs_refresh.sh hammingArtDoingScience2020</code> — push regenerated mp3s to BookPlayer (uses the Apr-25 stale-mp3 replacement path, so phantom chapters won't recur).</li>
+<li>Re-listen against the original 33 BookPlayer bookmarks. Per theme, confirm:
+<ul>
+<li>Theme 1 (edge cutoffs): no perceived clipping at chunk boundaries.</li>
+<li>Theme 2 (volume jumps): no sharp level changes at chunk starts.</li>
+<li>Theme 4 (droning tail): chunks feel finite; no "running on" past the natural close of a thought.</li>
+<li>Theme 6 (SAR): pronounced as "sar", not "say R".</li>
+<li>Theme 7 (Decisively): single-word glitch resolved.</li>
+<li>Theme 8 (filename slug): chapter intros read "Chapter three, history of computers and hardware", never the raw slug.</li>
+<li>Theme 12 (transitions): chapter 2 "space and time" pivot has a bridging sentence; no other section opens cold.</li>
+</ul>
+</li>
+<li>Spot-check one non-Hamming paper's lecture audio (e.g., Audrey or Bechtel) to confirm the first-person book voice still survives the new critic dimensions.</li>
+<li><code>git grep -n "long pause" swanki/</code> — should match only legitimate usage (section boundaries), not the deprecated chunk-pause path.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/i44v48wcnt2q1wfgxgsd50y">Plan - Hamming Lecture Audio Quality Fixes (superseded)</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

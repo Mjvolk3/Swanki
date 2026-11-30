@@ -1,0 +1,23 @@
+<h1 id="16"><a aria-hidden="true" class="anchor-heading icon-link" href="#16"></a>16</h1>
+<h2 id="20260415"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260415"></a>2026.04.15</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> Distribute Fish Speech audio across multiple GPU servers via round-robin discovery and a parallel chunk helper <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Flatten lecture chunks into one job list and dispatch in parallel for Fish Speech <a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Flatten reading chunks into one job list and dispatch in parallel for Fish Speech <a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Flatten summary chunks into one job list and dispatch in parallel for Fish Speech <a href="/Dendron-Template/notes/3efb827648a14ff3aac6e6a">Summary</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Add content_key to the pipeline and parallelize card audio across Fish Speech servers <a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Bundle Zotero uploads into a single zip per run and harden item lookup plus upload timeouts <a href="/Dendron-Template/notes/86je3irxsdghpon5i5ffqaz">Zotero</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Forward content_key from the CLI into the pipeline <a href="/Dendron-Template/notes/p13m2d07as85clv11lsvtrl">__main__</a></li>
+</ul>
+<h2 id="20260416"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260416"></a>2026.04.16</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> Replace 200ms chunk crossfade with direct concat and add <code>append_chunk_pause</code>, <code>write_chunk_manifest</code>, and <code>restitch_from_chunks</code> helpers <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Retain lecture chunks under <code>lecture_chunks/</code> with manifest for surgical re-TTS <a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Retain reading chunks under <code>reading_chunks/</code> with manifest for surgical re-TTS <a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Retain summary chunks under <code>summary_chunks/</code> with manifest for surgical re-TTS <a href="/Dendron-Template/notes/3efb827648a14ff3aac6e6a">Summary</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Retain card chunks under <code>card_chunks/</code> with per-card manifest to avoid parallel-write races <a href="/Dendron-Template/notes/eec275051e774ac494ab386">Card</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Re-export <code>restitch_from_chunks</code> from the audio package so callers can rebuild from a manifest <a href="/Dendron-Template/notes/9ccq60vkv7h3uenaxf7yfl9">Init</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Audio chunk retention and pause-based transitions plan executed end-to-end via worktree (PR #2 merged) <a href="/Dendron-Template/notes/c1eh2i5g0lv3i5dnidacljq">Audio Chunk Retention and Pause-Based Transitions</a></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Switch generated per-paper run script defaults to <code>audio=all anki=default</code> to match gilahyper conventions <a href="/Dendron-Template/notes/joluv8aovvanvchzp4meheg">Zotero_paper_import</a></li>
+<li class="task-list-item"><input type="checkbox" disabled> Open-source pipeline plan: replace Mathpix + OpenAI with MinerU + Gemma 4 via vLLM, single-GPU and multi-GPU modes <a href="/Dendron-Template/notes/liewxsi9yx6jrg7sf66mius">Open-Source Pipeline - MinerU OCR + Gemma 4 LLM</a></li>
+</ul>

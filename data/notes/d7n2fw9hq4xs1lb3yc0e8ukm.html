@@ -1,0 +1,111 @@
+<h1 id="mermaid"><a aria-hidden="true" class="anchor-heading icon-link" href="#mermaid"></a>Mermaid</h1>
+<h2 id="20261006---emitter--renderer-with-a-fixed-visual-grammar"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261006---emitter--renderer-with-a-fixed-visual-grammar"></a>2026.10.06 - Emitter + renderer with a fixed visual grammar</h2>
+<p>Turns a <a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a> into <code>flowchart TD</code> Mermaid and
+renders it through <code>mmdc</code> (mermaid-cli 11.12 from the nvm node 18 install,
+which bundles KaTeX). Style follows the torchcell conventions in
+<code>torchcell/notes/torchcell.models.equivariant_cell_graph_transformer.mermaid.colors.md</code>:
+<code>theme: base</code>, Arial, semantic <code>classDef</code> names, draw.io pastel fills with
+darkened borders, <code>--></code> for real flow and <code>-.-></code> for implicit relations,
+one KaTeX block per label with <code>\textsf{}</code> words and triple-backslash row
+breaks.</p>
+<p>Grammar (also in the module docstring):</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>kind</th><th>shape</th><th>fill / stroke</th></tr></thead><tbody><tr><td>gene</td><td>rectangle</td><td><code>#FFF2CC</code> / <code>#BCA04C</code></td></tr><tr><td>tf</td><td>circle</td><td><code>#FFE6CC</code> / <code>#BD8800</code></td></tr><tr><td>protein</td><td>rounded box</td><td><code>#E1D5E7</code> / <code>#846592</code></td></tr><tr><td>enzyme</td><td>trapezoid</td><td><code>#CAB8D4</code> / <code>#6E5479</code> (purple secondary; added for the biochemistry books, where catalysis is the point)</td></tr><tr><td>metabolite</td><td>hexagon</td><td><code>#DAE8FC</code> / <code>#5F7DA8</code></td></tr><tr><td>process</td><td>stadium</td><td><code>#F8CECC</code> / <code>#A24A46</code></td></tr><tr><td>condition</td><td>parallelogram</td><td><code>#F5F5F5</code> / <code>#5A5A5A</code></td></tr><tr><td>structure</td><td>subroutine</td><td><code>#D5E8D4</code> / <code>#729E5A</code></td></tr></tbody></table>
+<p>Edges: promotes <code>--></code>, inhibits <code>--x</code>, converts <code>==></code>, binds <code>---</code>,
+indirect <code>-.-></code>.</p>
+<p>Decisions worth keeping:</p>
+<ul>
+<li><strong>Legend inside the image.</strong> The user asked that the interaction language be
+defined in the added image. A separate <code>flowchart LR</code> legend covering only
+the kinds used is rendered and stacked under the diagram with Pillow.
+Legend swatches are chained with invisible <code>~~~</code> links; without them
+unconnected nodes stack vertically even under <code>LR</code>.</li>
+<li><strong><code>edgeLabelBackground: #ffffff</code>.</strong> Mermaid's base theme paints edge labels
+lavender, which clashed with the palette on the first render.</li>
+<li><strong>Math stays serif.</strong> mermaid emits MathML in Chromium, so <code>\textsf{}</code> is
+ignored and KaTeX labels render in the browser's math font. Accepted: it
+matches torchcell's math figures.</li>
+<li><strong>KaTeX safety net (same day).</strong> The user flagged a Kuchel diagram with
+<code>K_R</code> / <code>K_T</code> as literal underscores on edge labels: "selective usage of
+latex ... creates extra cognitive load on the learner". Two fixes:
+<code>ConceptEdge.math</code> exists now, and <code>node_label</code> / <code>edge_label</code> auto-wrap
+any plain label matching <code>_MATH_SMELL</code> (<code>_ ^ \ $ &#x3C; > = ⁻ ⁺</code> or a Greek
+letter) into one KaTeX block, words in <code>\textsf{}</code>, symbols verbatim.
+<code>tex_sanitize</code> maps <code>&#x3C;</code>/<code>></code> to <code>\lt</code>/<code>\gt</code> (mermaid HTML-escapes them
+before KaTeX sees them, producing <code>&#x26;lt;</code> parse errors) and Unicode Greek to
+LaTeX commands (KaTeX rejects raw <code>β</code>). Bare single-letter variables
+("free ligand X") do not smell and still need the model to move them into
+<code>math</code>; that is the <code>--math-pass</code> in <a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a>.</li>
+<li><code>render_concept_graph</code> creates <code>dest.parent</code>; the first dry run died on
+<code>canvas.save</code> because only the temp dir existed.</li>
+<li>Puppeteer runs with <code>--no-sandbox</code> via a per-call config file so it works
+under SLURM/containers too.</li>
+</ul>
+<h2 id="20261116---v2-emitter-and-a-two-row-key"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261116---v2-emitter-and-a-two-row-key"></a>2026.11.16 - v2 emitter and a two-row key</h2>
+<p><code>NODE_STYLE</code> / <code>EDGE_ARROW</code> follow the v2 tables: metabolite is a stadium,
+process a hexagon, stimulus a flag, complex a framed box; <code>catalyzes</code> is
+<code>--o</code>; <code>converts</code> is a plain <code>--></code> (no thick arrow); gene labels are italic.
+The key names the cross head "inhibits (⊣)".</p>
+<p>The key is now two flowcharts (node row, edge row) stacked under the rule.
+In a single flowchart the edge swatches inherited the node row's ranks: lines
+bent and the label sat on the arrowhead, hiding the inhibition cross. Edge
+swatches are also drawn three ranks long so the head stands clear.</p>
+<p><code>render_mermaid_png</code> puts mmdc's own directory on <code>PATH</code>: mmdc is an
+<code>env node</code> script and the nvm bin dir is absent under SLURM, where the stage
+would otherwise have failed open on every card.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a></li>
+<li><a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a></li>
+<li><a href="/Dendron-Template/notes/9m3tqx7kc2vp5hw8rn1ld0fa">Concept Graph Design Language v2 Rollout</a></li>
+</ul>

@@ -1,0 +1,10 @@
+<h1 id="book_solution_pack"><a aria-hidden="true" class="anchor-heading icon-link" href="#book_solution_pack"></a>Book_solution_pack</h1>
+<h2 id="20260529---pack-a-chapter-when-solutions-live-in-a-separate-manual"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260529---pack-a-chapter-when-solutions-live-in-a-separate-manual"></a>2026.05.29 - Pack a chapter when solutions live in a SEPARATE manual</h2>
+<p>Packs one chapter for solution_manual mode when the worked solutions are NOT back-of-book pages of the chapter's own source but live in a SEPARATE solution-manual PDF (Bishop-style). Concatenates an already-extracted chapter PDF (body + end-of-chapter Exercises, via <code>qpdf</code> slice) with the page slice of the separate solutions manual covering that chapter's solutions (via <code>pdfunite</code>). The slice should be the SMALLEST inclusive 1-indexed range covering this chapter — extra pages only inflate OCR cost and the LLM context window; neighboring chapters' blocks on a boundary page are tolerated because enumeration/pairing keys on book problem IDs.</p>
+<p>Sibling of <code>scripts/schaum_chapter_pack.py</code>, which handles the other layout (solutions in back-of-book pages of the SAME source). The packed PDF is the input that <a href="/Dendron-Template/notes/fdrhn9xj7mabuv9r5olalvz">Problem Set Pipeline</a> Stage 3 LLM content-pairing consumes, with the statement/solution boundary detected by <code>_partition_statement_solution_regions</code> (review heading detection broadened in <a href="/Dendron-Template/notes/c0isilrgix01d6oyh5ytcvq">Section Classifier</a>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/fdrhn9xj7mabuv9r5olalvz">Problem Set Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/c0isilrgix01d6oyh5ytcvq">Section Classifier</a></li>
+</ul>

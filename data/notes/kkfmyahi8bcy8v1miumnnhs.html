@@ -1,0 +1,3 @@
+<h1 id="conftest"><a aria-hidden="true" class="anchor-heading icon-link" href="#conftest"></a>Conftest</h1>
+<h2 id="20260312---remove-mock_openai_client-fixture-for-pydantic-ai-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---remove-mock_openai_client-fixture-for-pydantic-ai-migration"></a>2026.03.12 - Remove mock_openai_client fixture for pydantic-ai migration</h2>
+<p>Removed the <code>mock_openai_client</code> pytest fixture that patched <code>openai.OpenAI</code>. No longer needed since all LLM calls now go through pydantic-ai agents which are mocked at the agent level in individual test files.</p>

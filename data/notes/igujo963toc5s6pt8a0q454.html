@@ -1,0 +1,483 @@
+<h1 id="9"><a aria-hidden="true" class="anchor-heading icon-link" href="#9"></a>9</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>All Audiobookshelf logic lives in <code>scripts/</code> as ten loosely-coupled files: nine Python scripts plus
+<code>scripts/abs_refresh.sh</code>, an 87-line bash orchestrator that a live cron entry runs every 5 minutes
+(<code>*/5 * * * * .../abs_refresh.sh</code>) and that the delivery subsystem (PR <code>#34</code>) shells out to via
+<code>AbsTarget</code>. The scripts grew organically and it shows:</p>
+<ul>
+<li><strong>Four HTTP stacks.</strong> requests (<code>abs_bookmarks.py</code>, <code>abs_clear_bookmarks.py</code>), httpx
+(<code>abs_set_chapter_titles.py</code>, <code>abs_clean_stale_chapters.py</code>), urllib (<code>abs_enrich_metadata.py</code>,
+<code>abs_setup_*.py</code>, <code>abs_sync_zotero_collections.py</code>), and raw curl for the library-scan step inside
+<code>abs_refresh.sh</code>. No retry anywhere; the curl scan fails silently.</li>
+<li><strong>Triplicated logic.</strong> <code>resolve_library()</code> is copy-pasted (<code>swanki_abs_sync.py:57</code>,
+<code>abs_enrich_metadata.py:75</code>), as is the citation-key fallback chain and the token loader.</li>
+<li><strong>No decision record.</strong> Four scripts (<code>abs_enrich_metadata.py</code>, <code>abs_setup_libraries.py</code>,
+<code>abs_setup_collections.py</code>, <code>abs_sync_zotero_collections.py</code>) have no dendron notes at all.</li>
+</ul>
+<p>Two operational problems motivate the build now:</p>
+<ol>
+<li><strong>Slow republish loop.</strong> The only path to land one regenerated chapter on ABS is the full 7-step
+refresh, ~20 minutes -- dominated by step 1's Zotero multi-projection repagination and zip
+downloads, not by ABS itself (the scan trigger is a cheap POST). A targeted path -- drop the
+local file, scan one library, fix that item's chapters, verify -- takes seconds.</li>
+<li><strong>Bookmark wipe is all-or-nothing.</strong> <code>abs_clear_bookmarks.py</code> clears every bookmark on an item.
+After a surgical chunk edit (<code>swanki/audio/comment_edit.py:edit_chunk</code>, PR <code>#41</code>), only the
+bookmarks inside the edited window are resolved; the rest should survive.</li>
+</ol>
+<p>This plan consolidates everything into a new <code>swanki/abs/</code> package: one <code>ABSClient</code>, the 7-step
+refresh as a module function, a fast targeted refresh, and a windowed bookmark wipe wired into the
+publish path. User decisions already made: <strong>windowed wipe-on-replace is the default</strong> (no
+timestamp-migration math -- bookmarks are ephemeral issue flags; the durable address is chunk-text
+content-match), and <strong>the migration is one-pass</strong> (all ~10 scripts move now, becoming thin shims or
+deleted). The shim precedent is exact: <code>scripts/_swanki_zotero_artifacts.py</code> is already a re-export
+shim over <code>swanki/delivery/artifacts.py</code>.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/abs/__init__.py</code></td><td>NEW</td><td>Public API re-exports</td><td>n/a</td></tr><tr><td><code>swanki/abs/client.py</code></td><td>NEW</td><td>Single httpx <code>ABSClient</code>: token chain, retry, items, scan, chapters POST, bookmark DELETE</td><td>n/a</td></tr><tr><td><code>swanki/abs/projections.py</code></td><td>NEW</td><td>Pydantic projection models, <code>load_projections</code>, <code>resolve_library</code>, citation-key/classify/group_key routing</td><td>n/a</td></tr><tr><td><code>swanki/abs/sync.py</code></td><td>NEW</td><td>Zotero zip pull + idempotent <code>extract_audio</code> drop (from <code>swanki_abs_sync.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/libraries.py</code></td><td>NEW</td><td>Idempotent library ensure (from <code>abs_setup_libraries.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/collections.py</code></td><td>NEW</td><td>Zotero->ABS collection mirror, reconcile-don't-wipe (from <code>abs_sync_zotero_collections.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/metadata.py</code></td><td>NEW</td><td>Author + cover enrichment (from <code>abs_enrich_metadata.py</code>)</td><td>n/a</td></tr><tr><td><code>swanki/abs/chapters.py</code></td><td>NEW</td><td>Stale-chapter clean + retitle, merged (shared filename->content_key derivation)</td><td>n/a</td></tr><tr><td><code>swanki/abs/bookmarks.py</code></td><td>NEW</td><td><code>AbsBookmark</code>, <code>get_bookmarks</code>, <code>clear_bookmarks</code>, <code>clear_bookmarks_in_windows</code></td><td>n/a</td></tr><tr><td><code>swanki/abs/refresh.py</code></td><td>NEW</td><td><code>full_refresh</code> (7 steps, fcntl lock) + <code>targeted_refresh</code> (seconds-scale)</td><td>n/a</td></tr><tr><td><code>swanki/abs/__main__.py</code></td><td>NEW</td><td><code>python -m swanki.abs</code> CLI</td><td>n/a</td></tr><tr><td><code>scripts/abs_refresh.sh</code></td><td>MODIFY</td><td>Becomes exec shim to <code>python -m swanki.abs refresh "$@"</code></td><td>stable</td></tr><tr><td><code>scripts/abs_bookmarks.py</code></td><td>MODIFY</td><td>Becomes re-export shim (imported by <code>abs_clear_bookmarks.py</code> and the audio-fix skill)</td><td>stable</td></tr><tr><td><code>scripts/abs_clear_bookmarks.py</code></td><td>MODIFY</td><td>Becomes thin CLI shim; dry-run/<code>--yes</code> UX kept verbatim</td><td>stable rationale, superseded mechanism</td></tr><tr><td><code>swanki/delivery/targets/abs.py</code></td><td>MODIFY</td><td><code>AbsTarget.refresh</code> calls <code>swanki.abs.refresh.full_refresh(wait=True)</code>, not subprocess</td><td>stable</td></tr><tr><td><code>pyproject.toml</code></td><td>MODIFY</td><td>Declare httpx (direct import today in <code>swanki/audio/_common.py</code>, <code>swanki/sync/zotero.py</code>; only transitive)</td><td>n/a</td></tr><tr><td><code>.claude/skills/audio-fix-from-annotations/SKILL.md</code></td><td>MODIFY</td><td>Opportunistic: point steps at <code>python -m swanki.abs</code>; shims mean nothing breaks if skipped</td><td>stable</td></tr><tr><td><code>scripts/swanki_abs_sync.py</code></td><td>DELETE</td><td>Absorbed into <code>swanki/abs/sync.py</code>; referenced only by <code>abs_refresh.sh</code></td><td>stable</td></tr><tr><td><code>scripts/abs_setup_libraries.py</code></td><td>DELETE</td><td>Absorbed into <code>libraries.py</code>; referenced only by <code>abs_refresh.sh</code></td><td>undocumented</td></tr><tr><td><code>scripts/abs_setup_collections.py</code></td><td>DELETE</td><td>Referenced by nothing; reconcile behavior captured in module notes</td><td>undocumented</td></tr><tr><td><code>scripts/abs_sync_zotero_collections.py</code></td><td>DELETE</td><td>Absorbed into <code>collections.py</code></td><td>undocumented</td></tr><tr><td><code>scripts/abs_enrich_metadata.py</code></td><td>DELETE</td><td>Absorbed into <code>metadata.py</code></td><td>undocumented</td></tr><tr><td><code>scripts/abs_clean_stale_chapters.py</code></td><td>DELETE</td><td>Absorbed into <code>chapters.py</code></td><td>in-flux (04.30 suffix tolerance)</td></tr><tr><td><code>scripts/abs_set_chapter_titles.py</code></td><td>DELETE</td><td>Absorbed into <code>chapters.py</code></td><td>in-flux (05.14 bounds idempotency)</td></tr><tr><td><code>tests/test_abs_bookmarks.py</code></td><td>MODIFY</td><td>Re-point imports at <code>swanki.abs.bookmarks</code>; fixtures unchanged</td><td>n/a</td></tr><tr><td><code>tests/test_abs_client.py</code>, <code>_projections.py</code>, <code>_chapters.py</code>, <code>_sync.py</code>, <code>_refresh.py</code></td><td>NEW</td><td>Mocked-transport coverage per module</td><td>n/a</td></tr><tr><td><code>swanki/sync/zotero_client.py</code></td><td>REFERENCE</td><td>Retry pattern donor (<code>_is_retryable</code>, <code>with_zotero_retry</code>)</td><td>stable</td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>REFERENCE</td><td><code>chunk_time_window</code> (:1973), <code>chunk_time_window_abs</code> (:2033) -- window math donors</td><td>stable</td></tr><tr><td><code>swanki/audio/comment_edit.py</code></td><td>REFERENCE</td><td><code>edit_chunk</code> returns NEW-timeline window (:285-308) -- the old-window trap</td><td>stable</td></tr><tr><td><code>swanki/delivery/__main__.py</code></td><td>REFERENCE</td><td><code>finalize-abs</code> subcommand (:71-72, :102) must keep working unchanged</td><td>stable</td></tr><tr><td><code>scripts/swanki_finalize_abs.sbatch</code>, <code>scripts/swanki_job.sbatch</code></td><td>REFERENCE</td><td>ABS_DIRTY marker + singleton finalizer; untouched</td><td>stable</td></tr><tr><td><code>swanki/delivery/artifacts.py</code></td><td>REFERENCE</td><td>Newest-artifact-per-content-prefix selection, reused by targeted refresh</td><td>stable</td></tr><tr><td><code>scripts/_swanki_zotero_artifacts.py</code></td><td>REFERENCE</td><td>The shim precedent to copy</td><td>stable</td></tr><tr><td><code>~/Documents/projects/infra/abs/projections.yml</code></td><td>REFERENCE</td><td>External routing config; stays outside the repo and outside Hydra</td><td>stable</td></tr><tr><td><code>scripts/publish_regen_to_abs.sh</code> (+3 sibling one-shot publish scripts)</td><td>REFERENCE</td><td>Historical one-shots; keep working through the <code>abs_refresh.sh</code> shim, otherwise untouched</td><td>n/a</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li><strong>One httpx <code>ABSClient</code> with the zotero-client retry pattern.</strong> Every ABS HTTP call goes through
+<code>client.py</code>: <code>httpx.Client(timeout=httpx.Timeout(180, connect=60))</code>, bounded exponential backoff
+on <code>httpx.TimeoutException</code>/<code>TransportError</code>/5xx, 404 terminal -- the exact classifier shape of
+<code>swanki/sync/zotero_client.py:_is_retryable</code>. Rejected: keeping requests (perpetuates the
+4-stack fragmentation) and per-module sessions or a <code>_common.py</code> (the client IS the common layer).</li>
+<li><strong>Orchestration lives in <code>swanki/abs/refresh.py</code>, not in delivery.</strong> <code>AbsTarget</code> stays a thin
+<code>SyncTarget</code> protocol adapter calling <code>full_refresh(wait=True)</code>. Rejected: moving the 7-step
+pipeline into <code>swanki/delivery/targets/abs.py</code> -- delivery is a consumer of ABS capability
+(PR <code>#34</code> is merged and stable), not the owner of ABS internals; the cron path and the audio-fix
+skill need the same orchestration without delivery in the loop.</li>
+<li><strong><code>scripts/abs_refresh.sh</code> survives as an exec shim.</strong> The live crontab fires it every 5 minutes,
+four legacy publish scripts and the audio-fix skill reference it. A ~10-line
+<code>exec python -m swanki.abs refresh "$@"</code> shim makes the cutover atomic without touching crontab.
+Rejected: deleting it and editing crontab (couples a code merge to live-box state).</li>
+<li><strong>The lock moves into Python: <code>fcntl.flock</code> on the same <code>/tmp/abs-refresh.lock</code>.</strong> <code>flock(1)</code> and
+<code>fcntl.flock</code> are the same syscall on the same file, so during any mixed window an in-flight bash
+run and a module run still exclude each other; the bash shim carries no lock of its own.
+Non-blocking mode catches <code>BlockingIOError</code> and returns skipped -- a narrow, justified exception
+per the <code>with_zotero_retry</code> precedent; everything else still fails fast. Rejected: the <code>filelock</code>
+package (new dependency for one fcntl call) and keeping the lock in bash (the module must be
+callable without the shim).</li>
+<li><strong>Windowed bookmark wipe runs at publish time in <code>swanki/abs/bookmarks.py</code>, never inside
+<code>edit_chunk</code>.</strong> API: <code>clear_bookmarks_in_windows(citation_key, windows)</code>, windows in item-global
+seconds. Rejected: wiping from <code>swanki/audio/comment_edit.py</code> -- (a) layering: <code>swanki/audio/</code>
+must not talk to the ABS server; (b) timing: <code>edit_chunk</code> runs before the new audio lands on ABS,
+so wiping there destroys bookmarks while the old audio is still live, and a failed publish would
+orphan the wipe.</li>
+<li><strong>Windows are computed on the OLD timeline with item-global offsets.</strong> <code>edit_chunk</code> returns the
+chunk's NEW <code>(start_ms, end_ms)</code> while existing bookmarks sit on the old timeline, and bookmark
+<code>time</code> is item-global where chunk windows are per-file (traps and mechanics: Gotchas 1-2 and the
+Approach snippet). Rejected: timestamp migration of surviving bookmarks (explicit prior user
+decision -- clear-and-re-mark).</li>
+<li><strong>Targeted refresh is drop + scan + per-item chapter fix-up + verify, sourced from local disk.</strong>
+It skips steps 1-6 of the full refresh -- the ~20-minute cost is Zotero repagination, which the
+local-artifact source (delivery plan 2026.06.04 decision 1) makes unnecessary. It is NOT
+scan-only: a republished file has a new <code>-&#x3C;TS>-&#x3C;hash></code> name, so the item's chapters point at a
+deleted file until stale-clean + retitle run for that item. Rejected: relying on the 5-minute
+cron to fix chapters eventually (leaves the item broken in Prologue for up to a cycle, and the
+cron path is non-blocking so it can skip).</li>
+<li><strong><code>chapters.py</code> merges stale-clean and retitle.</strong> Both scripts share the filename->content_key
+derivation (<code>content_key_from_filename</code> stripping <code>-{summary,reading,lecture}-&#x3C;TS>-&#x3C;hash>.&#x3C;ext></code>),
+the suffix-tolerance rule for manually-set titles (04.30 note), and the 0.5s bounds-drift
+idempotency check (05.14 note). The sqlite-read / API-write split is preserved: read state from
+<code>absdatabase.sqlite</code> (<code>ABS_DB</code> env), write only via the API so ABS's in-memory state updates
+without a restart.</li>
+<li><strong><code>projections.py</code> is the single home for routing.</strong> <code>resolve_library</code> and the citation-key
+fallback chain (<code>data.citationKey</code> -> <code>"Citation Key:"</code> regex on <code>extra</code> -> Zotero item key),
+each currently duplicated, become one function apiece with pydantic models for projection
+entries. <code>projections.yml</code> stays external at <code>~/Documents/projects/infra/abs/projections.yml</code>
+(delivery plan decision 7) -- every entry point takes a <code>projections_path</code> with that expanduser
+default; tests pass fixture YAML. Rejected: Hydra-izing it (server routing is infra, not
+pipeline config).</li>
+<li><strong>Token chain is one function: <code>ABS_API_TOKEN_FILE</code> -> <code>ABS_API_TOKEN</code> -> default path, with
+<code>expanduser()</code> before read.</strong> Today only <code>abs_enrich_metadata.py</code> honors the env-var fallback
+and not every script expands <code>~</code>; unifying removes a class of works-on-one-box bugs.</li>
+<li><strong>One-pass migration with reference-verified dispositions.</strong> Seven scripts are deleted
+(referenced only by <code>abs_refresh.sh</code> itself, or by nothing); three files become shims because
+live consumers exist (named per-row in the Relevant Files table). Rejected: incremental
+migration (each partial state needs its own shim story; no consumer blocks one pass).</li>
+<li><strong>Declare httpx in <code>pyproject.toml</code>.</strong> The swanki env already resolves httpx 0.28.1, but
+pyproject declares only <code>requests</code> (line 37) -- httpx arrives transitively via pyzotero while
+two swanki modules already import it directly. Pin <code>httpx>=0.28</code>. Drop <code>requests</code> only if
+nothing else in the repo uses it after migration; otherwise leave it.</li>
+<li><strong>Deleted scripts' behavior becomes module documentation.</strong> Four of the seven have no dendron
+notes; their load-bearing quirks (idempotency rules, silent skip of folders with no
+citation-key match, reconcile-don't-wipe collections) get captured in the new <code>swanki.abs.*</code>
+module notes as the durable record.</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><strong>Order of work</strong> -- bottom-up, so each layer is testable before its consumers move:</p>
+<ol>
+<li><code>client.py</code> + <code>projections.py</code> (the shared substrate).</li>
+<li>Leaf modules <code>sync.py</code>, <code>libraries.py</code>, <code>collections.py</code>, <code>metadata.py</code>, <code>chapters.py</code>,
+<code>bookmarks.py</code> -- each a near-verbatim port of its script's logic onto <code>ABSClient</code>, preserving
+idempotency checks exactly.</li>
+<li><code>refresh.py</code> + <code>__main__.py</code>.</li>
+<li>The cutover commit: shim <code>abs_refresh.sh</code>, shim <code>abs_bookmarks.py</code>/<code>abs_clear_bookmarks.py</code>,
+rewire <code>AbsTarget</code>, delete the seven scripts -- module landing and shim swap in the SAME commit,
+because the cron fires every 5 minutes and any window where <code>abs_refresh.sh</code> calls deleted
+scripts is a live breakage.</li>
+<li>Targeted refresh + windowed wipe end-to-end against a real regenerated chapter.</li>
+<li>Module dendron notes (capturing deleted-script behavior) + opportunistic skill doc updates.</li>
+</ol>
+<p><strong>Client and projections.</strong> <code>ABSClient</code> holds the base URL (<code>ABS_URL</code> env, default
+<code>https://abs.michaelvolk.dev</code>), the token chain, one <code>httpx.Client</code>, and typed methods for the
+small ABS surface actually used: <code>GET /api/libraries</code>, <code>GET /api/libraries/{id}/items</code>,
+<code>GET /api/items/{id}?expanded=1</code>, author PATCH, <code>POST /api/items/{id}/chapters</code>,
+<code>POST /api/libraries/{id}/scan</code>, <code>GET /api/me</code> (bookmarks),
+<code>DELETE /api/me/item/{id}/bookmark/{time}</code>. The retry wrapper is a port of <code>with_zotero_retry</code>
+with an httpx-only classifier. <code>projections.py</code> models the YAML (<code>push_audio</code>/<code>push_anki</code>, Zotero
+library + tag, <code>audiotypes</code>) and exposes <code>resolve_library</code>, <code>citation_key</code>, <code>classify</code>,
+<code>group_key</code> -- consumed by sync, collections, and metadata so the duplicated copies collapse.</p>
+<p><strong>Refresh.</strong> <code>full_refresh(wait: bool, projections_path: Path = DEFAULT)</code> reproduces the 7 steps of
+<code>abs_refresh.sh</code> as function calls: zip pull, ensure libraries, mirror collections, enrich
+metadata, clean stale chapters, set chapter titles, scan all libraries. Step 7's unretried inline
+curl becomes <code>client.scan_library()</code> -- typed, retried, errors propagate instead of vanishing. The
+fcntl lock wraps the whole function; <code>wait=False</code> returns a skipped status on <code>BlockingIOError</code>
+(cron semantics), <code>wait=True</code> blocks (delivery semantics). The function is environment-agnostic --
+bash-drainer, SLURM finalizer, cron shim, and interactive use all call the same API.</p>
+<p><code>targeted_refresh(citation_key, output_dir, projections_path=DEFAULT)</code>: select newest artifacts via
+<code>swanki/delivery/artifacts.py</code>, route through <code>projections.py</code> to find EVERY projection carrying
+the item (fan out -- an item can live in several projection libraries), drop the mp3 into each
+<code>{abs_root}/{projection}/Swanki-{Kind}-{Audiotype}/{group}/</code> dir using the same
+replace-stale-same-<code>(key, audio_type)</code> rule as <code>sync.extract_audio</code>, scan only the affected
+libraries, run the per-item chapter fix-up (stale-clean + retitle for that one item), then verify
+by polling the item until its <code>audioFiles</code> list the new filename. Seconds, not ~20 minutes.</p>
+<p><strong>CLI.</strong> <code>python -m swanki.abs</code> mirrors the <code>python -m swanki.delivery</code> precedent:
+<code>refresh [--wait]</code> (full, default non-blocking to match cron), <code>refresh --target &#x3C;citation_key> --output-dir &#x3C;dir></code> (targeted), <code>bookmarks --citation-key &#x3C;key></code> (list), and
+<code>clear-bookmarks --citation-key &#x3C;key> [--window START END]... [--yes]</code> (dry-run default). The
+<code>abs_refresh.sh</code> shim forwards <code>"$@"</code> so <code>--wait</code> keeps working for the four legacy scripts that
+pass it.</p>
+<p><strong>Windowed wipe and the publish path.</strong> The audio-fix-from-annotations skill (the caller) drives:
+it content-matches bookmarks to chunks, snapshots each target chunk's OLD window, runs
+<code>edit_chunk</code>, publishes via targeted refresh, then wipes. The subtle part is the window math --
+the one place a wrong sign or wrong timeline silently deletes the wrong bookmarks:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># BEFORE edit_chunk (which restitches and rewrites chunk_timeline.json):</span>
+old_start_ms<span class="token punctuation">,</span> old_end_ms <span class="token operator">=</span> chunk_time_window<span class="token punctuation">(</span>chunks_dir<span class="token punctuation">,</span> audio_type<span class="token punctuation">,</span> idx<span class="token punctuation">)</span>
+offset_ms <span class="token operator">=</span> <span class="token builtin">sum</span><span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>  <span class="token comment"># durations of ABS-item audio files preceding this chapter file</span>
+window <span class="token operator">=</span> <span class="token punctuation">(</span><span class="token punctuation">(</span>old_start_ms <span class="token operator">+</span> offset_ms<span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token number">1000</span><span class="token punctuation">,</span>
+          <span class="token punctuation">(</span>old_end_ms <span class="token operator">+</span> offset_ms<span class="token punctuation">)</span> <span class="token operator">/</span> <span class="token number">1000</span> <span class="token operator">+</span> pad_s<span class="token punctuation">)</span>  <span class="token comment"># pad forward: playhead lags the issue</span>
+result <span class="token operator">=</span> edit_chunk<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>   <span class="token comment"># result.start_ms/end_ms are NEW-timeline; never use for the wipe</span>
+targeted_refresh<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>      <span class="token comment"># new file lands on ABS</span>
+clear_bookmarks_in_windows<span class="token punctuation">(</span>citation_key<span class="token punctuation">,</span> <span class="token punctuation">[</span>window<span class="token punctuation">]</span><span class="token punctuation">)</span>  <span class="token comment"># only after publish succeeds</span>
+</code></pre>
+<p><code>clear_bookmarks_in_windows</code> filters <code>get_bookmarks(citation_key=...)</code> by <code>time_s</code> in-window and
+deletes via the client, keeping <code>abs_clear_bookmarks.py</code>'s UX verbatim: dry-run by default,
+<code>--yes</code> to delete, archive-bookmark-notes-first warning (deletion is irreversible). The whole-item
+clear remains the degenerate case (no windows = clear all), so the existing clear-and-re-mark
+workflow loses nothing.</p>
+<p><strong>Out of scope.</strong> Incremental/delta Zotero sync to speed up the FULL refresh (the targeted path
+covers the hot loop); touching the crontab; the encyclopedia/glossary work; bookmark timestamp
+migration; the SLURM cutover itself (<code>notes/runbook.slurm-cutover.md</code> stays a separate task --
+this module just must not assume either world).</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong><code>edit_chunk</code> returns the NEW-timeline window.</strong> <code>restitch_from_chunks</code> rewrites
+<code>chunk_timeline.json</code> before <code>chunk_time_window</code> is called (comment_edit.py:285-289), so
+<code>ChunkEditResult.start_ms/end_ms</code> describe where the chunk lands AFTER the edit while bookmarks
+sit on the old timeline. Sidestep: snapshot <code>chunk_time_window(...)</code> before calling
+<code>edit_chunk</code>; never feed the result's window to the wipe.</li>
+<li><strong>Bookmark <code>time</code> is item-global; chunk windows are per-file.</strong> A multi-chapter ABS book
+stitches files end-to-end, so a bookmark at 7400s may be 200s into chapter 5. Convert via
+cumulative preceding-file durations (the <code>audioFiles[].duration</code> ordering
+<code>chapters_from_audiofiles</code> already walks); <code>chunk_time_window_abs</code> is the in-repo precedent.</li>
+<li><strong>Bookmark <code>time_s</code> is the playhead when the note was saved, lagging the issue by up to
+minutes</strong> (documented in <code>abs_bookmarks.py</code>'s header), so a bookmark flagging a chunk can sit
+past the chunk's end. Sidestep: pad the window forward (<code>pad_s</code>, generous default) and keep
+dry-run-first so the human sees the selection before <code>--yes</code>.</li>
+<li><strong>The cron fires every 5 minutes during migration.</strong> Sidestep: the single cutover commit
+(Approach step 4); the shared <code>/tmp/abs-refresh.lock</code> exclusion (Decision 4) covers any
+in-flight bash run.</li>
+<li><strong>Multi-projection fan-out.</strong> <code>projections.yml</code> can route one item into several projection
+libraries; dropping into only one leaves the others stale until the next full refresh.
+Sidestep: <code>targeted_refresh</code> iterates all projections whose tag/kind/audiotype routing matches,
+honoring <code>push_audio: false</code>.</li>
+<li><strong>Idempotency checks are load-bearing.</strong> Skip-existing mp3 + replace-stale-same-<code>(key, type)</code>
+(<code>swanki_abs_sync.py:121-138</code>), skip-existing <code>cover.jpg</code>, only-stale chapter deletion,
+skip-matching titles within 0.5s bounds drift, reconcile-don't-wipe collections
+(manually-curated ABS collections must survive). Sidestep: port each check verbatim; add
+re-run-twice tests asserting the second run is a no-op.</li>
+<li><strong>Citation-key chain has three fallbacks</strong> (<code>data.citationKey</code> -> <code>"Citation Key:"</code> regex on
+<code>extra</code> -> item key), and folders with no match are SILENTLY skipped by sync/enrich. The
+silence is intentional (non-swanki folders coexist) but undocumented. Sidestep: one function in
+<code>projections.py</code>, a three-case test, and the silent-skip documented in the module note.</li>
+<li><strong><code>tests/test_abs_bookmarks.py</code> imports <code>scripts.abs_bookmarks</code>.</strong> Moving the model without
+the shim breaks the suite mid-PR. Sidestep: the shim re-exports <code>AbsBookmark</code>,
+<code>get_bookmarks</code>, <code>_to_bookmark</code>, <code>_token</code>, <code>ABS_URL</code> exactly as
+<code>_swanki_zotero_artifacts.py</code> does; re-point the test imports in the same PR.</li>
+<li><strong>The bookmark DELETE endpoint keys on <code>{time}</code>.</strong> <code>abs_clear_bookmarks.py:48</code> int-coerces
+when the float is integral; a float-formatted time that ABS stored as int 404s the delete --
+and 404 is non-retryable per the classifier, so it fails loudly. Sidestep: port the coercion
+and fixture-test both shapes.</li>
+<li><strong>Both lock modes must survive with their semantics intact.</strong> Cron path: non-blocking,
+skip-and-log (the next tick covers it). Delivery/finalizer path: blocking, never silently
+no-op (queue DONE means delivered). Sidestep: <code>wait</code> threaded from <code>AbsTarget</code> and the CLI;
+the Verification lock test asserts both.</li>
+<li><strong>The SLURM finalizer must keep working unchanged.</strong> <code>scripts/swanki_finalize_abs.sbatch:36</code>
+runs <code>python -m swanki.delivery finalize-abs</code> and clears the ABS_DIRTY marker on success;
+<code>swanki/delivery/__main__.py:71-72</code> routes that to <code>AbsTarget.refresh</code>. Sidestep: only
+<code>AbsTarget</code>'s internals change (subprocess -> function call); its <code>name</code>, signature,
+<code>wait=True</code> default, and dry-run printing stay.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><code>~/miniconda3/envs/swanki/bin/python -m pytest tests/ -x -q</code> -- full suite green, including the
+four <code>tests/test_delivery_*.py</code> files untouched and <code>tests/test_abs_bookmarks.py</code> re-pointed.</li>
+<li>New mocked-transport tests (httpx <code>MockTransport</code> or monkeypatched client):
+<ul>
+<li>token chain three-way (<code>ABS_API_TOKEN_FILE</code>, <code>ABS_API_TOKEN</code>, default path + expanduser);</li>
+<li>retry classifier (timeout retried, 503 retried, 404 immediate failure);</li>
+<li>citation-key chain three cases; <code>content_key_from_filename</code> suffix match + fall-through;</li>
+<li><code>chapters_from_audiofiles</code> cumulative start/end bounds;</li>
+<li>windowed-wipe selection against a fixture bookmark list, including the item-global offset and
+forward pad; bookmark-delete time coercion (int vs float);</li>
+<li>multi-projection fan-out routing from a fixture <code>projections.yml</code>.</li>
+</ul>
+</li>
+<li>Re-run-twice idempotency tests: <code>extract_audio</code> into a tmpdir (second run extracts 0; stale
+same-key file replaced), chapter retitle (second run posts nothing), collection reconcile
+(no-op on identical state).</li>
+<li>Lock test: hold the fixture lock, assert <code>full_refresh(wait=False)</code> returns skipped without
+running step 1; release, assert it runs; <code>wait=True</code> blocks then proceeds.</li>
+<li><code>python -m swanki.delivery finalize-abs --dry-run</code> prints the would-run line and exits 0
+(sbatch contract intact).</li>
+<li><code>bash scripts/abs_refresh.sh</code> shim end-to-end on gilahyper once: logs the 7 steps, exits 0, and
+a second concurrent invocation logs the skip message (mixed bash/Python lock exclusion observed
+live).</li>
+<li><code>python -m swanki.abs refresh --target &#x3C;citation_key> --output-dir &#x3C;dir></code> against a freshly
+regenerated chapter: file lands in every routed projection dir, scan completes, item chapters
+show the new content_key title, wall-clock seconds.</li>
+<li><code>python -m swanki.abs clear-bookmarks --citation-key X --window ...</code> dry-run against the live
+server lists only the in-window bookmarks; no <code>--yes</code> during verification.</li>
+<li><code>/ruff</code> and <code>/mypy</code> skills on all new/modified Python files.</li>
+<li>After merge: watch two cron ticks in <code>~/.cache/abs-refresh.log</code> for clean runs, and confirm the
+Zotero->Anki->ABS <code>.delivery.json</code> markers still write on the next queued job.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ulfv49cjnn0p0oxfitfsx1n">Abs_clean_stale_chapters</a></li>
+<li><a href="/Dendron-Template/notes/m30e27m30p1rf577f4wzmdj">Abs_set_chapter_titles</a></li>
+<li><a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

@@ -1,0 +1,370 @@
+<h1 id="solution-manual-stage-3-llm-pairing--enumerator-dedup"><a aria-hidden="true" class="anchor-heading icon-link" href="#solution-manual-stage-3-llm-pairing--enumerator-dedup"></a>Solution-Manual Stage-3 LLM Pairing + Enumerator Dedup</h1>
+<p>Plan: Solution-Manual Stage-3 LLM Pairing + Enumerator Dedup</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Closes the Phase-1 gap in <code>mode=solution_manual</code> that blocks Bishop "Deep Learning: Foundations and Concepts" (citation key <code>bishopDeepLearningFoundations2024</code>) and any other textbook whose worked solutions live in a separate solution manual with no explicit <code>Solution N.M</code> markers. Parent design doc: <a href="/Dendron-Template/notes/86dn58uv2qwvhve2dytipre">Solution Manual Mode for Problem-Set PDFs</a>.</p>
+<p>CH02 packed-PDF validation on 2026-05-19 ran end-to-end, exited with <code>swanki.pipeline.problem_set.CoverageError: Coverage audit failed: 13 problems with no solution: ['2.1','2.17','2.25','2.3','2.30','2.31','2.32','2.34','2.35','2.41','2.5','2.6','2.8']</code>. Artifacts persisted at <code>/scratch/bishop_ch02_solman_validation/bishopDeepLearningFoundations2024_CH02_probabilities/</code> (58 cleaned-md pages, <code>problem-pairings.yaml</code>, <code>cards-debug.yaml</code>) — reusable as fixtures, no re-OCR needed.</p>
+<p>Two compounding root causes (<code>swanki/pipeline/problem_set.py</code>):</p>
+<ol>
+<li><strong>Enumerator double-counts</strong> (<code>:464</code> <code>enumerate_problems</code> + <code>:90-96</code> <code>_THEORY_PROBLEM</code>). The regex <code>^([0-9]+)\.([0-9]+)\b\s+(.+?)</code> has no notion of "we crossed into the solutions region". On Bishop, <code>2.1 (*) In the cancer screening...</code> (chapter Exercises, page 36) and <code>2.1 We first compute $p(T=1)$...</code> (solutions, page 37) both match — yielding two <code>ProblemUnit</code>s with <code>problem_id='2.1'</code>. The validation YAML shows <code>dup ids: ['2.1', '2.3']</code> and <code>n_cards: 44</code> vs the real 31 problems.</li>
+<li><strong>Stage 3 unimplemented</strong> (<code>:511-683</code> <code>pair_problems_across_pages</code>, no-op at <code>:676</code> <code>method = "regex" if used_regex else "regex"</code>). Docstring <code>:516-521</code> explicitly says: <em>"Stage 3 (LLM fallback) is wired but disabled... reserved for future iteration once we have real Bishop fixtures with no explicit <code>Solution N.M</code> markers."</em> All scaffolding (<code>problem_pairing_agent</code>, <code>ProblemPairingResponse</code>, <code>problem_pairing</code> prompt, <code>PairingResult.method: Literal["regex","llm","mixed"]</code>) already exists — only the call site is missing.</li>
+</ol>
+<p>CLAUDE.md governs: no <code>try/except</code>, fail fast, minimize conditionals, Pydantic-first. The implementation hews to the existing call-site pattern in <code>generate_cards_for_problem</code> (<code>:833-849</code>) and <code>section_classifier</code> (<code>section_classifier.py:271-283</code>).</p>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>Two surgical changes to <code>swanki/pipeline/problem_set.py</code>, one prompt sharpening, one optional config knob, three tests + one fixture, three note updates.</p>
+<p><strong>Enumerator fix — region-aware partition (recommended over post-hoc dedup).</strong> Add <code>_partition_statement_solution_regions(full_text) -> tuple[str, str | None]</code> that locates the boundary between problem statements and worked solutions, and run <code>_THEORY_PROBLEM.finditer</code> only on the statements span. Boundary detector fires on the FIRST <code>^##\s+Chapter\s+\d+\b</code> heading that appears AFTER an <code>^##\s+Exercises\b</code> heading earlier in the text (the canonical Bishop shape: chapter body → <code>## Exercises</code> → packed-on solution manual that opens with <code>## Chapter N &#x3C;Title></code>). When no boundary is found (Schaum's: inline statement+solution blocks, no separate solution region), return <code>(full_text, None)</code> — preserves current behavior, zero regression. Stage-3 reuses the right-hand-side span as the candidate-solutions pool. Rejected alternatives: (b) post-hoc dedup by problem_id with statement-side priority (brittle heuristics on prose shape); (c) reactivate <code>section_classifier</code> inside <code>mode=solution_manual</code> (explicitly out of scope per request).</p>
+<p><strong>Stage-3 implementation — single batched LLM call per chapter.</strong> Slot a new block at <code>:674-676</code> between Stage-2e and the <code>method</code> literal: filter <code>unpaired = [p for p in pairings if not p.solutions]</code>, gate on <code>sm_config.get("stage3_enabled", True)</code> and non-empty <code>unpaired</code>, build a user prompt that lists <code>(problem_id, statement_first_chars)</code> pairs + the entire solution-region text, call <code>problem_pairing_agent.run_sync(user_prompt, instructions=stage3_system_prompt, model=get_model_string(models_config))</code>, merge each returned <code>ProblemLocation</code> into <code>pairings_by_id</code>, set <code>used_llm = True</code>. Solution-region text is bounded by the chapter slice (Bishop CH02 = 22 pp; well under gpt-5.5 context). The <code>solution_manual.batch_size: 5</code> knob stays "reserved" — one call per chapter, not per problem.</p>
+<p><strong>Method literal fix.</strong> Replace <code>:676</code> no-op with the canonical tri-state <code>method = "mixed" if used_llm and used_regex else "llm" if used_llm else "regex"</code>.</p>
+<p><strong>Prompt sharpening.</strong> The existing <code>prompts.solution_manual.problem_pairing</code> in <code>swanki/conf/prompts/solution_manual.yaml:38-45</code> is too thin for Bishop. Extend it with three additions: (i) name the bare <code>N.M</code> solution-numbering pattern, (ii) instruct the agent to ignore page running-headers like <code>Solutions 2.1–2.2</code> and chapter-title headers like <code>## Chapter 2 Probabilities</code>, (iii) require each returned <code>ProblemLocation</code> to set <code>problem_id</code> from the supplied list (not invent), <code>role="solution"</code>, and <code>text</code> to the verbatim solution body (statement+derivation through the next bare <code>N.M</code> or end-of-region). Keep the "omit if no match; do NOT fabricate" guarantee.</p>
+<p><strong>Config knob.</strong> Add <code>solution_manual.stage3_enabled: true</code> to <code>swanki/conf/pipeline/solution_manual.yaml</code>. Default true so Bishop "just works"; flip false to preserve regex-only Schaum's runs.</p>
+<p><strong>Test strategy.</strong> One real-data fixture snapshotted from the CH02 validation artifacts (no re-OCR), plus three tests in <code>tests/test_problem_set.py</code>: enumerator-dedup, Stage-3-mocked-agent-invoked, Stage-3-omits-unmatchable.</p>
+<p><strong>Provenance.</strong> Stage-3 solutions get <code>page_idx=0</code> (same as Stage-2's full-text-scan loss, <code>:578</code>); the YAML artifact carries the full solution text. The <code>PairingResult.method</code> field already records <code>"llm"</code> / <code>"mixed"</code> for downstream introspection.</p>
+<p><strong>Failure behavior.</strong> When LLM omits a problem, it stays unpaired. <code>audit_coverage</code> Part 2 raises <code>CoverageError</code> unless <code>allow_unsolved=true</code> (<code>solution_manual.yaml:25</code>, default false). This preserves the contract — no silent gaps. CH02's hand-picked solution slice (pages 4-25 of <code>Bishop-Solutions-2024.pdf</code>) covers all 31 worked solutions; Stage-3 should pair them all.</p>
+<h2 id="file-specifications"><a aria-hidden="true" class="anchor-heading icon-link" href="#file-specifications"></a>File Specifications</h2>
+<h3 id="swankipipelineproblem_setpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankipipelineproblem_setpy-modify"></a><code>swanki/pipeline/problem_set.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> 1050 lines. <code>enumerate_problems(:464)</code> runs <code>_THEORY_PROBLEM.finditer</code> on the full concatenated text. <code>pair_problems_across_pages(:511)</code> runs Stages 0-2e then returns with a no-op <code>method</code> literal. Imports at <code>:21-25</code> include <code>problem_card_gen_agent</code>, <code>problem_enumeration_agent</code> but NOT <code>problem_pairing_agent</code>.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li>
+<p><strong>Imports (<code>:21-25</code>)</strong> — add <code>problem_pairing_agent</code> to the import list:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>llm<span class="token punctuation">.</span>agents <span class="token keyword">import</span> <span class="token punctuation">(</span>
+    get_model_string<span class="token punctuation">,</span>
+    problem_card_gen_agent<span class="token punctuation">,</span>
+    problem_enumeration_agent<span class="token punctuation">,</span>
+    problem_pairing_agent<span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+</code></pre>
+</li>
+<li>
+<p><strong>New helper <code>_partition_statement_solution_regions</code></strong> — place immediately above <code>enumerate_problems</code> (after <code>_try_pair_or_unpaired</code> at <code>:461</code>):</p>
+<pre class="language-python"><code class="language-python">_EXERCISES_HEADING <span class="token operator">=</span> re<span class="token punctuation">.</span><span class="token builtin">compile</span><span class="token punctuation">(</span><span class="token string">r"^##\s+Exercises\b"</span><span class="token punctuation">,</span> re<span class="token punctuation">.</span>MULTILINE <span class="token operator">|</span> re<span class="token punctuation">.</span>IGNORECASE<span class="token punctuation">)</span>
+_SOLUTION_REGION_HEADING <span class="token operator">=</span> re<span class="token punctuation">.</span><span class="token builtin">compile</span><span class="token punctuation">(</span><span class="token string">r"^##\s+Chapter\s+\d+\b"</span><span class="token punctuation">,</span> re<span class="token punctuation">.</span>MULTILINE<span class="token punctuation">)</span>
+</code></pre>
+</li>
+</ol>
+<p>   def _partition_statement_solution_regions(
+full_text: str,
+) -> tuple[str, str | None]:
+"""Split a packed-document into (statements_region, solutions_region).</p>
+<pre><code>   Bishop-style packed PDFs concatenate the book chapter (ending with a
+   ``## Exercises`` section) and a slice of the separate solution manual
+   (opening with ``## Chapter N &#x3C;Title>``). When that shape is present,
+   return both regions. When absent (Schaum's: inline Q&#x26;A, no separate
+   solution span), return ``(full_text, None)`` so callers fall back to
+   the legacy single-region path.
+   """
+   ex = _EXERCISES_HEADING.search(full_text)
+   if ex is None:
+       return full_text, None
+   sol = _SOLUTION_REGION_HEADING.search(full_text, ex.end())
+   if sol is None:
+       return full_text, None
+   return full_text[: sol.start()], full_text[sol.start():]
+</code></pre>
+<pre><code>
+3. **Refactor `enumerate_problems` (`:464-508`)** — partition before the theory-problem pass; pass the statements-region span (not `full_text`) to `_THEORY_PROBLEM.finditer`; keep all four review-subtype enumerators untouched (they already use `_section_span` for in-chapter scoping). New body:
+
+```python
+def enumerate_problems(
+    clean_md_files: list[Path], chapter_id: str | None = None
+) -> list[ProblemUnit]:
+    problems: list[ProblemUnit] = []
+    full_text = "\n\n".join(f.read_text() for f in clean_md_files)
+    statements_text, _solutions_region = _partition_statement_solution_regions(
+        full_text
+    )
+
+    for m in _THEORY_PROBLEM.finditer(statements_text):
+        chap, num, body = m.group(1), m.group(2), m.group(3).strip()
+        parts = body.split("\n\n", 1)
+        statement = parts[0].strip()
+        solution = parts[1].strip() if len(parts) > 1 else None
+        problems.append(
+            ProblemUnit(
+                problem_id=f"{chap}.{num}",
+                subtype="theory_problem",
+                chapter=chap,
+                statement=statement,
+                solution=solution,
+                char_count=len(statement) + len(solution or ""),
+            )
+        )
+
+    chapter_num = _detect_chapter(full_text, chapter_id)
+    problems.extend(_enumerate_multiple_choice(full_text, chapter_num))
+    problems.extend(_enumerate_matching(full_text, chapter_num))
+    problems.extend(_enumerate_true_false(full_text, chapter_num))
+    problems.extend(_enumerate_completion(full_text, chapter_num))
+
+    return problems
+</code></pre>
+<p>   Note: <code>_detect_chapter</code> and the four review-subtype enumerators still see <code>full_text</code> (their existing back-of-book partition logic depends on <code>## Chapter N</code> headers that live in the solutions region for Schaum's; do not break that).</p>
+<ol start="4">
+<li>
+<p><strong>Stage-3 block in <code>pair_problems_across_pages</code> (insert at <code>:674</code> — between Stage-2e's final <code>used_regex = True</code> and the method literal at <code>:676</code>):</strong></p>
+<pre class="language-python"><code class="language-python">    <span class="token comment"># Stage 3: LLM content-pairing for problems still without a solution.</span>
+    <span class="token comment"># Bishop-style separate solution manuals carry no `Solution N.M` markers,</span>
+    <span class="token comment"># so Stages 1-2 never bridge the statement → solution gap; the agent</span>
+    <span class="token comment"># matches by content. Omits unmatchable problems (per prompt contract);</span>
+    <span class="token comment"># `audit_coverage` + `allow_unsolved` enforce the gap.</span>
+    used_llm <span class="token operator">=</span> <span class="token boolean">False</span>
+    sm_config <span class="token operator">=</span> config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"pipeline"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"solution_manual"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+    <span class="token keyword">if</span> sm_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"stage3_enabled"</span><span class="token punctuation">,</span> <span class="token boolean">True</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        unpaired <span class="token operator">=</span> <span class="token punctuation">[</span>p <span class="token keyword">for</span> p <span class="token keyword">in</span> pairings <span class="token keyword">if</span> <span class="token keyword">not</span> p<span class="token punctuation">.</span>solutions<span class="token punctuation">]</span>
+        _<span class="token punctuation">,</span> solutions_region <span class="token operator">=</span> _partition_statement_solution_regions<span class="token punctuation">(</span>full_text<span class="token punctuation">)</span>
+        <span class="token keyword">if</span> unpaired <span class="token keyword">and</span> solutions_region<span class="token punctuation">:</span>
+            prompts_root <span class="token operator">=</span> config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"prompts"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"prompts"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+            sm_prompts <span class="token operator">=</span> prompts_root<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"solution_manual"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+            system_prompt <span class="token operator">=</span> sm_prompts<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"problem_pairing"</span><span class="token punctuation">,</span> <span class="token string">""</span><span class="token punctuation">)</span>
+            problems_block <span class="token operator">=</span> <span class="token string">"\n"</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span>
+                <span class="token string-interpolation"><span class="token string">f"- </span><span class="token interpolation"><span class="token punctuation">{</span>p<span class="token punctuation">.</span>problem_id<span class="token punctuation">}</span></span><span class="token string">: </span><span class="token interpolation"><span class="token punctuation">{</span>p<span class="token punctuation">.</span>statement<span class="token punctuation">.</span>text<span class="token punctuation">[</span><span class="token punctuation">:</span><span class="token format-spec">300]</span><span class="token punctuation">}</span></span><span class="token string">"</span></span>
+                <span class="token keyword">for</span> p <span class="token keyword">in</span> unpaired
+            <span class="token punctuation">)</span>
+            user_prompt <span class="token operator">=</span> <span class="token punctuation">(</span>
+                <span class="token string">"Unpaired problems (id: statement excerpt):\n"</span>
+                <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>problems_block<span class="token punctuation">}</span></span><span class="token string">\n\n"</span></span>
+                <span class="token string">"Solutions region (worked solutions, numbered as bare `N.M`):\n"</span>
+                <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>solutions_region<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+            <span class="token punctuation">)</span>
+            models_config <span class="token operator">=</span> config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"models"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"models"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"llm"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+            result <span class="token operator">=</span> problem_pairing_agent<span class="token punctuation">.</span>run_sync<span class="token punctuation">(</span>
+                user_prompt<span class="token punctuation">,</span>
+                instructions<span class="token operator">=</span>system_prompt<span class="token punctuation">,</span>
+                model<span class="token operator">=</span>get_model_string<span class="token punctuation">(</span>models_config<span class="token punctuation">)</span><span class="token punctuation">,</span>
+            <span class="token punctuation">)</span>
+            response<span class="token punctuation">:</span> ProblemPairingResponse <span class="token operator">=</span> result<span class="token punctuation">.</span>output
+            <span class="token keyword">for</span> loc <span class="token keyword">in</span> response<span class="token punctuation">.</span>solutions<span class="token punctuation">:</span>
+                pair <span class="token operator">=</span> pairings_by_id<span class="token punctuation">.</span>get<span class="token punctuation">(</span>loc<span class="token punctuation">.</span>problem_id<span class="token punctuation">)</span>
+                <span class="token keyword">if</span> pair <span class="token keyword">is</span> <span class="token keyword">not</span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+                    pair<span class="token punctuation">.</span>solutions<span class="token punctuation">.</span>append<span class="token punctuation">(</span>loc<span class="token punctuation">)</span>
+                    used_llm <span class="token operator">=</span> <span class="token boolean">True</span>
+</code></pre>
+</li>
+<li>
+<p><strong>Method-literal fix (<code>:676</code> — replace the tautological line):</strong></p>
+<pre class="language-python"><code class="language-python">    method<span class="token punctuation">:</span> Literal<span class="token punctuation">[</span><span class="token string">"regex"</span><span class="token punctuation">,</span> <span class="token string">"llm"</span><span class="token punctuation">,</span> <span class="token string">"mixed"</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token punctuation">(</span>
+        <span class="token string">"mixed"</span> <span class="token keyword">if</span> used_llm <span class="token keyword">and</span> used_regex
+        <span class="token keyword">else</span> <span class="token string">"llm"</span> <span class="token keyword">if</span> used_llm
+        <span class="token keyword">else</span> <span class="token string">"regex"</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+</li>
+<li>
+<p><strong>Add <code>ProblemPairingResponse</code> to the model imports</strong> (<code>:28-39</code>) — it isn't currently imported into this file. Add <code>ProblemPairingResponse,</code> to the import block.</p>
+</li>
+</ol>
+<p><strong>Imports affected:</strong> <code>..llm.agents.problem_pairing_agent</code>, <code>..models.problem_set.ProblemPairingResponse</code>. Both already exist; no model-layer changes.</p>
+<p><strong>Edge cases:</strong></p>
+<ul>
+<li>Bishop chapter that has no <code>## Exercises</code> heading (e.g. a chapter cut without exercises): partition returns <code>(full_text, None)</code>, Stage-3 short-circuits on <code>solutions_region is None</code>, <code>audit_coverage</code> correctly raises if the chapter genuinely has unsolved problems.</li>
+<li>LLM returns a <code>problem_id</code> that isn't in <code>unpaired</code> (hallucination): <code>pairings_by_id.get(loc.problem_id)</code> returns None, the entry is dropped silently. Don't add a warning — keep the code dense; the audit surfaces gaps.</li>
+<li>LLM returns a solution for a problem that's already paired (rare; agent ignored "unpaired" framing): append anyway, audit doesn't care about multiple solutions per problem.</li>
+<li><code>stage3_enabled: false</code> AND Bishop has unpaired problems: <code>audit_coverage</code> raises as before — the knob is an opt-out, not a coverage suppressor.</li>
+</ul>
+<h3 id="swankiconfpromptssolution_manualyaml-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiconfpromptssolution_manualyaml-modify"></a><code>swanki/conf/prompts/solution_manual.yaml</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> 5-sentence <code>problem_pairing</code> prompt at <code>:38-45</code>. Generic; doesn't mention bare <code>N.M</code> numbering or page running-headers.</p>
+<p><strong>Change:</strong> Replace the <code>problem_pairing:</code> block with:</p>
+<pre class="language-yaml"><code class="language-yaml">    <span class="token key atrule">problem_pairing</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token punctuation">-</span>
+      You receive a list of unpaired problems (each with id and a short statement excerpt)
+      and the verbatim text of the document's solutions region. Some solution manuals (e.g.
+      <span class="token key atrule">Bishop's "Deep Learning</span><span class="token punctuation">:</span> Foundations and Concepts" worked<span class="token punctuation">-</span>solutions PDF) number their
+      worked solutions as bare `N.M` (e.g. `2.1 We first compute <span class="token punctuation">...</span>`) — NOT under an
+      explicit `Solution N.M` heading. Your job is to match each unpaired problem to its
+      worked solution in this region.
+
+      For each match<span class="token punctuation">,</span> <span class="token key atrule">emit ONE ProblemLocation with</span><span class="token punctuation">:</span>
+      <span class="token punctuation">-</span> <span class="token key atrule">problem_id</span><span class="token punctuation">:</span> the exact id from the supplied unpaired list (do NOT invent ids).
+      <span class="token punctuation">-</span> <span class="token key atrule">role</span><span class="token punctuation">:</span> "solution".
+      <span class="token punctuation">-</span> <span class="token key atrule">text</span><span class="token punctuation">:</span> the verbatim solution body — from the bare `N.M` label through (but not
+        including) the next bare `N.M` label or end<span class="token punctuation">-</span>of<span class="token punctuation">-</span>region. Include sub<span class="token punctuation">-</span>parts (a)<span class="token punctuation">,</span>
+        (b)<span class="token punctuation">,</span> (c) when present.
+
+      Match by CONTENT<span class="token punctuation">,</span> <span class="token key atrule">not by position</span><span class="token punctuation">:</span> the solution should derive or compute what the
+      problem statement asks for. Ignore page running<span class="token punctuation">-</span>headers like `Solutions 2.1–2.2`
+      and chapter<span class="token punctuation">-</span>title headers like `<span class="token comment">## Chapter 2 Probabilities` — they are not solutions.</span>
+
+      If you cannot find a solution for a problem in the supplied region<span class="token punctuation">,</span> OMIT that
+      problem from your output. Do NOT fabricate. The pipeline's coverage audit will
+      surface the gap.
+</code></pre>
+<p>Keep the surrounding YAML structure (<code>prompts: solution_manual:</code> parent keys) untouched.</p>
+<h3 id="swankiconfpipelinesolution_manualyaml-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiconfpipelinesolution_manualyaml-modify"></a><code>swanki/conf/pipeline/solution_manual.yaml</code> (MODIFY)</h3>
+<p><strong>Current state (25 lines):</strong> has <code>chapter_indexes</code>, <code>long_problem_chars</code>, <code>batch_size</code>, <code>enable_full_solution_cards</code>, <code>enable_llm_classifier</code>, <code>allow_unsolved</code>. No Stage-3 knob.</p>
+<p><strong>Change:</strong> add one line under <code>solution_manual:</code>, after <code>enable_llm_classifier</code>:</p>
+<pre class="language-yaml"><code class="language-yaml">  <span class="token comment"># Stage-3 LLM content-pairing fallback (Bishop-style manuals with no</span>
+  <span class="token comment"># explicit `Solution N.M` markers). Set false to preserve regex-only</span>
+  <span class="token comment"># Schaum's runs.</span>
+  <span class="token key atrule">stage3_enabled</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+</code></pre>
+<h3 id="testsfixturesproblem_setbishop_ch02_statement_solution_separatedmd-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#testsfixturesproblem_setbishop_ch02_statement_solution_separatedmd-new"></a><code>tests/fixtures/problem_set/bishop_ch02_statement_solution_separated.md</code> (NEW)</h3>
+<p><strong>Purpose:</strong> real-data fixture for enumerator-dedup + Stage-3 tests, snapshotted from the CH02 validation artifacts (no re-OCR cost).</p>
+<p><strong>Source:</strong> trim <code>/scratch/bishop_ch02_solman_validation/bishopDeepLearningFoundations2024_CH02_probabilities/clean-md-singles/page-{36,37,38}.md</code> into ~80-120 lines covering:</p>
+<ul>
+<li>Page 36 (chapter Exercises): <code>## Exercises</code> heading + statements <code>2.1 (*) ...</code>, <code>$2.2(\star \star)$ ...</code>, <code>2.3 (*) ...</code> (three statements is enough).</li>
+<li>Page 37 (solution manual): <code>## Chapter 2 Probabilities</code> heading + bare <code>2.1 We first compute $p(T=1)$ ...</code> (full solution for 2.1) + bare <code>2.3 The change-of-variables formula ...</code> (full solution for 2.3 — note: NO <code>2.2</code> solution to exercise the "omit if no match" contract).</li>
+</ul>
+<p>Keep math notation verbatim (Mathpix output); the fixture mirrors what <code>_partition_statement_solution_regions</code> will see.</p>
+<h3 id="teststest_problem_setpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_problem_setpy-modify"></a><code>tests/test_problem_set.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> 402 LOC; covers Schaum's enumerators (MC/Matching/T-F/Completion), back-of-book pairing, <code>audit_coverage</code>, prompt dispatch. No Bishop-style fixture; no Stage-3 test.</p>
+<p><strong>Changes:</strong> Add three new tests in a new <code>class TestStage3LLMPairing:</code> block (or top-level functions; match the file's existing style).</p>
+<p><strong>Test 1 — <code>test_enumerate_problems_dedups_solution_region</code>:</strong></p>
+<ul>
+<li>Load the new Bishop fixture as a single-element <code>clean_md_files</code> list.</li>
+<li>Call <code>enumerate_problems(clean_md_files, chapter_id="bishopDeepLearningFoundations2024_CH02")</code>.</li>
+<li>Assert <code>len(problems) == 3</code> (NOT 5+; no duplicates).</li>
+<li>Assert <code>{p.problem_id for p in problems} == {"2.1", "2.2", "2.3"}</code>.</li>
+<li>Assert every problem has <code>subtype == "theory_problem"</code>.</li>
+<li>Assert every problem's <code>solution is None</code> (the partition pushed the solutions region out of <code>_THEORY_PROBLEM</code>'s scope, so no false inline solution is lifted).</li>
+</ul>
+<p><strong>Test 2 — <code>test_pair_llm_fallback_invoked_for_unmatched</code>:</strong></p>
+<p>Uses <code>unittest.mock.patch</code> on <code>swanki.pipeline.problem_set.problem_pairing_agent.run_sync</code>.</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> unittest<span class="token punctuation">.</span>mock <span class="token keyword">import</span> patch<span class="token punctuation">,</span> MagicMock
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>models<span class="token punctuation">.</span>problem_set <span class="token keyword">import</span> <span class="token punctuation">(</span>
+    ProblemLocation<span class="token punctuation">,</span>
+    ProblemPairingResponse<span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+
+
+<span class="token keyword">def</span> <span class="token function">test_pair_llm_fallback_invoked_for_unmatched</span><span class="token punctuation">(</span>tmp_path<span class="token punctuation">:</span> Path<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+    fixture <span class="token operator">=</span> Path<span class="token punctuation">(</span>__file__<span class="token punctuation">)</span><span class="token punctuation">.</span>parent <span class="token operator">/</span> <span class="token string">"fixtures"</span> <span class="token operator">/</span> <span class="token string">"problem_set"</span> <span class="token operator">/</span> <span class="token string">"bishop_ch02_statement_solution_separated.md"</span>
+    problems <span class="token operator">=</span> enumerate_problems<span class="token punctuation">(</span><span class="token punctuation">[</span>fixture<span class="token punctuation">]</span><span class="token punctuation">)</span>
+    config <span class="token operator">=</span> <span class="token punctuation">{</span>
+        <span class="token string">"pipeline"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"solution_manual"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"stage3_enabled"</span><span class="token punctuation">:</span> <span class="token boolean">True</span><span class="token punctuation">}</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+        <span class="token string">"prompts"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"prompts"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"solution_manual"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"problem_pairing"</span><span class="token punctuation">:</span> <span class="token string">"test"</span><span class="token punctuation">}</span><span class="token punctuation">}</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+        <span class="token string">"models"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"models"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"llm"</span><span class="token punctuation">:</span> <span class="token punctuation">{</span><span class="token string">"provider"</span><span class="token punctuation">:</span> <span class="token string">"openai"</span><span class="token punctuation">,</span> <span class="token string">"model"</span><span class="token punctuation">:</span> <span class="token string">"gpt-5.5"</span><span class="token punctuation">}</span><span class="token punctuation">}</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+    <span class="token punctuation">}</span>
+    fake_locs <span class="token operator">=</span> <span class="token punctuation">[</span>
+        ProblemLocation<span class="token punctuation">(</span>
+            problem_id<span class="token operator">=</span><span class="token string">"2.1"</span><span class="token punctuation">,</span> role<span class="token operator">=</span><span class="token string">"solution"</span><span class="token punctuation">,</span>
+            page_idx<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> start_char<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> end_char<span class="token operator">=</span><span class="token number">10</span><span class="token punctuation">,</span> text<span class="token operator">=</span><span class="token string">"We first compute ..."</span><span class="token punctuation">,</span>
+        <span class="token punctuation">)</span><span class="token punctuation">,</span>
+        ProblemLocation<span class="token punctuation">(</span>
+            problem_id<span class="token operator">=</span><span class="token string">"2.3"</span><span class="token punctuation">,</span> role<span class="token operator">=</span><span class="token string">"solution"</span><span class="token punctuation">,</span>
+            page_idx<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> start_char<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> end_char<span class="token operator">=</span><span class="token number">10</span><span class="token punctuation">,</span> text<span class="token operator">=</span><span class="token string">"The change-of-variables ..."</span><span class="token punctuation">,</span>
+        <span class="token punctuation">)</span><span class="token punctuation">,</span>
+    <span class="token punctuation">]</span>
+    fake_result <span class="token operator">=</span> MagicMock<span class="token punctuation">(</span><span class="token punctuation">)</span>
+    fake_result<span class="token punctuation">.</span>output <span class="token operator">=</span> ProblemPairingResponse<span class="token punctuation">(</span>solutions<span class="token operator">=</span>fake_locs<span class="token punctuation">)</span>
+    <span class="token keyword">with</span> patch<span class="token punctuation">(</span>
+        <span class="token string">"swanki.pipeline.problem_set.problem_pairing_agent.run_sync"</span><span class="token punctuation">,</span>
+        return_value<span class="token operator">=</span>fake_result<span class="token punctuation">,</span>
+    <span class="token punctuation">)</span> <span class="token keyword">as</span> m<span class="token punctuation">:</span>
+        result <span class="token operator">=</span> pair_problems_across_pages<span class="token punctuation">(</span>problems<span class="token punctuation">,</span> <span class="token punctuation">[</span>fixture<span class="token punctuation">]</span><span class="token punctuation">,</span> config<span class="token punctuation">)</span>
+    <span class="token keyword">assert</span> m<span class="token punctuation">.</span>called<span class="token punctuation">,</span> <span class="token string">"Stage-3 LLM pairer was not invoked"</span>
+    <span class="token keyword">assert</span> result<span class="token punctuation">.</span>method <span class="token keyword">in</span> <span class="token punctuation">{</span><span class="token string">"llm"</span><span class="token punctuation">,</span> <span class="token string">"mixed"</span><span class="token punctuation">}</span>
+    paired_ids <span class="token operator">=</span> <span class="token punctuation">{</span>p<span class="token punctuation">.</span>problem_id <span class="token keyword">for</span> p <span class="token keyword">in</span> result<span class="token punctuation">.</span>pairings <span class="token keyword">if</span> p<span class="token punctuation">.</span>solutions<span class="token punctuation">}</span>
+    <span class="token keyword">assert</span> <span class="token punctuation">{</span><span class="token string">"2.1"</span><span class="token punctuation">,</span> <span class="token string">"2.3"</span><span class="token punctuation">}</span> <span class="token operator">&#x3C;=</span> paired_ids
+    <span class="token comment"># 2.2 should remain unpaired (mock didn't return it)</span>
+    <span class="token keyword">assert</span> <span class="token string">"2.2"</span> <span class="token keyword">not</span> <span class="token keyword">in</span> paired_ids
+</code></pre>
+<p><strong>Test 3 — <code>test_stage3_disabled_preserves_regex_only</code>:</strong></p>
+<p>Same fixture, but <code>config["pipeline"]["solution_manual"]["stage3_enabled"] = False</code>. Assert <code>problem_pairing_agent.run_sync</code> is NOT called, <code>result.method == "regex"</code>, all three problems have <code>solutions == []</code>.</p>
+<h3 id="notesswankipipelineproblem_setmd-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#notesswankipipelineproblem_setmd-modify"></a><code>notes/swanki.pipeline.problem_set.md</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> module note with dated sections (line 18 documents Stage-3 as "wired but not yet exercised"; line 30 lists it as "deferred to follow-up").</p>
+<p><strong>Change:</strong> Append a dated section <code>## 2026.05.19 — Stage-3 LLM pairing + enumerator region partition</code>. Body covers:</p>
+<ul>
+<li>The Bishop CH02 motivating case (cite the validation log <code>/scratch/bishop_ch02_solman_validation/...</code> and the 13-IDs CoverageError).</li>
+<li>The two-part fix: <code>_partition_statement_solution_regions</code> for enumerator dedup; activate <code>problem_pairing_agent</code> in Stage 3.</li>
+<li>Why region-aware partition over post-hoc dedup (deterministic, no extra LLM cost, Schaum's regression-free).</li>
+<li>The new <code>solution_manual.stage3_enabled</code> knob (default true).</li>
+<li>Link: <a href="/Dendron-Template/notes/bcb6ddd00435f709ba5237">Solution-Manual Stage-3 LLM Pairing + Enumerator Dedup</a>.</li>
+</ul>
+<p>Flip the "Stage 3: wired but not yet exercised" line and the "Deferred to follow-up" entry to past tense / SHIPPED.</p>
+<h3 id="notesswankillmagentsmd-modify-if-it-exists-create-if-not"><a aria-hidden="true" class="anchor-heading icon-link" href="#notesswankillmagentsmd-modify-if-it-exists-create-if-not"></a><code>notes/swanki.llm.agents.md</code> (MODIFY if it exists; CREATE if not)</h3>
+<p><strong>Current state:</strong> check existence with <code>ls notes/swanki.llm.agents.md</code>. If present, the <code>problem_pairing_agent</code> entry will note "wired but not yet exercised".</p>
+<p><strong>Change:</strong> If the note exists, append a dated section flipping <code>problem_pairing_agent</code> to active and linking to this plan. If absent, do NOT create it — the plan stays minimal; module notes are added on demand per CLAUDE.md.</p>
+<h3 id="notesusermjvolk3swankitasksweekly202617md-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#notesusermjvolk3swankitasksweekly202617md-modify"></a><code>notes/user.mjvolk3.swanki.tasks.weekly.2026.17.md</code> (MODIFY)</h3>
+<p><strong>Change:</strong> add ONE pending bullet near other 2026-05-19 entries:</p>
+<pre class="language-markdown"><code class="language-markdown"><span class="token list punctuation">-</span> [ ] Plan Stage-3 LLM pairing + enumerator dedup for solution_manual mode (Bishop unblock) [[plan.solution-manual-stage-3-llm-pairing.2026.05.19]]
+</code></pre>
+<p>After implementation lands, flip to <code>- [x]</code> with a one-sentence summary per the "When checking off a task ... always add a one-sentence summary" CLAUDE.md rule.</p>
+<h2 id="edge-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#edge-cases"></a>Edge Cases</h2>
+<ol>
+<li><strong>No <code>## Exercises</code> heading in the chapter PDF.</strong> Partition returns <code>(full_text, None)</code> → Stage-3 short-circuits → <code>audit_coverage</code> raises if there are genuinely unpaired problems. Acceptable; Bishop chapters all have <code>## Exercises</code>.</li>
+<li><strong>Chapter PDF where the boundary <code>## Chapter N</code> happens to appear BEFORE <code>## Exercises</code></strong> (e.g. an in-chapter back-reference). The detector searches for <code>## Chapter N</code> AFTER <code>_EXERCISES_HEADING.end()</code>, so prior occurrences are ignored.</li>
+<li><strong>LLM hallucinates a <code>problem_id</code> not in <code>unpaired</code>.</strong> <code>pairings_by_id.get(...)</code> returns None → silently dropped. The audit will surface any actual gap; this is the fail-fast contract.</li>
+<li><strong>Solutions region exceeds the model's context window.</strong> Bishop's largest chapter slice is CH03 (18 pp) — well under gpt-5.5's window. If a future book exceeds this, chunk on bare <code>^\d+\.\d+\b</code> boundaries and call the agent per chunk; defer until needed.</li>
+<li><strong>Schaum's regression.</strong> Schaum's fixtures have no <code>## Exercises</code> heading and no separate <code>## Chapter N</code> solutions region → partition returns <code>(full_text, None)</code> → enumerator runs on full text exactly as before → all four review-subtype enumerators still see <code>full_text</code> for back-of-book → no behavioral change.</li>
+<li><strong><code>stage3_enabled: false</code> on Bishop.</strong> Documented behavior: regex-only path; coverage audit fails the same way it does today. The knob is for power users with custom workflows; not a default escape hatch.</li>
+<li><strong><code>allow_unsolved: true</code> combined with Stage 3.</strong> Stage 3 runs first; remaining unpaired logged as warnings; audit accepts. Acceptable.</li>
+<li><strong>Method literal in serialized YAML.</strong> <code>PairingResult.method: Literal["regex","llm","mixed"]</code> already accepts all three; existing tests use <code>method="regex"</code> and continue to pass.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p><strong>Implementation order:</strong> fixture → enumerator partition + Test 1 → Stage-3 + method-fix + Test 2-3 → prompt + config knob → dendron notes → CH02 re-validation → commit trio.</p>
+<ol>
+<li>
+<p>Unit tests:</p>
+<pre class="language-bash"><code class="language-bash">conda activate swanki
+pytest tests/test_problem_set.py -xvs -k <span class="token string">"stage3 or dedup"</span>
+pytest tests/test_problem_set.py tests/test_problem_set_models.py -x  <span class="token comment"># full suite, no regression</span>
+</code></pre>
+</li>
+<li>
+<p>Type check + lint:</p>
+<pre class="language-bash"><code class="language-bash">mypy swanki/pipeline/problem_set.py
+ruff check swanki/pipeline/problem_set.py swanki/conf/prompts/solution_manual.yaml
+</code></pre>
+</li>
+<li>
+<p>CH02 end-to-end re-validation (uses the already-packed PDF; OCR + summary cached if the run dir is reused):</p>
+<pre class="language-bash"><code class="language-bash"><span class="token builtin class-name">cd</span> /home/michaelvolk/Documents/projects/Swanki
+<span class="token builtin class-name">export</span> <span class="token assign-left variable"><span class="token environment constant">PATH</span></span><span class="token operator">=</span><span class="token string">"<span class="token environment constant">$HOME</span>/miniconda3/envs/swanki/bin:<span class="token environment constant">$HOME</span>/.nvm/versions/node/v18.20.8/bin:<span class="token environment constant">$PATH</span>"</span>
+<span class="token function">rm</span> -rf /scratch/bishop_ch02_solman_validation_v2
+script -qc <span class="token string">"swanki \
+  pdf_path=/home/michaelvolk/Documents/projects/Deep-Learning-Foundations-and-Concepts/notes/assets/book/chapters/bishopDeepLearningFoundations2024_CH02_probabilities_packed.pdf \
+  citation_key=bishopDeepLearningFoundations2024 \
+  content_key=bishopDeepLearningFoundations2024_CH02_probabilities \
+  +output_dir=/scratch/bishop_ch02_solman_validation_v2/bishopDeepLearningFoundations2024_CH02_probabilities \
+  mode=solution_manual pipeline=solution_manual prompts=solution_manual \
+  models=fish_speech audio=none anki=default zotero=default \
+  pipeline.processing.confirm_before_generation=false"</span> <span class="token punctuation">\</span>
+  /scratch/bishop_ch02_solman_validation_v2/run.log
+</code></pre>
+</li>
+<li>
+<p>Inspect the new pairing artifact:</p>
+<pre class="language-bash"><code class="language-bash">~/miniconda3/envs/swanki/bin/python -c <span class="token string">"
+import yaml, collections
+d = yaml.safe_load(open('/scratch/bishop_ch02_solman_validation_v2/bishopDeepLearningFoundations2024_CH02_probabilities/problem-pairings.yaml'))
+ids = [p['problem_id'] for p in d['pairings']]
+print('method:', d['method'], 'pairings:', len(ids))
+print('dup ids:', [k for k,v in collections.Counter(ids).items() if v>1])
+print('unsolved:', sorted(p['problem_id'] for p in d['pairings'] if not p['solutions']))
+"</span>
+</code></pre>
+<p>Pass criteria: <code>method</code> in <code>{"llm","mixed"}</code>; <code>pairings</code> length == 31 (Bishop CH02's exercise count); <code>dup ids: []</code>; <code>unsolved: []</code>; exit 0 on the swanki run (no <code>CoverageError</code>).</p>
+</li>
+<li>
+<p>CH03-10 batch (unblocks task <code>#6</code>): edit <code>bishop-solutions-fish.sh</code> to uncomment Batch 2, run in background:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token function">bash</span> /home/michaelvolk/Documents/projects/Deep-Learning-Foundations-and-Concepts/notes/assets/swanki/bishop-solutions-fish.sh
+</code></pre>
+</li>
+</ol>
+<h2 id="acceptance-criteria"><a aria-hidden="true" class="anchor-heading icon-link" href="#acceptance-criteria"></a>Acceptance Criteria</h2>
+<ul>
+<li><code>pytest tests/test_problem_set.py</code> passes with the three new tests + all existing tests.</li>
+<li>CH02 packed-PDF run completes with exit 0; the new <code>problem-pairings.yaml</code> has <code>method</code> in <code>{"llm","mixed"}</code>, <strong>zero duplicate problem_ids</strong>, and <strong>zero unsolved</strong> entries.</li>
+<li>The 13 previously-unsolved IDs (<code>2.1, 2.3, 2.5, 2.6, 2.8, 2.17, 2.25, 2.30, 2.31, 2.32, 2.34, 2.35, 2.41</code>) each have at least one <code>solutions: [...]</code> entry whose text is the corresponding worked solution.</li>
+<li>Schaum's CH01 still produces <code>method="regex"</code> (no regression). The existing <code>test_problem_set.py</code> Schaum's tests pass.</li>
+<li>CH03-CH10 run successfully under the same invocation (uncomment Batch 2 in <code>bishop-solutions-fish.sh</code>); any per-chapter gaps surface as <code>CoverageError</code> with specific problem IDs.</li>
+</ul>
+<h2 id="execution"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution"></a>Execution</h2>
+<p>To implement, start a new Claude Code session and run:</p>
+<pre><code>/read-codebase pipeline llm models conf
+</code></pre>
+<p>Then:</p>
+<pre><code>Implement the plan at notes/plan.solution-manual-stage-3-llm-pairing.2026.05.19.md.
+Read the plan first, then implement each file specification in order:
+  1. tests/fixtures/problem_set/bishop_ch02_statement_solution_separated.md (NEW)
+  2. swanki/pipeline/problem_set.py (MODIFY: imports, _partition helper, enumerate_problems, Stage-3 block, method literal)
+  3. swanki/conf/prompts/solution_manual.yaml (MODIFY: problem_pairing)
+  4. swanki/conf/pipeline/solution_manual.yaml (MODIFY: add stage3_enabled)
+  5. tests/test_problem_set.py (MODIFY: three new tests)
+Run pytest after step 2, again after step 5. Then run the CH02 re-validation
+command from the Verification section. After it exits 0 with method in
+{"llm","mixed"} and zero unsolved, update notes/swanki.pipeline.problem_set.md
+and notes/user.mjvolk3.swanki.tasks.weekly.2026.17.md, then /update-notes ->
+/stage -> /commit. Open a PR via the worktree-merge workflow.
+</code></pre>
+<p>Worktree name: <code>solman-stage3-pairing-dedup</code> under <code>~/projects/Swanki.worktrees/</code>.</p>
+<h2 id="critic-review"><a aria-hidden="true" class="anchor-heading icon-link" href="#critic-review"></a>Critic Review</h2>
+<p>(populated after Phase 4)</p>

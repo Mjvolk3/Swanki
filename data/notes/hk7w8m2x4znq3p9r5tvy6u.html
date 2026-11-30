@@ -1,0 +1,116 @@
+<h1 id="headless-anki-sync-on-gilahyper"><a aria-hidden="true" class="anchor-heading icon-link" href="#headless-anki-sync-on-gilahyper"></a>Headless Anki Sync on Gilahyper</h1>
+<p>Headless Anki desktop running on gilahyper as a second AnkiWeb client. The Swanki pipeline pushes generated <code>.apkg</code> files into it via AnkiConnect; it syncs them up to AnkiWeb; the Mac Anki pulls them down on next sync.</p>
+<h2 id="architecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#architecture"></a>Architecture</h2>
+<pre><code>Swanki pipeline -- importPackage / sync (AnkiConnect HTTP :8765)
+|-----|
+        v
+Headless Anki desktop on gilahyper (Xvfb :99, no GUI)
+|-----|
+        v  normal Anki sync
+AnkiWeb (existing account, shared with Mac)
+|-----|
+        v  Mac clicks Sync
+Mac Anki desktop (untouched study client)
+</code></pre>
+<p>Two Anki "devices" on one AnkiWeb account; AnkiWeb is the merge point. Notes dedupe by GUID on import.</p>
+<h2 id="why-not-direct-upload-to-ankiweb"><a aria-hidden="true" class="anchor-heading icon-link" href="#why-not-direct-upload-to-ankiweb"></a>Why not direct upload to AnkiWeb</h2>
+<p>AnkiWeb has no public API for uploading <code>.apkg</code>. The self-hosted sync server also rejects file copies -- it's a sync endpoint only. The only programmatic path is a <em>running Anki client</em> + AnkiConnect, which is what this setup provides.</p>
+<h2 id="files"><a aria-hidden="true" class="anchor-heading icon-link" href="#files"></a>Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Purpose</th></tr></thead><tbody><tr><td><code>~/bin/anki-headless.sh</code></td><td>Service wrapper -- starts Xvfb on :99, then <code>exec</code>s <code>flatpak run net.ankiweb.Anki</code>. Cleans stale <code>/tmp/.X99-lock</code> + <code>prefs21.db-journal</code> on startup.</td></tr><tr><td><code>~/bin/anki-vnc-attach.sh</code></td><td>On-demand VNC: x11vnc against :99 + websockify on :6080 for browser viewing. Run only when debugging.</td></tr><tr><td><code>~/bin/anki-vnc-detach.sh</code></td><td>Stops x11vnc + websockify; Anki keeps running.</td></tr><tr><td><code>~/.config/systemd/user/anki-headless.service</code></td><td>systemd <code>--user</code> unit. <code>Type=simple</code>, <code>Restart=on-failure</code>.</td></tr><tr><td><code>~/bin/anki-headless-login.sh</code></td><td>One-shot bootstrap (Xvfb + Anki + x11vnc + websockify) used for the initial AnkiWeb login. Superseded by the systemd service; kept for reference.</td></tr></tbody></table>
+<p>Linger is enabled (<code>sudo loginctl enable-linger michaelvolk</code>) so the unit survives SSH disconnect and reboot.</p>
+<h2 id="operational-commands"><a aria-hidden="true" class="anchor-heading icon-link" href="#operational-commands"></a>Operational commands</h2>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># service control</span>
+systemctl --user start<span class="token operator">|</span>stop<span class="token operator">|</span>restart<span class="token operator">|</span>status anki-headless
+journalctl --user -u anki-headless -f
+
+<span class="token comment"># peek at the running headless Anki (browser, no client install)</span>
+~/bin/anki-vnc-attach.sh
+<span class="token comment"># forward port 6080 in VS Code, then open in browser:</span>
+<span class="token comment">#   http://localhost:6080/vnc.html?host=localhost&#x26;port=6080&#x26;path=websockify</span>
+~/bin/anki-vnc-detach.sh
+
+<span class="token comment"># talk to AnkiConnect</span>
+<span class="token function">curl</span> -s -X POST http://127.0.0.1:8765 <span class="token punctuation">\</span>
+  -H <span class="token string">'Content-Type: application/json'</span> <span class="token punctuation">\</span>
+  -d <span class="token string">'{"action":"version","version":6}'</span>
+</code></pre>
+<p>AnkiConnect listens on <code>127.0.0.1:8765</code> only -- not reachable off-host.</p>
+<h2 id="push-workflow-apkg---ankiweb---mac"><a aria-hidden="true" class="anchor-heading icon-link" href="#push-workflow-apkg---ankiweb---mac"></a>Push workflow (.apkg -> AnkiWeb -> Mac)</h2>
+<p>Three AnkiConnect calls per push:</p>
+<ol>
+<li><code>deleteDecks</code> with <code>cardsToo: true</code> (optional, dev-only "overwrite" mode) -- wipes the named deck on gilahyper before re-import. Without it, <code>importPackage</code> merges by note GUID: same GUID updates, new GUID adds.</li>
+<li><code>importPackage</code> with <code>{"path": "/abs/path/to/deck.apkg"}</code> -- loads notes/cards/media into the headless collection.</li>
+<li><code>sync</code> -- pushes to AnkiWeb. Mac picks it up on its next Sync.</li>
+</ol>
+<p>Card GUID stability matters: if the Swanki generator assigns stable GUIDs per source content, normal merge-by-GUID is the right behavior and the <code>deleteDecks</code> step is only needed when the deck schema changes.</p>
+<h2 id="setup-history-2026-05-25---2026-05-26"><a aria-hidden="true" class="anchor-heading icon-link" href="#setup-history-2026-05-25---2026-05-26"></a>Setup history (2026-05-25 -> 2026-05-26)</h2>
+<ol>
+<li><code>sudo dnf install xorg-x11-server-Xvfb x11vnc novnc python3-websockify</code> (Rocky 9.5).</li>
+<li><code>flatpak --user install flathub net.ankiweb.Anki</code> (currently 25.09.04).</li>
+<li>Bootstrap <code>~/bin/anki-headless-login.sh</code> to launch Xvfb + Anki + noVNC; forwarded port 6080 in VS Code and logged into AnkiWeb via the browser. Chose <strong>Download from AnkiWeb</strong> on the first-sync direction prompt (Mac collection was the source of truth).</li>
+<li>Installed AnkiConnect addon via Anki's GUI (Tools -> Add-ons -> Get Add-ons, code <code>2055492159</code>).</li>
+<li>Cut over to systemd: wrote <code>~/bin/anki-headless.sh</code> + <code>anki-headless.service</code>, enabled linger, <code>systemctl --user enable --now anki-headless</code>.</li>
+<li>Verified <code>curl POST {action:version}</code> returns <code>{"result": 6, "error": null}</code>.</li>
+</ol>
+<h2 id="troubleshooting"><a aria-hidden="true" class="anchor-heading icon-link" href="#troubleshooting"></a>Troubleshooting</h2>
+<ul>
+<li><strong>"Already running; reusing existing instance" + <code>sqlite3.OperationalError: database is locked</code></strong>: a previous crashed Anki left a journal file. Fix: <code>flatpak kill net.ankiweb.Anki &#x26;&#x26; rm -f ~/.var/app/net.ankiweb.Anki/data/Anki2/prefs21.db-journal</code>. The service wrapper does this on every start.</li>
+<li><strong>Service won't start, Xvfb error about <code>/tmp/.X99-lock</code></strong>: stale lock from a crash. The wrapper removes both <code>/tmp/.X99-lock</code> and <code>/tmp/.X11-unix/X99</code> on startup.</li>
+<li><strong>Harmless DBus warning</strong> in journal (<code>Failed to connect to socket /run/dbus/system_bus_socket</code>): expected -- flatpak runs without the system bus. No functional impact.</li>
+<li><strong>AnkiConnect returns nothing</strong>: confirm Anki process is actually up (<code>systemctl --user status anki-headless</code>); the addon only binds the port once Anki's main loop is running.</li>
+<li><strong><code>sync failed: your email address needs to be (re)confirmed</code></strong> (seen 2026-08-26): a
+server-side AnkiWeb block, <em>not</em> a logout. Nothing local changed -- service had
+<code>NRestarts=0</code> since 2026-08-12, Anki still 25.09.04, and the error quotes the stored
+address back, so credentials are intact. AnkiWeb requires periodic re-verification of
+the account email and refuses sync until it is done. <code>importPackage</code> still succeeds,
+so decks keep landing in the local collection; only the push to AnkiWeb is blocked and
+the whole backlog flushes on the first sync after the fix. Every swanki job will still
+exit non-zero at the delivery step while it persists -- the generation, Zotero upload,
+and local import are all fine, so <strong>do not regenerate</strong>.
+Fix (needs a GUI, hence VNC): <code>~/bin/anki-vnc-attach.sh</code>, forward 6080, open
+<code>http://localhost:6080/vnc.html?host=localhost&#x26;port=6080&#x26;path=websockify</code>, then
+Tools -> Preferences -> Syncing and complete the confirmation. <code>~/bin/anki-vnc-detach.sh</code>
+when done. Re-test with
+<code>curl -s -X POST http://localhost:8765 -d '{"action":"sync","version":6}'</code>.</li>
+</ul>
+<h2 id="related"><a aria-hidden="true" class="anchor-heading icon-link" href="#related"></a>Related</h2>
+<ul>
+<li><a href="/Dendron-Template/notes/yo9ks4y8u3j0uhunotsxzcb">Apkg Exporter</a> -- the generator that produces the <code>.apkg</code> files this setup consumes.</li>
+<li>Future: <code>anki=ankiconnect</code> mode in the Swanki pipeline that POSTs <code>importPackage</code> + <code>sync</code> instead of writing only to disk.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a></li>
+<li><a href="/Dendron-Template/notes/swk22sync27a5wrkpln60">Swanki_sync</a></li>
+<li><a href="/Dendron-Template/notes/trv85xwl57ta7f7wgyxluxu">Swanki Servers Sync Shortcut</a></li>
+</ul>

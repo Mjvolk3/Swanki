@@ -1,0 +1,13 @@
+<h1 id="surgical_rechunk"><a aria-hidden="true" class="anchor-heading icon-link" href="#surgical_rechunk"></a>Surgical_rechunk</h1>
+<h2 id="20260517---thin-cli-over-the-surgical-helper"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260517---thin-cli-over-the-surgical-helper"></a>2026.05.17 - Thin CLI over the surgical helper</h2>
+<p>Generic command-line front end to
+<a href="/Dendron-Template/notes/cjm6hohfkys8uk61mlv9ys7">Surgical</a> <code>regenerate_and_restitch</code>. Re-TTS the named chunk
+indices using their EXISTING manifest text, then restitch -- the reusable
+case after an upstream code fix (e.g. the RC1 sentinel mask) where
+re-rendering the same text now produces correct audio. Every other chunk
+file is reused untouched.</p>
+<p>Args: <code>--manifest-path --audio-type --chunk-indices --reference-id [--server-url --speed --temperature --section-pause-ms --output-path]</code>.
+Fish Speech is health-checked first; a down server exits non-zero before
+any partial work. For <em>content</em> edits (hand-corrected chunk text) callers
+import <code>regenerate_and_restitch</code> directly with an explicit edits map
+instead -- see <a href="/Dendron-Template/notes/1utzpk0ve4ilan4yiko9hi1">Fix_hamming_ch1_reading</a>.</p>

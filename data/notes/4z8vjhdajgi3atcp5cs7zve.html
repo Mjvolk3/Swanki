@@ -1,0 +1,16 @@
+<h1 id="zip_swanki_mp3s"><a aria-hidden="true" class="anchor-heading icon-link" href="#zip_swanki_mp3s"></a>Zip_swanki_mp3s</h1>
+<h2 id="20260415---nightly-zotero-mp3-zip-export-for-bookplayer"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260415---nightly-zotero-mp3-zip-export-for-bookplayer"></a>2026.04.15 - Nightly Zotero MP3 zip export for BookPlayer</h2>
+<p>Script to query Zotero for items tagged with the fox tag, download the most recent zip attachment per item, extract MP3s (summary, reading, lecture), and repack into <code>~/Downloads/swanki.zip</code> organized by class (Book vs Paper) and audio type. Books get an extra citation key subdirectory to group chapters. Runs nightly at 4:07am via cron on the M1 Mac.</p>
+<ul>
+<li>Queries all items tagged with the fox tag via pyzotero, paginates in batches of 100</li>
+<li>Deduplicates zip attachments by timestamp in filename (keeps most recent per citation key)</li>
+<li>Classifies items as Book (book, bookSection) or Paper (everything else) via Zotero itemType</li>
+<li>Books nest under <code>MV-Swanki/Book/{citationKey}/{audioType}/</code>, Papers under <code>MV-Swanki/Paper/{audioType}/</code></li>
+<li>Skips broken uploads (404s from <code>_scratch_tmp_</code> prefixed files) gracefully</li>
+<li>Cron entry: <code>7 4 * * *</code> with logs at <code>/tmp/swanki-zip.log</code></li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ctvyty0ac2uwuefo2r5qtf9">16</a></li>
+</ul>

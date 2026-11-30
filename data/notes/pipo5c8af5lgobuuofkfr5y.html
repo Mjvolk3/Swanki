@@ -1,0 +1,954 @@
+<h1 id="200816-alternative-processing-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#200816-alternative-processing-pipeline"></a>200816 Alternative Processing Pipeline</h1>
+<h1 id="dag-based-document-decomposition-pipeline-for-swanki"><a aria-hidden="true" class="anchor-heading icon-link" href="#dag-based-document-decomposition-pipeline-for-swanki"></a>DAG-Based Document Decomposition Pipeline for Swanki</h1>
+<h2 id="overview--motivation"><a aria-hidden="true" class="anchor-heading icon-link" href="#overview--motivation"></a>Overview &#x26; Motivation</h2>
+<p>The current sliding window approach treats documents linearly, missing the hierarchical structure of knowledge. This alternative pipeline decomposes documents into a Directed Acyclic Graph (DAG) that mirrors how experts organize and understand complex material.</p>
+<h3 id="key-innovations"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-innovations"></a>Key Innovations</h3>
+<ol>
+<li><strong>Hierarchical Knowledge Graph</strong>: Documents are decomposed into a multi-level DAG from abstract summaries to specific details</li>
+<li><strong>Two-Dimensional Card Generation</strong>: Cards vary by both graph depth (conceptual level) and difficulty (cognitive demand)</li>
+<li><strong>Candidate Generation with Critic</strong>: Multiple card candidates are generated and evaluated by an AI critic</li>
+<li><strong>Self-Verification</strong>: Ensures correctness using forward reasoning and backward verification</li>
+<li><strong>Complete Mastery Focus</strong>: Covers all aspects needed for subject mastery</li>
+</ol>
+<h2 id="core-architecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#core-architecture"></a>Core Architecture</h2>
+<h3 id="data-models-using-instructorpydantic"><a aria-hidden="true" class="anchor-heading icon-link" href="#data-models-using-instructorpydantic"></a>Data Models (Using Instructor/Pydantic)</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> pydantic <span class="token keyword">import</span> BaseModel<span class="token punctuation">,</span> Field
+<span class="token keyword">from</span> typing <span class="token keyword">import</span> List<span class="token punctuation">,</span> Dict<span class="token punctuation">,</span> Optional<span class="token punctuation">,</span> Literal
+<span class="token keyword">from</span> enum <span class="token keyword">import</span> Enum
+<span class="token keyword">import</span> instructor
+<span class="token keyword">from</span> openai <span class="token keyword">import</span> OpenAI
+
+<span class="token comment"># Initialize instructor</span>
+client <span class="token operator">=</span> instructor<span class="token punctuation">.</span>from_openai<span class="token punctuation">(</span>OpenAI<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+
+<span class="token keyword">class</span> <span class="token class-name">NodeType</span><span class="token punctuation">(</span><span class="token builtin">str</span><span class="token punctuation">,</span> Enum<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    ROOT <span class="token operator">=</span> <span class="token string">"root"</span>
+    CHAPTER <span class="token operator">=</span> <span class="token string">"chapter"</span>
+    CONCEPT <span class="token operator">=</span> <span class="token string">"concept"</span>
+    DETAIL <span class="token operator">=</span> <span class="token string">"detail"</span>
+    DEFINITION <span class="token operator">=</span> <span class="token string">"definition"</span>
+    THEOREM <span class="token operator">=</span> <span class="token string">"theorem"</span>
+    PROOF <span class="token operator">=</span> <span class="token string">"proof"</span>
+    EXAMPLE <span class="token operator">=</span> <span class="token string">"example"</span>
+    HISTORICAL <span class="token operator">=</span> <span class="token string">"historical"</span>
+
+<span class="token keyword">class</span> <span class="token class-name">DifficultyLevel</span><span class="token punctuation">(</span><span class="token builtin">str</span><span class="token punctuation">,</span> Enum<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    RECALL <span class="token operator">=</span> <span class="token string">"recall"</span>  <span class="token comment"># Simple fact retrieval</span>
+    COMPREHENSION <span class="token operator">=</span> <span class="token string">"comprehension"</span>  <span class="token comment"># Understanding meaning</span>
+    APPLICATION <span class="token operator">=</span> <span class="token string">"application"</span>  <span class="token comment"># Using in new contexts</span>
+    ANALYSIS <span class="token operator">=</span> <span class="token string">"analysis"</span>  <span class="token comment"># Breaking down components</span>
+    SYNTHESIS <span class="token operator">=</span> <span class="token string">"synthesis"</span>  <span class="token comment"># Creating new connections</span>
+    EVALUATION <span class="token operator">=</span> <span class="token string">"evaluation"</span>  <span class="token comment"># Making judgments</span>
+
+<span class="token keyword">class</span> <span class="token class-name">ConceptNode</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Node in the document knowledge graph"""</span>
+    node_id<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    node_type<span class="token punctuation">:</span> NodeType
+    level<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"0=root, 1=chapter, 2=concept, 3=detail"</span><span class="token punctuation">)</span>
+    title<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    content_refs<span class="token punctuation">:</span> List<span class="token punctuation">[</span>Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">int</span><span class="token punctuation">]</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>
+        <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> 
+        description<span class="token operator">=</span><span class="token string">"References to original document [{page: X, start_char: Y, end_char: Z}]"</span>
+    <span class="token punctuation">)</span>
+    summary<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> max_length<span class="token operator">=</span><span class="token number">500</span><span class="token punctuation">)</span>
+    importance_score<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> ge<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> le<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">)</span>
+    
+    <span class="token comment"># Relationships</span>
+    parent_id<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token boolean">None</span>
+    children_ids<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    prerequisite_ids<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    related_ids<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    
+    <span class="token comment"># Content metadata</span>
+    contains_math<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> <span class="token boolean">False</span>
+    contains_code<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> <span class="token boolean">False</span>
+    key_terms<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    
+    <span class="token comment"># For theorems/proofs</span>
+    formal_statement<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token boolean">None</span>
+    proof_steps<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span>List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token boolean">None</span>
+
+<span class="token keyword">class</span> <span class="token class-name">CardCandidate</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""A potential flashcard for a concept"""</span>
+    card_id<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    node_id<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    depth_level<span class="token punctuation">:</span> <span class="token builtin">int</span>
+    difficulty<span class="token punctuation">:</span> DifficultyLevel
+    card_type<span class="token punctuation">:</span> Literal<span class="token punctuation">[</span><span class="token string">"regular"</span><span class="token punctuation">,</span> <span class="token string">"cloze"</span><span class="token punctuation">,</span> <span class="token string">"image"</span><span class="token punctuation">]</span>
+    
+    question<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    answer<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    
+    <span class="token comment"># Metadata for critic evaluation</span>
+    tests_understanding<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Does this test conceptual understanding?"</span><span class="token punctuation">)</span>
+    self_contained<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Can be understood without external context?"</span><span class="token punctuation">)</span>
+    pedagogical_value<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> ge<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> le<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">)</span>
+    
+    <span class="token comment"># Prerequisites and relationships</span>
+    prerequisite_concepts<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    related_cards<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    
+    <span class="token comment"># Tags</span>
+    tags<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+
+<span class="token keyword">class</span> <span class="token class-name">CriticEvaluation</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Critic's evaluation of a card candidate"""</span>
+    card_id<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    overall_score<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> ge<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> le<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">)</span>
+    
+    <span class="token comment"># Detailed scores</span>
+    clarity_score<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> ge<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> le<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">)</span>
+    difficulty_appropriate<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+    tests_key_concept<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+    avoids_triviality<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+    
+    <span class="token comment"># Feedback</span>
+    strengths<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+    weaknesses<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+    improvement_suggestions<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+    
+    <span class="token comment"># Decision</span>
+    selected<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+    selection_reason<span class="token punctuation">:</span> <span class="token builtin">str</span>
+
+<span class="token keyword">class</span> <span class="token class-name">DocumentDAG</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Complete document knowledge graph"""</span>
+    document_id<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    title<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    root_node_id<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    
+    nodes<span class="token punctuation">:</span> Dict<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> ConceptNode<span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">dict</span><span class="token punctuation">)</span>
+    
+    <span class="token comment"># Learning paths through the DAG</span>
+    suggested_paths<span class="token punctuation">:</span> List<span class="token punctuation">[</span>List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>
+        default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">,</span>
+        description<span class="token operator">=</span><span class="token string">"Topologically sorted learning paths"</span>
+    <span class="token punctuation">)</span>
+    
+    <span class="token comment"># Metadata</span>
+    total_concepts<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">0</span>
+    max_depth<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">0</span>
+    coverage_score<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token number">0.0</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"How well we've covered the document"</span><span class="token punctuation">)</span>
+</code></pre>
+<h3 id="document-analysis-and-dag-construction"><a aria-hidden="true" class="anchor-heading icon-link" href="#document-analysis-and-dag-construction"></a>Document Analysis and DAG Construction</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">DocumentAnalyzer</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Analyzes document structure and extracts hierarchical concepts"""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> instructor_client<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>client <span class="token operator">=</span> instructor_client
+    
+    <span class="token keyword">def</span> <span class="token function">analyze_document</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> markdown_files<span class="token punctuation">:</span> List<span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> DocumentStructure<span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""
+        Extract document structure using LLM
+        
+        Pseudocode:
+        1. Combine markdown files
+        2. Extract major sections/chapters
+        3. Identify concept hierarchy
+        4. Detect special content (proofs, theorems, definitions)
+        """</span>
+        
+        <span class="token keyword">class</span> <span class="token class-name">DocumentStructure</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            title<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            chapters<span class="token punctuation">:</span> List<span class="token punctuation">[</span>Chapter<span class="token punctuation">]</span>
+            key_concepts<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+            document_type<span class="token punctuation">:</span> Literal<span class="token punctuation">[</span><span class="token string">"textbook"</span><span class="token punctuation">,</span> <span class="token string">"paper"</span><span class="token punctuation">,</span> <span class="token string">"notes"</span><span class="token punctuation">,</span> <span class="token string">"mixed"</span><span class="token punctuation">]</span>
+            has_proofs<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+            has_code<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+            estimated_nodes<span class="token punctuation">:</span> <span class="token builtin">int</span>
+        
+        <span class="token keyword">class</span> <span class="token class-name">Chapter</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            title<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            page_range<span class="token punctuation">:</span> <span class="token builtin">tuple</span><span class="token punctuation">[</span><span class="token builtin">int</span><span class="token punctuation">,</span> <span class="token builtin">int</span><span class="token punctuation">]</span>
+            main_concepts<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+            sub_sections<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+        
+        combined_content <span class="token operator">=</span> self<span class="token punctuation">.</span>_combine_markdown<span class="token punctuation">(</span>markdown_files<span class="token punctuation">)</span>
+        
+        structure <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+            model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+            response_model<span class="token operator">=</span>DocumentStructure<span class="token punctuation">,</span>
+            messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string">"You are an expert at analyzing academic document structure."</span>
+            <span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> 
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                Analyze this document's structure and identify:
+                1. Main chapters/sections
+                2. Key concepts in each section
+                3. Document type
+                4. Special content (proofs, code, etc.)
+                
+                Document:
+                </span><span class="token interpolation"><span class="token punctuation">{</span>combined_content<span class="token punctuation">[</span><span class="token punctuation">:</span><span class="token format-spec">10000]</span><span class="token punctuation">}</span></span><span class="token string">  # First 10k chars
+                """</span></span>
+            <span class="token punctuation">}</span><span class="token punctuation">]</span>
+        <span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> structure
+
+<span class="token keyword">class</span> <span class="token class-name">DAGBuilder</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Constructs knowledge DAG from document analysis"""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">build_dag</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> document_structure<span class="token punctuation">:</span> DocumentStructure<span class="token punctuation">,</span> 
+                  markdown_files<span class="token punctuation">:</span> List<span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> DocumentDAG<span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""
+        Build hierarchical DAG
+        
+        Pseudocode:
+        1. Create root node (document summary)
+        2. Create chapter nodes
+        3. Extract concepts within chapters
+        4. Create detail nodes for specific items
+        5. Establish relationships
+        """</span>
+        
+        <span class="token comment"># Step 1: Create root node</span>
+        root <span class="token operator">=</span> self<span class="token punctuation">.</span>_create_root_node<span class="token punctuation">(</span>document_structure<span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 2: Create chapter-level nodes</span>
+        chapter_nodes <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        <span class="token keyword">for</span> chapter <span class="token keyword">in</span> document_structure<span class="token punctuation">.</span>chapters<span class="token punctuation">:</span>
+            node <span class="token operator">=</span> self<span class="token punctuation">.</span>_create_chapter_node<span class="token punctuation">(</span>chapter<span class="token punctuation">,</span> parent_id<span class="token operator">=</span>root<span class="token punctuation">.</span>node_id<span class="token punctuation">)</span>
+            chapter_nodes<span class="token punctuation">.</span>append<span class="token punctuation">(</span>node<span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 3: Extract concepts for each chapter</span>
+        <span class="token keyword">for</span> chapter_node <span class="token keyword">in</span> chapter_nodes<span class="token punctuation">:</span>
+            concepts <span class="token operator">=</span> self<span class="token punctuation">.</span>_extract_chapter_concepts<span class="token punctuation">(</span>
+                chapter_node<span class="token punctuation">,</span> 
+                markdown_files<span class="token punctuation">[</span>chapter<span class="token punctuation">.</span>page_range<span class="token punctuation">[</span><span class="token number">0</span><span class="token punctuation">]</span><span class="token punctuation">:</span>chapter<span class="token punctuation">.</span>page_range<span class="token punctuation">[</span><span class="token number">1</span><span class="token punctuation">]</span><span class="token punctuation">]</span>
+            <span class="token punctuation">)</span>
+            
+            <span class="token comment"># Step 4: Extract details for each concept</span>
+            <span class="token keyword">for</span> concept <span class="token keyword">in</span> concepts<span class="token punctuation">:</span>
+                details <span class="token operator">=</span> self<span class="token punctuation">.</span>_extract_concept_details<span class="token punctuation">(</span>concept<span class="token punctuation">)</span>
+                concept<span class="token punctuation">.</span>children_ids<span class="token punctuation">.</span>extend<span class="token punctuation">(</span><span class="token punctuation">[</span>d<span class="token punctuation">.</span>node_id <span class="token keyword">for</span> d <span class="token keyword">in</span> details<span class="token punctuation">]</span><span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 5: Establish cross-references and prerequisites</span>
+        self<span class="token punctuation">.</span>_establish_relationships<span class="token punctuation">(</span>all_nodes<span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> DocumentDAG<span class="token punctuation">(</span>nodes<span class="token operator">=</span>all_nodes<span class="token punctuation">,</span> <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>
+    
+    <span class="token keyword">def</span> <span class="token function">_extract_chapter_concepts</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> chapter_node<span class="token punctuation">:</span> ConceptNode<span class="token punctuation">,</span> 
+                                  content<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> List<span class="token punctuation">[</span>ConceptNode<span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Extract key concepts from a chapter"""</span>
+        
+        <span class="token keyword">class</span> <span class="token class-name">ConceptExtraction</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            concepts<span class="token punctuation">:</span> List<span class="token punctuation">[</span>ExtractedConcept<span class="token punctuation">]</span>
+        
+        <span class="token keyword">class</span> <span class="token class-name">ExtractedConcept</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            title<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            summary<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            content_snippet<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            is_definition<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+            is_theorem<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+            is_example<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+            contains_math<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+            importance<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> ge<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> le<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">)</span>
+        
+        extraction <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+            model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+            response_model<span class="token operator">=</span>ConceptExtraction<span class="token punctuation">,</span>
+            messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""Extract key concepts from this chapter. Include:
+                - Main ideas and methods
+                - Definitions
+                - Theorems and lemmas
+                - Important examples
+                Rate importance 0-1 based on centrality to understanding."""</span>
+            <span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"Chapter: </span><span class="token interpolation"><span class="token punctuation">{</span>chapter_node<span class="token punctuation">.</span>title<span class="token punctuation">}</span></span><span class="token string">\n\n</span><span class="token interpolation"><span class="token punctuation">{</span>content<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+            <span class="token punctuation">}</span><span class="token punctuation">]</span>
+        <span class="token punctuation">)</span>
+        
+        <span class="token comment"># Convert to ConceptNodes</span>
+        concept_nodes <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        <span class="token keyword">for</span> ec <span class="token keyword">in</span> extraction<span class="token punctuation">.</span>concepts<span class="token punctuation">:</span>
+            node <span class="token operator">=</span> ConceptNode<span class="token punctuation">(</span>
+                node_id<span class="token operator">=</span><span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>chapter_node<span class="token punctuation">.</span>node_id<span class="token punctuation">}</span></span><span class="token string">_c</span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">len</span><span class="token punctuation">(</span>concept_nodes<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">,</span>
+                node_type<span class="token operator">=</span>self<span class="token punctuation">.</span>_determine_node_type<span class="token punctuation">(</span>ec<span class="token punctuation">)</span><span class="token punctuation">,</span>
+                level<span class="token operator">=</span><span class="token number">2</span><span class="token punctuation">,</span>  <span class="token comment"># Concept level</span>
+                title<span class="token operator">=</span>ec<span class="token punctuation">.</span>title<span class="token punctuation">,</span>
+                summary<span class="token operator">=</span>ec<span class="token punctuation">.</span>summary<span class="token punctuation">,</span>
+                parent_id<span class="token operator">=</span>chapter_node<span class="token punctuation">.</span>node_id<span class="token punctuation">,</span>
+                importance_score<span class="token operator">=</span>ec<span class="token punctuation">.</span>importance<span class="token punctuation">,</span>
+                contains_math<span class="token operator">=</span>ec<span class="token punctuation">.</span>contains_math
+            <span class="token punctuation">)</span>
+            concept_nodes<span class="token punctuation">.</span>append<span class="token punctuation">(</span>node<span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> concept_nodes
+</code></pre>
+<h2 id="two-dimensional-card-generation"><a aria-hidden="true" class="anchor-heading icon-link" href="#two-dimensional-card-generation"></a>Two-Dimensional Card Generation</h2>
+<h3 id="card-generation-strategy"><a aria-hidden="true" class="anchor-heading icon-link" href="#card-generation-strategy"></a>Card Generation Strategy</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">HierarchicalCardGenerator</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Generates cards at different depths and difficulties"""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">generate_cards_for_node</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> node<span class="token punctuation">:</span> ConceptNode<span class="token punctuation">,</span> 
+                               dag<span class="token punctuation">:</span> DocumentDAG<span class="token punctuation">,</span>
+                               num_candidates<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">5</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> List<span class="token punctuation">[</span>CardCandidate<span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""
+        Generate multiple card candidates for a node
+        
+        Cards vary by:
+        1. Depth level (which node in the hierarchy)
+        2. Difficulty (cognitive complexity)
+        """</span>
+        
+        candidates <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        
+        <span class="token comment"># Generate cards at each difficulty level</span>
+        <span class="token keyword">for</span> difficulty <span class="token keyword">in</span> DifficultyLevel<span class="token punctuation">:</span>
+            prompt <span class="token operator">=</span> self<span class="token punctuation">.</span>_build_card_prompt<span class="token punctuation">(</span>node<span class="token punctuation">,</span> dag<span class="token punctuation">,</span> difficulty<span class="token punctuation">)</span>
+            
+            <span class="token keyword">class</span> <span class="token class-name">CardBatch</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+                cards<span class="token punctuation">:</span> List<span class="token punctuation">[</span>GeneratedCard<span class="token punctuation">]</span>
+            
+            <span class="token keyword">class</span> <span class="token class-name">GeneratedCard</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+                question<span class="token punctuation">:</span> <span class="token builtin">str</span>
+                answer<span class="token punctuation">:</span> <span class="token builtin">str</span>
+                tests_understanding<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+                self_contained<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+                key_insight<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            
+            batch <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+                model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+                response_model<span class="token operator">=</span>CardBatch<span class="token punctuation">,</span>
+                messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> self<span class="token punctuation">.</span>_get_system_prompt<span class="token punctuation">(</span>difficulty<span class="token punctuation">)</span>
+                <span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> prompt
+                <span class="token punctuation">}</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+                n<span class="token operator">=</span>num_candidates  <span class="token comment"># Generate multiple versions</span>
+            <span class="token punctuation">)</span>
+            
+            <span class="token comment"># Convert to CardCandidates</span>
+            <span class="token keyword">for</span> i<span class="token punctuation">,</span> gc <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>batch<span class="token punctuation">.</span>cards<span class="token punctuation">)</span><span class="token punctuation">:</span>
+                candidate <span class="token operator">=</span> CardCandidate<span class="token punctuation">(</span>
+                    card_id<span class="token operator">=</span><span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>node<span class="token punctuation">.</span>node_id<span class="token punctuation">}</span></span><span class="token string">_d</span><span class="token interpolation"><span class="token punctuation">{</span>difficulty<span class="token punctuation">.</span>value<span class="token punctuation">}</span></span><span class="token string">_v</span><span class="token interpolation"><span class="token punctuation">{</span>i<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">,</span>
+                    node_id<span class="token operator">=</span>node<span class="token punctuation">.</span>node_id<span class="token punctuation">,</span>
+                    depth_level<span class="token operator">=</span>node<span class="token punctuation">.</span>level<span class="token punctuation">,</span>
+                    difficulty<span class="token operator">=</span>difficulty<span class="token punctuation">,</span>
+                    card_type<span class="token operator">=</span><span class="token string">"regular"</span><span class="token punctuation">,</span>
+                    question<span class="token operator">=</span>gc<span class="token punctuation">.</span>question<span class="token punctuation">,</span>
+                    answer<span class="token operator">=</span>gc<span class="token punctuation">.</span>answer<span class="token punctuation">,</span>
+                    tests_understanding<span class="token operator">=</span>gc<span class="token punctuation">.</span>tests_understanding<span class="token punctuation">,</span>
+                    self_contained<span class="token operator">=</span>gc<span class="token punctuation">.</span>self_contained<span class="token punctuation">,</span>
+                    pedagogical_value<span class="token operator">=</span>self<span class="token punctuation">.</span>_estimate_pedagogical_value<span class="token punctuation">(</span>gc<span class="token punctuation">)</span><span class="token punctuation">,</span>
+                    tags<span class="token operator">=</span>self<span class="token punctuation">.</span>_generate_tags<span class="token punctuation">(</span>node<span class="token punctuation">,</span> difficulty<span class="token punctuation">)</span>
+                <span class="token punctuation">)</span>
+                candidates<span class="token punctuation">.</span>append<span class="token punctuation">(</span>candidate<span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> candidates
+    
+    <span class="token keyword">def</span> <span class="token function">_get_system_prompt</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> difficulty<span class="token punctuation">:</span> DifficultyLevel<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Get difficulty-specific system prompts"""</span>
+        
+        prompts <span class="token operator">=</span> <span class="token punctuation">{</span>
+            DifficultyLevel<span class="token punctuation">.</span>RECALL<span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""
+                Create simple factual questions that test basic memory.
+                Focus on definitions, names, dates, and simple facts.
+                Example: "What is the definition of a DAG?"
+            """</span><span class="token punctuation">,</span>
+            
+            DifficultyLevel<span class="token punctuation">.</span>COMPREHENSION<span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""
+                Create questions that test understanding of concepts.
+                Ask about meaning, interpretation, and basic relationships.
+                Example: "Why must a DAG not contain cycles?"
+            """</span><span class="token punctuation">,</span>
+            
+            DifficultyLevel<span class="token punctuation">.</span>APPLICATION<span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""
+                Create questions that require applying concepts to new situations.
+                Include simple problem-solving and usage examples.
+                Example: "Given nodes A→B→C and A→C, is this a valid DAG? Why?"
+            """</span><span class="token punctuation">,</span>
+            
+            DifficultyLevel<span class="token punctuation">.</span>ANALYSIS<span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""
+                Create questions that require breaking down complex ideas.
+                Focus on components, relationships, and systematic thinking.
+                Example: "Compare the time complexity of DFS vs topological sort for DAG traversal"
+            """</span><span class="token punctuation">,</span>
+            
+            DifficultyLevel<span class="token punctuation">.</span>SYNTHESIS<span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""
+                Create questions that require combining multiple concepts.
+                Focus on creating new connections and solving complex problems.
+                Example: "Design an algorithm to find the longest path in a DAG"
+            """</span><span class="token punctuation">,</span>
+            
+            DifficultyLevel<span class="token punctuation">.</span>EVALUATION<span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""
+                Create questions requiring judgment and critical thinking.
+                Focus on trade-offs, optimality, and design decisions.
+                Example: "Evaluate the choice of using a DAG vs tree for representing course prerequisites"
+            """</span>
+        <span class="token punctuation">}</span>
+        
+        <span class="token keyword">return</span> prompts<span class="token punctuation">[</span>difficulty<span class="token punctuation">]</span>
+</code></pre>
+<h3 id="multi-level-card-examples"><a aria-hidden="true" class="anchor-heading icon-link" href="#multi-level-card-examples"></a>Multi-Level Card Examples</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">generate_hierarchical_cards_example</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Example of cards at different levels for NOTEARS paper"""</span>
+    
+    <span class="token comment"># ROOT LEVEL (Document Summary)</span>
+    root_cards <span class="token operator">=</span> <span class="token punctuation">[</span>
+        CardCandidate<span class="token punctuation">(</span>
+            depth_level<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span>
+            difficulty<span class="token operator">=</span>DifficultyLevel<span class="token punctuation">.</span>COMPREHENSION<span class="token punctuation">,</span>
+            question<span class="token operator">=</span><span class="token string">"What is the key innovation of NOTEARS for learning DAGs?"</span><span class="token punctuation">,</span>
+            answer<span class="token operator">=</span><span class="token triple-quoted-string string">"""NOTEARS reformulates the combinatorial DAG learning problem 
+                     as a continuous optimization problem by introducing a smooth 
+                     acyclicity constraint h(W) = tr(e^W) - d that equals 0 iff 
+                     W represents a DAG, enabling gradient-based optimization."""</span>
+        <span class="token punctuation">)</span><span class="token punctuation">,</span>
+    <span class="token punctuation">]</span>
+    
+    <span class="token comment"># CONCEPT LEVEL (Acyclicity Constraint)</span>
+    concept_cards <span class="token operator">=</span> <span class="token punctuation">[</span>
+        CardCandidate<span class="token punctuation">(</span>
+            depth_level<span class="token operator">=</span><span class="token number">2</span><span class="token punctuation">,</span>
+            difficulty<span class="token operator">=</span>DifficultyLevel<span class="token punctuation">.</span>RECALL<span class="token punctuation">,</span>
+            question<span class="token operator">=</span><span class="token string">"What is the NOTEARS acyclicity constraint formula?"</span><span class="token punctuation">,</span>
+            answer<span class="token operator">=</span><span class="token string">"h(W) = tr(e^W) - d, where W is the weighted adjacency matrix and d is the number of nodes"</span>
+        <span class="token punctuation">)</span><span class="token punctuation">,</span>
+        CardCandidate<span class="token punctuation">(</span>
+            depth_level<span class="token operator">=</span><span class="token number">2</span><span class="token punctuation">,</span>
+            difficulty<span class="token operator">=</span>DifficultyLevel<span class="token punctuation">.</span>APPLICATION<span class="token punctuation">,</span>
+            question<span class="token operator">=</span><span class="token string">"Given a 3×3 matrix W with a cycle A→B→C→A, what is the sign of h(W)?"</span><span class="token punctuation">,</span>
+            answer<span class="token operator">=</span><span class="token string">"h(W) > 0, because h(W) = 0 only when W represents a DAG (no cycles)"</span>
+        <span class="token punctuation">)</span><span class="token punctuation">,</span>
+    <span class="token punctuation">]</span>
+    
+    <span class="token comment"># DETAIL LEVEL (Specific Properties)</span>
+    detail_cards <span class="token operator">=</span> <span class="token punctuation">[</span>
+        CardCandidate<span class="token punctuation">(</span>
+            depth_level<span class="token operator">=</span><span class="token number">3</span><span class="token punctuation">,</span>
+            difficulty<span class="token operator">=</span>DifficultyLevel<span class="token punctuation">.</span>ANALYSIS<span class="token punctuation">,</span>
+            question<span class="token operator">=</span><span class="token string">"Why is the gradient ∇h(W) = (e^W)^T for the acyclicity constraint?"</span><span class="token punctuation">,</span>
+            answer<span class="token operator">=</span><span class="token triple-quoted-string string">"""By matrix calculus: ∇tr(e^W) = (e^W)^T and ∇d = 0,
+                     so ∇h(W) = ∇tr(e^W) - ∇d = (e^W)^T"""</span>
+        <span class="token punctuation">)</span><span class="token punctuation">,</span>
+    <span class="token punctuation">]</span>
+</code></pre>
+<h2 id="card-candidate-selection-with-critic"><a aria-hidden="true" class="anchor-heading icon-link" href="#card-candidate-selection-with-critic"></a>Card Candidate Selection with Critic</h2>
+<h3 id="critic-system"><a aria-hidden="true" class="anchor-heading icon-link" href="#critic-system"></a>Critic System</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">CardCritic</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Evaluates and selects best card candidates"""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> learning_goals<span class="token punctuation">:</span> LearningGoals<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>learning_goals <span class="token operator">=</span> learning_goals
+        self<span class="token punctuation">.</span>client <span class="token operator">=</span> instructor<span class="token punctuation">.</span>from_openai<span class="token punctuation">(</span>OpenAI<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    
+    <span class="token keyword">def</span> <span class="token function">evaluate_candidates</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> 
+                          candidates<span class="token punctuation">:</span> List<span class="token punctuation">[</span>CardCandidate<span class="token punctuation">]</span><span class="token punctuation">,</span>
+                          node<span class="token punctuation">:</span> ConceptNode<span class="token punctuation">,</span>
+                          dag<span class="token punctuation">:</span> DocumentDAG<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> List<span class="token punctuation">[</span>CriticEvaluation<span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Evaluate each candidate against learning goals"""</span>
+        
+        evaluations <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        
+        <span class="token keyword">for</span> candidate <span class="token keyword">in</span> candidates<span class="token punctuation">:</span>
+            eval_prompt <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"""
+            Evaluate this flashcard for learning </span><span class="token interpolation"><span class="token punctuation">{</span>node<span class="token punctuation">.</span>title<span class="token punctuation">}</span></span><span class="token string">:
+            
+            Question: </span><span class="token interpolation"><span class="token punctuation">{</span>candidate<span class="token punctuation">.</span>question<span class="token punctuation">}</span></span><span class="token string">
+            Answer: </span><span class="token interpolation"><span class="token punctuation">{</span>candidate<span class="token punctuation">.</span>answer<span class="token punctuation">}</span></span><span class="token string">
+            
+            Node Context: </span><span class="token interpolation"><span class="token punctuation">{</span>node<span class="token punctuation">.</span>summary<span class="token punctuation">}</span></span><span class="token string">
+            Difficulty: </span><span class="token interpolation"><span class="token punctuation">{</span>candidate<span class="token punctuation">.</span>difficulty<span class="token punctuation">}</span></span><span class="token string">
+            Depth Level: </span><span class="token interpolation"><span class="token punctuation">{</span>candidate<span class="token punctuation">.</span>depth_level<span class="token punctuation">}</span></span><span class="token string">
+            
+            Learning Goals:
+            - Mastery Level: </span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>learning_goals<span class="token punctuation">.</span>mastery_level<span class="token punctuation">}</span></span><span class="token string">
+            - Focus Areas: </span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>learning_goals<span class="token punctuation">.</span>focus_areas<span class="token punctuation">}</span></span><span class="token string">
+            - Avoid: </span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>learning_goals<span class="token punctuation">.</span>avoid_areas<span class="token punctuation">}</span></span><span class="token string">
+            
+            Evaluate on:
+            1. Clarity and self-containment
+            2. Appropriate difficulty
+            3. Tests key concepts (not trivia)
+            4. Pedagogical value
+            5. Alignment with learning goals
+            """</span></span>
+            
+            evaluation <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+                model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+                response_model<span class="token operator">=</span>CriticEvaluation<span class="token punctuation">,</span>
+                messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""You are an expert educational content critic.
+                                 Evaluate flashcards for their learning effectiveness."""</span>
+                <span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> eval_prompt
+                <span class="token punctuation">}</span><span class="token punctuation">]</span>
+            <span class="token punctuation">)</span>
+            
+            evaluation<span class="token punctuation">.</span>card_id <span class="token operator">=</span> candidate<span class="token punctuation">.</span>card_id
+            evaluations<span class="token punctuation">.</span>append<span class="token punctuation">(</span>evaluation<span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> evaluations
+    
+    <span class="token keyword">def</span> <span class="token function">select_best_cards</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span>
+                         evaluations<span class="token punctuation">:</span> List<span class="token punctuation">[</span>CriticEvaluation<span class="token punctuation">]</span><span class="token punctuation">,</span>
+                         target_count<span class="token punctuation">:</span> <span class="token builtin">int</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Select best cards based on evaluations"""</span>
+        
+        <span class="token comment"># Sort by overall score</span>
+        sorted_evals <span class="token operator">=</span> <span class="token builtin">sorted</span><span class="token punctuation">(</span>evaluations<span class="token punctuation">,</span> 
+                            key<span class="token operator">=</span><span class="token keyword">lambda</span> e<span class="token punctuation">:</span> e<span class="token punctuation">.</span>overall_score<span class="token punctuation">,</span> 
+                            reverse<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+        
+        selected_ids <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        difficulty_counts <span class="token operator">=</span> <span class="token punctuation">{</span>d<span class="token punctuation">:</span> <span class="token number">0</span> <span class="token keyword">for</span> d <span class="token keyword">in</span> DifficultyLevel<span class="token punctuation">}</span>
+        
+        <span class="token comment"># Select with diversity constraints</span>
+        <span class="token keyword">for</span> <span class="token builtin">eval</span> <span class="token keyword">in</span> sorted_evals<span class="token punctuation">:</span>
+            <span class="token keyword">if</span> <span class="token builtin">len</span><span class="token punctuation">(</span>selected_ids<span class="token punctuation">)</span> <span class="token operator">>=</span> target_count<span class="token punctuation">:</span>
+                <span class="token keyword">break</span>
+                
+            candidate <span class="token operator">=</span> self<span class="token punctuation">.</span>_get_candidate<span class="token punctuation">(</span><span class="token builtin">eval</span><span class="token punctuation">.</span>card_id<span class="token punctuation">)</span>
+            
+            <span class="token comment"># Ensure difficulty diversity</span>
+            <span class="token keyword">if</span> difficulty_counts<span class="token punctuation">[</span>candidate<span class="token punctuation">.</span>difficulty<span class="token punctuation">]</span> <span class="token operator">&#x3C;</span> target_count <span class="token operator">//</span> <span class="token builtin">len</span><span class="token punctuation">(</span>DifficultyLevel<span class="token punctuation">)</span> <span class="token operator">+</span> <span class="token number">1</span><span class="token punctuation">:</span>
+                selected_ids<span class="token punctuation">.</span>append<span class="token punctuation">(</span><span class="token builtin">eval</span><span class="token punctuation">.</span>card_id<span class="token punctuation">)</span>
+                difficulty_counts<span class="token punctuation">[</span>candidate<span class="token punctuation">.</span>difficulty<span class="token punctuation">]</span> <span class="token operator">+=</span> <span class="token number">1</span>
+                <span class="token builtin">eval</span><span class="token punctuation">.</span>selected <span class="token operator">=</span> <span class="token boolean">True</span>
+                <span class="token builtin">eval</span><span class="token punctuation">.</span>selection_reason <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"High score (</span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">eval</span><span class="token punctuation">.</span>overall_score<span class="token punctuation">:</span><span class="token format-spec">.2f</span><span class="token punctuation">}</span></span><span class="token string">) with good difficulty balance"</span></span>
+        
+        <span class="token keyword">return</span> selected_ids
+</code></pre>
+<h3 id="self-verification-integration"><a aria-hidden="true" class="anchor-heading icon-link" href="#self-verification-integration"></a>Self-Verification Integration</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">CardVerifier</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Verifies card correctness using self-verification"""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">verify_card</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> card<span class="token punctuation">:</span> CardCandidate<span class="token punctuation">,</span> context<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> VerificationResult<span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""
+        Implement self-verification as shown in instructor docs
+        
+        1. Forward reasoning - generate multiple answers
+        2. Backward verification - verify each answer
+        """</span>
+        
+        <span class="token keyword">class</span> <span class="token class-name">AnswerCandidate</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            reasoning_steps<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+            answer<span class="token punctuation">:</span> <span class="token builtin">str</span>
+        
+        <span class="token keyword">class</span> <span class="token class-name">VerificationResult</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            original_answer<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            verified_answer<span class="token punctuation">:</span> <span class="token builtin">str</span>
+            confidence_score<span class="token punctuation">:</span> <span class="token builtin">float</span>
+            verification_steps<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+            is_correct<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+        
+        <span class="token comment"># Step 1: Generate multiple answer candidates</span>
+        n_candidates <span class="token operator">=</span> <span class="token number">3</span>
+        candidates <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        
+        <span class="token keyword">for</span> _ <span class="token keyword">in</span> <span class="token builtin">range</span><span class="token punctuation">(</span>n_candidates<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            candidate <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+                model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+                response_model<span class="token operator">=</span>AnswerCandidate<span class="token punctuation">,</span>
+                messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                    Context: </span><span class="token interpolation"><span class="token punctuation">{</span>context<span class="token punctuation">}</span></span><span class="token string">
+                    Question: </span><span class="token interpolation"><span class="token punctuation">{</span>card<span class="token punctuation">.</span>question<span class="token punctuation">}</span></span><span class="token string">
+                    
+                    Provide step-by-step reasoning and answer.
+                    """</span></span>
+                <span class="token punctuation">}</span><span class="token punctuation">]</span>
+            <span class="token punctuation">)</span>
+            candidates<span class="token punctuation">.</span>append<span class="token punctuation">(</span>candidate<span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 2: Backward verification for each candidate</span>
+        verification_scores <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        
+        <span class="token keyword">for</span> candidate <span class="token keyword">in</span> candidates<span class="token punctuation">:</span>
+            <span class="token comment"># Rewrite as declarative statement</span>
+            declarative <span class="token operator">=</span> self<span class="token punctuation">.</span>_rewrite_as_declarative<span class="token punctuation">(</span>
+                card<span class="token punctuation">.</span>question<span class="token punctuation">,</span> 
+                candidate<span class="token punctuation">.</span>answer
+            <span class="token punctuation">)</span>
+            
+            <span class="token comment"># Verify k times</span>
+            k <span class="token operator">=</span> <span class="token number">5</span>
+            correct_count <span class="token operator">=</span> <span class="token number">0</span>
+            
+            <span class="token keyword">for</span> _ <span class="token keyword">in</span> <span class="token builtin">range</span><span class="token punctuation">(</span>k<span class="token punctuation">)</span><span class="token punctuation">:</span>
+                verification <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+                    model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+                    response_model<span class="token operator">=</span>BooleanVerification<span class="token punctuation">,</span>
+                    messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                        <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                        <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                        Given the context: </span><span class="token interpolation"><span class="token punctuation">{</span>context<span class="token punctuation">}</span></span><span class="token string">
+                        
+                        Is this statement correct? (Answer True or False)
+                        </span><span class="token interpolation"><span class="token punctuation">{</span>declarative<span class="token punctuation">}</span></span><span class="token string">
+                        """</span></span>
+                    <span class="token punctuation">}</span><span class="token punctuation">]</span>
+                <span class="token punctuation">)</span>
+                
+                <span class="token keyword">if</span> verification<span class="token punctuation">.</span>is_correct<span class="token punctuation">:</span>
+                    correct_count <span class="token operator">+=</span> <span class="token number">1</span>
+            
+            verification_scores<span class="token punctuation">.</span>append<span class="token punctuation">(</span><span class="token punctuation">(</span>candidate<span class="token punctuation">,</span> correct_count <span class="token operator">/</span> k<span class="token punctuation">)</span><span class="token punctuation">)</span>
+        
+        <span class="token comment"># Select best candidate</span>
+        best_candidate<span class="token punctuation">,</span> best_score <span class="token operator">=</span> <span class="token builtin">max</span><span class="token punctuation">(</span>verification_scores<span class="token punctuation">,</span> key<span class="token operator">=</span><span class="token keyword">lambda</span> x<span class="token punctuation">:</span> x<span class="token punctuation">[</span><span class="token number">1</span><span class="token punctuation">]</span><span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> VerificationResult<span class="token punctuation">(</span>
+            original_answer<span class="token operator">=</span>card<span class="token punctuation">.</span>answer<span class="token punctuation">,</span>
+            verified_answer<span class="token operator">=</span>best_candidate<span class="token punctuation">.</span>answer<span class="token punctuation">,</span>
+            confidence_score<span class="token operator">=</span>best_score<span class="token punctuation">,</span>
+            verification_steps<span class="token operator">=</span>best_candidate<span class="token punctuation">.</span>reasoning_steps<span class="token punctuation">,</span>
+            is_correct<span class="token operator">=</span>best_score <span class="token operator">></span> <span class="token number">0.8</span>
+        <span class="token punctuation">)</span>
+</code></pre>
+<h3 id="self-refine-integration"><a aria-hidden="true" class="anchor-heading icon-link" href="#self-refine-integration"></a>Self-Refine Integration</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">CardRefiner</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Iteratively improve cards using self-refine pattern"""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">refine_card</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> card<span class="token punctuation">:</span> CardCandidate<span class="token punctuation">,</span> max_iterations<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">3</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> CardCandidate<span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""
+        Apply self-refine pattern from instructor docs
+        """</span>
+        
+        <span class="token keyword">class</span> <span class="token class-name">CardFeedback</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            feedback_points<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+            improvement_suggestions<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span>
+            clarity_score<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> ge<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> le<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">)</span>
+            pedagogy_score<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> ge<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span> le<span class="token operator">=</span><span class="token number">1</span><span class="token punctuation">)</span>
+            done<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"True if card is good enough"</span><span class="token punctuation">)</span>
+        
+        current_card <span class="token operator">=</span> card
+        history <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        
+        <span class="token keyword">for</span> iteration <span class="token keyword">in</span> <span class="token builtin">range</span><span class="token punctuation">(</span>max_iterations<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            <span class="token comment"># Generate feedback</span>
+            feedback <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+                model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+                response_model<span class="token operator">=</span>CardFeedback<span class="token punctuation">,</span>
+                messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""You are an expert flashcard reviewer.
+                                 Provide specific feedback to improve this card."""</span>
+                <span class="token punctuation">}</span><span class="token punctuation">,</span> <span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                    Review this flashcard:
+                    
+                    Question: </span><span class="token interpolation"><span class="token punctuation">{</span>current_card<span class="token punctuation">.</span>question<span class="token punctuation">}</span></span><span class="token string">
+                    Answer: </span><span class="token interpolation"><span class="token punctuation">{</span>current_card<span class="token punctuation">.</span>answer<span class="token punctuation">}</span></span><span class="token string">
+                    Difficulty: </span><span class="token interpolation"><span class="token punctuation">{</span>current_card<span class="token punctuation">.</span>difficulty<span class="token punctuation">}</span></span><span class="token string">
+                    
+                    Check for:
+                    1. Clarity and precision
+                    2. Self-containment
+                    3. Appropriate difficulty
+                    4. Pedagogical value
+                    5. No external references
+                    
+                    If the card is excellent, set done=True.
+                    """</span></span>
+                <span class="token punctuation">}</span><span class="token punctuation">]</span>
+            <span class="token punctuation">)</span>
+            
+            <span class="token keyword">if</span> feedback<span class="token punctuation">.</span>done<span class="token punctuation">:</span>
+                <span class="token keyword">break</span>
+            
+            <span class="token comment"># Refine based on feedback</span>
+            refined_card <span class="token operator">=</span> self<span class="token punctuation">.</span>client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+                model<span class="token operator">=</span><span class="token string">"gpt-4"</span><span class="token punctuation">,</span>
+                response_model<span class="token operator">=</span>RefinedCard<span class="token punctuation">,</span>
+                messages<span class="token operator">=</span><span class="token punctuation">[</span><span class="token punctuation">{</span>
+                    <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                    <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                    Improve this flashcard based on feedback:
+                    
+                    Original:
+                    Q: </span><span class="token interpolation"><span class="token punctuation">{</span>current_card<span class="token punctuation">.</span>question<span class="token punctuation">}</span></span><span class="token string">
+                    A: </span><span class="token interpolation"><span class="token punctuation">{</span>current_card<span class="token punctuation">.</span>answer<span class="token punctuation">}</span></span><span class="token string">
+                    
+                    Feedback:
+                    </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">chr</span><span class="token punctuation">(</span><span class="token number">10</span><span class="token punctuation">)</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span>feedback<span class="token punctuation">.</span>feedback_points<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">
+                    
+                    Suggestions:
+                    </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">chr</span><span class="token punctuation">(</span><span class="token number">10</span><span class="token punctuation">)</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span>feedback<span class="token punctuation">.</span>improvement_suggestions<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">
+                    
+                    Generate an improved version.
+                    """</span></span>
+                <span class="token punctuation">}</span><span class="token punctuation">]</span>
+            <span class="token punctuation">)</span>
+            
+            <span class="token comment"># Update current card</span>
+            current_card<span class="token punctuation">.</span>question <span class="token operator">=</span> refined_card<span class="token punctuation">.</span>question
+            current_card<span class="token punctuation">.</span>answer <span class="token operator">=</span> refined_card<span class="token punctuation">.</span>answer
+            
+            history<span class="token punctuation">.</span>append<span class="token punctuation">(</span><span class="token punctuation">{</span>
+                <span class="token string">"iteration"</span><span class="token punctuation">:</span> iteration<span class="token punctuation">,</span>
+                <span class="token string">"feedback"</span><span class="token punctuation">:</span> feedback<span class="token punctuation">,</span>
+                <span class="token string">"refined"</span><span class="token punctuation">:</span> refined_card
+            <span class="token punctuation">}</span><span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> current_card
+</code></pre>
+<h2 id="complete-processing-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#complete-processing-pipeline"></a>Complete Processing Pipeline</h2>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">DAGProcessingPipeline</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Main pipeline for DAG-based document processing"""</span>
+    
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> config<span class="token punctuation">:</span> PipelineConfig<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>config <span class="token operator">=</span> config
+        self<span class="token punctuation">.</span>client <span class="token operator">=</span> instructor<span class="token punctuation">.</span>from_openai<span class="token punctuation">(</span>OpenAI<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+        
+        <span class="token comment"># Initialize components</span>
+        self<span class="token punctuation">.</span>analyzer <span class="token operator">=</span> DocumentAnalyzer<span class="token punctuation">(</span>self<span class="token punctuation">.</span>client<span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>dag_builder <span class="token operator">=</span> DAGBuilder<span class="token punctuation">(</span>self<span class="token punctuation">.</span>client<span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>card_generator <span class="token operator">=</span> HierarchicalCardGenerator<span class="token punctuation">(</span>self<span class="token punctuation">.</span>client<span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>critic <span class="token operator">=</span> CardCritic<span class="token punctuation">(</span>config<span class="token punctuation">.</span>learning_goals<span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>verifier <span class="token operator">=</span> CardVerifier<span class="token punctuation">(</span>self<span class="token punctuation">.</span>client<span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>refiner <span class="token operator">=</span> CardRefiner<span class="token punctuation">(</span>self<span class="token punctuation">.</span>client<span class="token punctuation">)</span>
+    
+    <span class="token keyword">def</span> <span class="token function">process_document</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> 
+                        markdown_files<span class="token punctuation">:</span> List<span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">,</span>
+                        citation_key<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> ProcessingResult<span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""
+        Complete pipeline execution
+        
+        Pseudocode:
+        1. Analyze document structure
+        2. Build knowledge DAG
+        3. Generate card candidates for each node
+        4. Evaluate and select best cards
+        5. Verify and refine selected cards
+        6. Create final output
+        """</span>
+        
+        <span class="token comment"># Step 1: Document Analysis</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string">"Analyzing document structure..."</span><span class="token punctuation">)</span>
+        doc_structure <span class="token operator">=</span> self<span class="token punctuation">.</span>analyzer<span class="token punctuation">.</span>analyze_document<span class="token punctuation">(</span>markdown_files<span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 2: Build DAG</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string">"Building knowledge graph..."</span><span class="token punctuation">)</span>
+        dag <span class="token operator">=</span> self<span class="token punctuation">.</span>dag_builder<span class="token punctuation">.</span>build_dag<span class="token punctuation">(</span>doc_structure<span class="token punctuation">,</span> markdown_files<span class="token punctuation">)</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Created DAG with </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">len</span><span class="token punctuation">(</span>dag<span class="token punctuation">.</span>nodes<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> nodes, max depth </span><span class="token interpolation"><span class="token punctuation">{</span>dag<span class="token punctuation">.</span>max_depth<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 3: Generate candidates for each node</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string">"Generating card candidates..."</span><span class="token punctuation">)</span>
+        all_candidates <span class="token operator">=</span> <span class="token punctuation">{</span><span class="token punctuation">}</span>
+        
+        <span class="token keyword">for</span> node_id<span class="token punctuation">,</span> node <span class="token keyword">in</span> dag<span class="token punctuation">.</span>nodes<span class="token punctuation">.</span>items<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            <span class="token comment"># Skip if below importance threshold</span>
+            <span class="token keyword">if</span> node<span class="token punctuation">.</span>importance_score <span class="token operator">&#x3C;</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>min_importance<span class="token punctuation">:</span>
+                <span class="token keyword">continue</span>
+            
+            <span class="token comment"># Generate more candidates for important nodes</span>
+            num_candidates <span class="token operator">=</span> <span class="token builtin">int</span><span class="token punctuation">(</span><span class="token number">5</span> <span class="token operator">*</span> <span class="token punctuation">(</span><span class="token number">1</span> <span class="token operator">+</span> node<span class="token punctuation">.</span>importance_score<span class="token punctuation">)</span><span class="token punctuation">)</span>
+            
+            candidates <span class="token operator">=</span> self<span class="token punctuation">.</span>card_generator<span class="token punctuation">.</span>generate_cards_for_node<span class="token punctuation">(</span>
+                node<span class="token punctuation">,</span> dag<span class="token punctuation">,</span> num_candidates
+            <span class="token punctuation">)</span>
+            
+            all_candidates<span class="token punctuation">[</span>node_id<span class="token punctuation">]</span> <span class="token operator">=</span> candidates
+            <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Generated </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">len</span><span class="token punctuation">(</span>candidates<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> candidates for </span><span class="token interpolation"><span class="token punctuation">{</span>node<span class="token punctuation">.</span>title<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 4: Critic evaluation and selection</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string">"Evaluating candidates with critic..."</span><span class="token punctuation">)</span>
+        selected_cards <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        
+        <span class="token keyword">for</span> node_id<span class="token punctuation">,</span> candidates <span class="token keyword">in</span> all_candidates<span class="token punctuation">.</span>items<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            node <span class="token operator">=</span> dag<span class="token punctuation">.</span>nodes<span class="token punctuation">[</span>node_id<span class="token punctuation">]</span>
+            
+            <span class="token comment"># Evaluate all candidates</span>
+            evaluations <span class="token operator">=</span> self<span class="token punctuation">.</span>critic<span class="token punctuation">.</span>evaluate_candidates<span class="token punctuation">(</span>
+                candidates<span class="token punctuation">,</span> node<span class="token punctuation">,</span> dag
+            <span class="token punctuation">)</span>
+            
+            <span class="token comment"># Determine target count based on node importance</span>
+            target_count <span class="token operator">=</span> self<span class="token punctuation">.</span>_calculate_target_cards<span class="token punctuation">(</span>node<span class="token punctuation">)</span>
+            
+            <span class="token comment"># Select best cards</span>
+            selected_ids <span class="token operator">=</span> self<span class="token punctuation">.</span>critic<span class="token punctuation">.</span>select_best_cards<span class="token punctuation">(</span>
+                evaluations<span class="token punctuation">,</span> target_count
+            <span class="token punctuation">)</span>
+            
+            <span class="token comment"># Get selected cards</span>
+            node_cards <span class="token operator">=</span> <span class="token punctuation">[</span>c <span class="token keyword">for</span> c <span class="token keyword">in</span> candidates <span class="token keyword">if</span> c<span class="token punctuation">.</span>card_id <span class="token keyword">in</span> selected_ids<span class="token punctuation">]</span>
+            selected_cards<span class="token punctuation">.</span>extend<span class="token punctuation">(</span>node_cards<span class="token punctuation">)</span>
+        
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Selected </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">len</span><span class="token punctuation">(</span>selected_cards<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> cards from </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">sum</span><span class="token punctuation">(</span><span class="token builtin">len</span><span class="token punctuation">(</span>c<span class="token punctuation">)</span> <span class="token keyword">for</span> c <span class="token keyword">in</span> all_candidates<span class="token punctuation">.</span>values<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> candidates"</span></span><span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 5: Verify and refine</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string">"Verifying and refining cards..."</span><span class="token punctuation">)</span>
+        final_cards <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        
+        <span class="token keyword">for</span> card <span class="token keyword">in</span> selected_cards<span class="token punctuation">:</span>
+            <span class="token comment"># Verify correctness</span>
+            node <span class="token operator">=</span> dag<span class="token punctuation">.</span>nodes<span class="token punctuation">[</span>card<span class="token punctuation">.</span>node_id<span class="token punctuation">]</span>
+            context <span class="token operator">=</span> self<span class="token punctuation">.</span>_get_node_context<span class="token punctuation">(</span>node<span class="token punctuation">,</span> dag<span class="token punctuation">)</span>
+            
+            verification <span class="token operator">=</span> self<span class="token punctuation">.</span>verifier<span class="token punctuation">.</span>verify_card<span class="token punctuation">(</span>card<span class="token punctuation">,</span> context<span class="token punctuation">)</span>
+            
+            <span class="token keyword">if</span> <span class="token keyword">not</span> verification<span class="token punctuation">.</span>is_correct<span class="token punctuation">:</span>
+                <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Card </span><span class="token interpolation"><span class="token punctuation">{</span>card<span class="token punctuation">.</span>card_id<span class="token punctuation">}</span></span><span class="token string"> failed verification, updating..."</span></span><span class="token punctuation">)</span>
+                card<span class="token punctuation">.</span>answer <span class="token operator">=</span> verification<span class="token punctuation">.</span>verified_answer
+            
+            <span class="token comment"># Refine for quality</span>
+            refined_card <span class="token operator">=</span> self<span class="token punctuation">.</span>refiner<span class="token punctuation">.</span>refine_card<span class="token punctuation">(</span>card<span class="token punctuation">)</span>
+            final_cards<span class="token punctuation">.</span>append<span class="token punctuation">(</span>refined_card<span class="token punctuation">)</span>
+        
+        <span class="token comment"># Step 6: Create output</span>
+        <span class="token keyword">print</span><span class="token punctuation">(</span><span class="token string">"Creating final output..."</span><span class="token punctuation">)</span>
+        <span class="token keyword">return</span> ProcessingResult<span class="token punctuation">(</span>
+            dag<span class="token operator">=</span>dag<span class="token punctuation">,</span>
+            cards<span class="token operator">=</span>final_cards<span class="token punctuation">,</span>
+            statistics<span class="token operator">=</span>self<span class="token punctuation">.</span>_calculate_statistics<span class="token punctuation">(</span>dag<span class="token punctuation">,</span> final_cards<span class="token punctuation">)</span>
+        <span class="token punctuation">)</span>
+    
+    <span class="token keyword">def</span> <span class="token function">_calculate_target_cards</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> node<span class="token punctuation">:</span> ConceptNode<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">int</span><span class="token punctuation">:</span>
+        <span class="token triple-quoted-string string">"""Calculate how many cards to generate for a node"""</span>
+        
+        base_count <span class="token operator">=</span> <span class="token punctuation">{</span>
+            <span class="token number">0</span><span class="token punctuation">:</span> <span class="token number">5</span><span class="token punctuation">,</span>  <span class="token comment"># Root level</span>
+            <span class="token number">1</span><span class="token punctuation">:</span> <span class="token number">4</span><span class="token punctuation">,</span>  <span class="token comment"># Chapter level  </span>
+            <span class="token number">2</span><span class="token punctuation">:</span> <span class="token number">3</span><span class="token punctuation">,</span>  <span class="token comment"># Concept level</span>
+            <span class="token number">3</span><span class="token punctuation">:</span> <span class="token number">2</span>   <span class="token comment"># Detail level</span>
+        <span class="token punctuation">}</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span>node<span class="token punctuation">.</span>level<span class="token punctuation">,</span> <span class="token number">2</span><span class="token punctuation">)</span>
+        
+        <span class="token comment"># Adjust by importance</span>
+        importance_multiplier <span class="token operator">=</span> <span class="token number">1</span> <span class="token operator">+</span> node<span class="token punctuation">.</span>importance_score
+        
+        <span class="token comment"># Adjust by node type</span>
+        type_multiplier <span class="token operator">=</span> <span class="token punctuation">{</span>
+            NodeType<span class="token punctuation">.</span>THEOREM<span class="token punctuation">:</span> <span class="token number">1.5</span><span class="token punctuation">,</span>
+            NodeType<span class="token punctuation">.</span>DEFINITION<span class="token punctuation">:</span> <span class="token number">1.3</span><span class="token punctuation">,</span>
+            NodeType<span class="token punctuation">.</span>PROOF<span class="token punctuation">:</span> <span class="token number">1.4</span><span class="token punctuation">,</span>
+            NodeType<span class="token punctuation">.</span>EXAMPLE<span class="token punctuation">:</span> <span class="token number">0.8</span>
+        <span class="token punctuation">}</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span>node<span class="token punctuation">.</span>node_type<span class="token punctuation">,</span> <span class="token number">1.0</span><span class="token punctuation">)</span>
+        
+        <span class="token keyword">return</span> <span class="token builtin">int</span><span class="token punctuation">(</span>base_count <span class="token operator">*</span> importance_multiplier <span class="token operator">*</span> type_multiplier<span class="token punctuation">)</span>
+</code></pre>
+<h2 id="configuration-schema"><a aria-hidden="true" class="anchor-heading icon-link" href="#configuration-schema"></a>Configuration Schema</h2>
+<pre class="language-yaml"><code class="language-yaml"><span class="token comment"># dag_decomposition.yaml</span>
+<span class="token key atrule">processing</span><span class="token punctuation">:</span>
+  <span class="token key atrule">strategy</span><span class="token punctuation">:</span> <span class="token string">"dag_decomposition"</span>
+  
+  <span class="token comment"># Document analysis</span>
+  <span class="token key atrule">analysis</span><span class="token punctuation">:</span>
+    <span class="token key atrule">min_concept_size</span><span class="token punctuation">:</span> <span class="token number">50</span>  <span class="token comment"># Minimum words for a concept</span>
+    <span class="token key atrule">max_depth</span><span class="token punctuation">:</span> <span class="token number">4</span>  <span class="token comment"># Maximum DAG depth</span>
+    <span class="token key atrule">importance_threshold</span><span class="token punctuation">:</span> <span class="token number">0.3</span>  <span class="token comment"># Minimum importance to process</span>
+    
+  <span class="token comment"># DAG construction</span>
+  <span class="token key atrule">dag</span><span class="token punctuation">:</span>
+    <span class="token key atrule">merge_similar_concepts</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+    <span class="token key atrule">similarity_threshold</span><span class="token punctuation">:</span> <span class="token number">0.85</span>
+    <span class="token key atrule">establish_prerequisites</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+    
+  <span class="token comment"># Card generation</span>
+  <span class="token key atrule">cards</span><span class="token punctuation">:</span>
+    <span class="token key atrule">candidates_per_node</span><span class="token punctuation">:</span> <span class="token number">5</span>
+    <span class="token key atrule">difficulty_distribution</span><span class="token punctuation">:</span>
+      <span class="token key atrule">recall</span><span class="token punctuation">:</span> <span class="token number">0.2</span>
+      <span class="token key atrule">comprehension</span><span class="token punctuation">:</span> <span class="token number">0.3</span>
+      <span class="token key atrule">application</span><span class="token punctuation">:</span> <span class="token number">0.25</span>
+      <span class="token key atrule">analysis</span><span class="token punctuation">:</span> <span class="token number">0.15</span>
+      <span class="token key atrule">synthesis</span><span class="token punctuation">:</span> <span class="token number">0.08</span>
+      <span class="token key atrule">evaluation</span><span class="token punctuation">:</span> <span class="token number">0.02</span>
+    
+    <span class="token comment"># Two-axis control</span>
+    <span class="token key atrule">depth_weights</span><span class="token punctuation">:</span>  <span class="token comment"># How many cards at each depth</span>
+      <span class="token key atrule">0</span><span class="token punctuation">:</span> <span class="token number">1.0</span>  <span class="token comment"># Root</span>
+      <span class="token key atrule">1</span><span class="token punctuation">:</span> <span class="token number">0.8</span>  <span class="token comment"># Chapter</span>
+      <span class="token key atrule">2</span><span class="token punctuation">:</span> <span class="token number">1.0</span>  <span class="token comment"># Concept  </span>
+      <span class="token key atrule">3</span><span class="token punctuation">:</span> <span class="token number">0.6</span>  <span class="token comment"># Detail</span>
+    
+  <span class="token comment"># Critic configuration</span>
+  <span class="token key atrule">critic</span><span class="token punctuation">:</span>
+    <span class="token key atrule">selection_strategy</span><span class="token punctuation">:</span> <span class="token string">"balanced"</span>  <span class="token comment"># balanced, strict, lenient</span>
+    <span class="token key atrule">diversity_weight</span><span class="token punctuation">:</span> <span class="token number">0.3</span>  <span class="token comment"># How much to favor diverse difficulties</span>
+    
+  <span class="token comment"># Learning goals</span>
+  <span class="token key atrule">learning_goals</span><span class="token punctuation">:</span>
+    <span class="token key atrule">mastery_level</span><span class="token punctuation">:</span> <span class="token string">"comprehensive"</span>  <span class="token comment"># basic, intermediate, comprehensive, expert</span>
+    <span class="token key atrule">focus_areas</span><span class="token punctuation">:</span>
+      <span class="token punctuation">-</span> <span class="token string">"conceptual_understanding"</span>
+      <span class="token punctuation">-</span> <span class="token string">"problem_solving"</span>
+      <span class="token punctuation">-</span> <span class="token string">"theoretical_foundations"</span>
+      <span class="token punctuation">-</span> <span class="token string">"practical_applications"</span>
+    <span class="token key atrule">time_frame</span><span class="token punctuation">:</span> <span class="token string">"semester"</span>  <span class="token comment"># affects card density</span>
+    
+  <span class="token comment"># Quality assurance</span>
+  <span class="token key atrule">quality</span><span class="token punctuation">:</span>
+    <span class="token key atrule">verify_answers</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+    <span class="token key atrule">refine_cards</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+    <span class="token key atrule">max_refine_iterations</span><span class="token punctuation">:</span> <span class="token number">3</span>
+    <span class="token key atrule">confidence_threshold</span><span class="token punctuation">:</span> <span class="token number">0.8</span>
+</code></pre>
+<h2 id="benefits-and-use-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#benefits-and-use-cases"></a>Benefits and Use Cases</h2>
+<h3 id="educational-advantages"><a aria-hidden="true" class="anchor-heading icon-link" href="#educational-advantages"></a>Educational Advantages</h3>
+<ol>
+<li><strong>Hierarchical Learning</strong>: Students progress from high-level understanding to detailed mastery</li>
+<li><strong>Prerequisite Tracking</strong>: Cards indicate what concepts should be learned first</li>
+<li><strong>Adaptive Difficulty</strong>: Cards match student's current level</li>
+<li><strong>Complete Coverage</strong>: Ensures all important concepts are covered</li>
+<li><strong>Relationship Understanding</strong>: Cards test connections between concepts</li>
+</ol>
+<h3 id="use-case-examples"><a aria-hidden="true" class="anchor-heading icon-link" href="#use-case-examples"></a>Use Case Examples</h3>
+<ol>
+<li>
+<p><strong>Mathematics Textbook</strong></p>
+<ul>
+<li>Root: "Linear Algebra Fundamentals"</li>
+<li>Chapters: "Vector Spaces", "Linear Transformations", "Eigenvalues"</li>
+<li>Concepts: "Basis", "Dimension", "Kernel"</li>
+<li>Details: Specific theorems, proofs, computational methods</li>
+</ul>
+</li>
+<li>
+<p><strong>Research Paper</strong></p>
+<ul>
+<li>Root: Paper summary and contributions</li>
+<li>Sections: Background, Methods, Results</li>
+<li>Concepts: Key algorithms, theoretical results</li>
+<li>Details: Specific equations, experimental setup</li>
+</ul>
+</li>
+<li>
+<p><strong>Programming Course</strong></p>
+<ul>
+<li>Root: "Data Structures and Algorithms"</li>
+<li>Chapters: "Sorting", "Trees", "Graphs"</li>
+<li>Concepts: "Binary Search Tree", "Graph Traversal"</li>
+<li>Details: Implementation details, complexity analysis</li>
+</ul>
+</li>
+</ol>
+<h3 id="integration-with-existing-swanki"><a aria-hidden="true" class="anchor-heading icon-link" href="#integration-with-existing-swanki"></a>Integration with Existing Swanki</h3>
+<pre class="language-python"><code class="language-python"><span class="token comment"># In main pipeline.py</span>
+<span class="token keyword">def</span> <span class="token function">select_processing_strategy</span><span class="token punctuation">(</span>config<span class="token punctuation">,</span> document_analysis<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Select between sliding window and DAG decomposition"""</span>
+    
+    <span class="token keyword">if</span> config<span class="token punctuation">.</span>processing<span class="token punctuation">.</span>strategy <span class="token operator">==</span> <span class="token string">"dag_decomposition"</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> DAGProcessingPipeline<span class="token punctuation">(</span>config<span class="token punctuation">)</span>
+    <span class="token keyword">elif</span> config<span class="token punctuation">.</span>processing<span class="token punctuation">.</span>strategy <span class="token operator">==</span> <span class="token string">"adaptive"</span><span class="token punctuation">:</span>
+        <span class="token comment"># Auto-detect best strategy</span>
+        <span class="token keyword">if</span> document_analysis<span class="token punctuation">.</span>has_hierarchy <span class="token keyword">and</span> document_analysis<span class="token punctuation">.</span>concept_density <span class="token operator">></span> <span class="token number">0.7</span><span class="token punctuation">:</span>
+            <span class="token keyword">return</span> DAGProcessingPipeline<span class="token punctuation">(</span>config<span class="token punctuation">)</span>
+        <span class="token keyword">else</span><span class="token punctuation">:</span>
+            <span class="token keyword">return</span> SlidingWindowPipeline<span class="token punctuation">(</span>config<span class="token punctuation">)</span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> SlidingWindowPipeline<span class="token punctuation">(</span>config<span class="token punctuation">)</span>
+</code></pre>
+<h2 id="future-enhancements"><a aria-hidden="true" class="anchor-heading icon-link" href="#future-enhancements"></a>Future Enhancements</h2>
+<ol>
+<li><strong>Multi-Document DAGs</strong>: Connect concepts across multiple documents</li>
+<li><strong>Collaborative Filtering</strong>: Learn from user performance to improve card selection</li>
+<li><strong>Dynamic Difficulty Adjustment</strong>: Adapt card difficulty based on user performance</li>
+<li><strong>Concept Map Visualization</strong>: Generate visual representation of knowledge graph</li>
+<li><strong>Spaced Repetition Integration</strong>: Schedule cards based on DAG structure and prerequisites</li>
+</ol>
+<p>This DAG-based approach transforms Swanki from a linear document processor into an intelligent learning system that understands and teaches the hierarchical structure of knowledge.</p>

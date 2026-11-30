@@ -1,0 +1,37 @@
+<h1 id="swanki_card_edit"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki_card_edit"></a>Swanki_card_edit</h1>
+<h2 id="20260615---slurm-native-surgical-card-audio-edit-launcher--anki-swap"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260615---slurm-native-surgical-card-audio-edit-launcher--anki-swap"></a>2026.06.15 - SLURM-native surgical card audio edit launcher + Anki swap</h2>
+<p>Thin launcher mirroring <a href="/Dendron-Template/notes/scr1swankiaudioedit0slurm">Swanki Audio Edit (SLURM surgical)</a> for CARD audio. Applies
+ONE precise edit to ONE chunk of ONE card side via
+<a href="/Dendron-Template/notes/4b9pxgzm8qklwywyfahvqau">Card_edit</a> (<code>edit_card_chunk</code>) against the job-private Fish
+server (<code>SWANKI_FISH_PORTS</code>). Plan:
+<a href="/Dendron-Template/notes/db37apsr5qnl9e8h3r25a3r">Precise card audio editing in swanki source</a>.</p>
+<p><code>scripts/swanki_card_edit.py</code>:</p>
+<ul>
+<li>Args: <code>--card-manifest</code> (or <code>--output-dir</code> + <code>--card-uuid</code>), <code>--side</code>,
+<code>--idx</code> (tts-chunk-local), one of <code>--speech-only</code> / <code>--comment</code> / <code>--new-text</code>,
+<code>--voice</code>, <code>--model</code> (comment path), optional <code>--anki</code>.</li>
+<li>Reuses <code>swanki_audio_edit.build_fish_tts_kwargs</code> to assemble <code>tts_kwargs</code> from
+the <code>swanki/conf/models/&#x3C;voice>.yaml</code> config, resolves the in-job Fish URL
+from <code>SWANKI_FISH_PORTS</code>, calls <code>ensure_fish_speech_reference</code> to register the
+voice on the in-job server BEFORE editing, then dispatches to
+<code>edit_card_chunk</code>.</li>
+<li><code>swap_anki_media(side_mp3, sound_filename, url)</code> (decoupled, called only when
+<code>--anki</code> is passed): AnkiConnect <code>storeMediaFile</code> writes the base64 of the
+rewritten side mp3 under the EXISTING <code>[sound:...]</code> filename (stable, so the
+note reference is untouched) then one <code>sync</code>. Kept OUTSIDE <code>edit_card_chunk</code>
+so the editor stays pure and testable; defaults the filename to the side mp3
+basename.</li>
+</ul>
+<p><code>scripts/swanki_card_edit.sbatch</code>: copy of <code>swanki_audio_edit.sbatch</code> -- one
+GPU, serverless Fish in-job via <code>apptainer --nv</code> (Fish bring-up block verbatim),
+derive a free port, health-poll, export <code>SWANKI_FISH_PORTS</code>, run
+<code>swanki_card_edit.py</code>, tear Fish down. Inputs via <code>SWANKI_CARD_*</code> env vars
+(<code>SWANKI_CARD_MANIFEST/SIDE/IDX/MODE/VOICE/PAYLOAD/MODEL/ANKI</code>).</p>
+<p>Retires <code>scripts/regen_card_audio_side.py</code> + <code>.sbatch</code> (their whole-side re-TTS
+behavior is folded into <code>edit_card_chunk</code>'s fallback).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/hrgpekoh09ylrxvjuhdufoc">Swanki_replace_card</a></li>
+<li><a href="/Dendron-Template/notes/4b9pxgzm8qklwywyfahvqau">Card_edit</a></li>
+</ul>

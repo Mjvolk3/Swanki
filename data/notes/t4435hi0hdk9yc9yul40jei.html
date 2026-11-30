@@ -1,0 +1,322 @@
+<h1 id="wip"><a aria-hidden="true" class="anchor-heading icon-link" href="#wip"></a>wip</h1>
+<p>PydanticAI Migration — Work In Progress</p>
+<p>Scratchpad for tracking fine-grained progress on <a href="/Dendron-Template/notes/u3azhzn887jolwka91ou2vf">plan-0</a> (Step 5 of <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>).</p>
+<p><strong>Status: COMPLETE</strong> — All phases finished 2026-03-12.</p>
+<h2 id="prerequisites-steps-1-4"><a aria-hidden="true" class="anchor-heading icon-link" href="#prerequisites-steps-1-4"></a>Prerequisites (Steps 1-4)</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> Step 1: Audio decoupling complete</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Step 2: Config refactor complete</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Step 3: Character segmentation complete</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Step 4: Lecture transcript refactor complete</li>
+</ul>
+<h2 id="call-site-inventory-21-total"><a aria-hidden="true" class="anchor-heading icon-link" href="#call-site-inventory-21-total"></a>Call Site Inventory (21 total)</h2>
+<h3 id="structured-output-calls-instructor--pydanticai-agent"><a aria-hidden="true" class="anchor-heading icon-link" href="#structured-output-calls-instructor--pydanticai-agent"></a>Structured output calls (instructor → pydanticAI Agent)</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>#</th><th>File</th><th>Line</th><th>Function</th><th>response_model</th><th>Tenacity</th><th>System Prompt</th></tr></thead><tbody><tr><td>1</td><td><code>pipeline/pipeline.py</code></td><td>634</td><td><code>generate_document_summary</code></td><td><code>DocumentSummary</code></td><td>No</td><td>Static</td></tr><tr><td>2</td><td><code>pipeline/pipeline.py</code></td><td>837</td><td><code>_generate_cards_for_page_with_context</code></td><td><code>CardGenerationResponse</code></td><td>Yes</td><td>Static</td></tr><tr><td>3</td><td><code>pipeline/pipeline.py</code></td><td>924</td><td><code>_generate_cards_for_page_with_context</code></td><td><code>CardGenerationResponse</code></td><td>Yes</td><td>Static</td></tr><tr><td>4</td><td><code>pipeline/pipeline.py</code></td><td>1147</td><td><code>_generate_image_cards_for_page</code></td><td><code>CardGenerationResponse</code></td><td>No</td><td>Dynamic</td></tr><tr><td>5</td><td><code>pipeline/pipeline.py</code></td><td>1458</td><td><code>_generate_cards_with_context_all</code></td><td><code>CardGenerationResponse</code></td><td>Yes</td><td>Static</td></tr><tr><td>6</td><td><code>pipeline/pipeline.py</code></td><td>1544</td><td><code>_generate_cards_with_context_all</code></td><td><code>CardGenerationResponse</code></td><td>Yes</td><td>Static</td></tr><tr><td>7</td><td><code>pipeline/pipeline.py</code></td><td>1789</td><td><code>_generate_image_cards_for_page</code></td><td><code>CardGenerationResponse</code></td><td>No</td><td>Dynamic</td></tr><tr><td>8</td><td><code>pipeline/pipeline.py</code></td><td>2752</td><td><code>_evaluate_cards</code></td><td><code>CardFeedback</code></td><td>Yes</td><td>Static</td></tr><tr><td>9</td><td><code>pipeline/pipeline.py</code></td><td>2857</td><td><code>_refine_cards</code></td><td><code>CardGenerationResponse</code></td><td>Yes</td><td>Dynamic</td></tr><tr><td>10</td><td><code>pipeline/pipeline.py</code></td><td>3008</td><td><code>_generate_audio_feedback</code></td><td><code>AudioTranscriptFeedback</code></td><td>No</td><td>Static</td></tr><tr><td>11</td><td><code>audio/lecture.py</code></td><td>70</td><td><code>critique_transcript_chunks</code></td><td><code>LectureTranscriptFeedback</code></td><td>No</td><td>Static</td></tr><tr><td>12</td><td><code>audio/lecture.py</code></td><td>314</td><td><code>generate_and_validate_chunk</code></td><td><code>LectureTranscriptFeedback</code></td><td>No</td><td>Dynamic</td></tr><tr><td>13</td><td><code>audio/lecture.py</code></td><td>851</td><td><code>_refine_transcript</code></td><td><code>LectureTranscriptFeedback</code></td><td>No</td><td>Static</td></tr><tr><td>14</td><td><code>utils/pdf_classifier.py</code></td><td>80</td><td><code>classify_pdf</code></td><td><code>PDFCutPlan</code></td><td>No</td><td>Static</td></tr></tbody></table>
+<h3 id="raw-text-calls-openai-client--pydanticai-agent-with-output_typestr"><a aria-hidden="true" class="anchor-heading icon-link" href="#raw-text-calls-openai-client--pydanticai-agent-with-output_typestr"></a>Raw text calls (OpenAI client → pydanticAI Agent with output_type=str)</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>#</th><th>File</th><th>Line</th><th>Function</th><th>Retry</th><th>System Prompt</th></tr></thead><tbody><tr><td>15</td><td><code>pipeline/pipeline.py</code></td><td>3091</td><td><code>_refine_audio_transcript</code></td><td>No</td><td>Static</td></tr><tr><td>16</td><td><code>audio/card.py</code></td><td>190</td><td><code>generate_card_transcript</code></td><td>Manual loop</td><td>Static</td></tr><tr><td>17</td><td><code>audio/card.py</code></td><td>576</td><td><code>_humanize_citation</code></td><td>Manual loop</td><td>Static</td></tr><tr><td>18</td><td><code>audio/reading.py</code></td><td>98</td><td><code>generate_reading_audio</code></td><td>Manual loop</td><td>Static</td></tr><tr><td>19</td><td><code>audio/reading.py</code></td><td>257</td><td><code>_humanize_latex</code></td><td>Manual loop</td><td>Static</td></tr><tr><td>20</td><td><code>audio/summary.py</code></td><td>79</td><td><code>generate_summary_audio</code></td><td>Manual loop</td><td>Static</td></tr><tr><td>21</td><td><code>processing/image_processor.py</code></td><td>400</td><td><code>_generate_image_summary</code></td><td>Manual + backoff</td><td>Dynamic</td></tr></tbody></table>
+<h3 id="client-initialization-sites-removed-after-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#client-initialization-sites-removed-after-migration"></a>Client initialization sites (removed after migration)</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File</th><th>Line</th><th>Pattern</th><th>Function</th></tr></thead><tbody><tr><td><code>pipeline/pipeline.py</code></td><td>145</td><td><code>instructor.patch(OpenAI())</code></td><td><code>__init__</code></td></tr><tr><td><code>pipeline/pipeline.py</code></td><td>2190</td><td><code>OpenAI()</code> raw</td><td><code>generate_audio</code></td></tr><tr><td><code>audio/lecture.py</code></td><td>527</td><td><code>instructor.from_openai()</code></td><td><code>generate_lecture_audio</code></td></tr><tr><td><code>audio/lecture.py</code></td><td>839</td><td><code>instructor.patch(openai_client)</code></td><td><code>_refine_transcript</code></td></tr></tbody></table>
+<hr>
+<h2 id="phase-0-centralize-client-creation"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-0-centralize-client-creation"></a>Phase 0: Centralize Client Creation</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> Created <code>swanki/llm/__init__.py</code> and <code>swanki/llm/agents.py</code> (agent registry pattern instead of separate client module)</li>
+</ul>
+<h2 id="phase-1-migrate-pdf_classifierpy-proof-of-concept"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-1-migrate-pdf_classifierpy-proof-of-concept"></a>Phase 1: Migrate pdf_classifier.py (proof of concept)</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> Added <code>pydantic-ai</code> to <code>pyproject.toml</code></li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Created <code>PDFCutPlan</code> agent in registry</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Migrated <code>classify_pdf</code> call site</li>
+</ul>
+<h2 id="phase-2-migrate-audio-modules"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-2-migrate-audio-modules"></a>Phase 2: Migrate Audio Modules</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> <code>audio/summary.py</code> — 1 call site migrated</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> <code>audio/reading.py</code> — 2 call sites migrated</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> <code>audio/card.py</code> — 2 call sites migrated, hardcoded <code>gpt-4o-mini</code> fixed</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> <code>audio/lecture.py</code> — 3 structured call sites migrated, critique loop preserved</li>
+</ul>
+<h2 id="phase-3-migrate-pipelinepy"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-3-migrate-pipelinepy"></a>Phase 3: Migrate pipeline.py</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> 6 agents created in registry for pipeline call sites</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> All 13 pipeline call sites migrated (#1-10, #15)</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Self-critic feedback → refinement loop preserved</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Old client initialization removed</li>
+</ul>
+<h2 id="phase-4-multi-provider-configs-and-cleanup"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-4-multi-provider-configs-and-cleanup"></a>Phase 4: Multi-Provider Configs and Cleanup</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" checked disabled> Added <code>swanki/conf/models/anthropic.yaml</code> preset</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Removed <code>instructor</code> and <code>tenacity</code> from dependencies</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Migrated <code>image_processor.py</code> vision call (#21)</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> Cleaned all <code>import instructor</code> / <code>from openai import OpenAI</code> references</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> <code>ruff check</code> + <code>ruff format</code> clean</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> <code>mypy --strict</code> clean</li>
+<li class="task-list-item"><input type="checkbox" checked disabled> All test mocks updated</li>
+</ul>
+<hr>
+<h2 id="progress-log"><a aria-hidden="true" class="anchor-heading icon-link" href="#progress-log"></a>Progress Log</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Date</th><th>Phase</th><th>What was done</th><th>Blockers</th></tr></thead><tbody><tr><td>2026-03-12</td><td>0-4</td><td>Complete migration: 6 agents, 21 call sites, deps removed, tests updated</td><td>None</td></tr></tbody></table>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

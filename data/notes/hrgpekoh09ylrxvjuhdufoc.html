@@ -1,0 +1,33 @@
+<h1 id="swanki_replace_card"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki_replace_card"></a>Swanki_replace_card</h1>
+<h2 id="20260707---slurm-native-surgical-card-replacement-harness"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260707---slurm-native-surgical-card-replacement-harness"></a>2026.07.07 - SLURM-native surgical card replacement harness</h2>
+<p><code>scripts/swanki_replace_card.py</code> + <code>scripts/swanki_replace_card.sbatch</code> mirror the
+stable <a href="/Dendron-Template/notes/xtebfozdnl8j7coopuvw2kz">Swanki_card_edit</a> trio, dispatching to
+<a href="/Dendron-Template/notes/b6rige2nzfcmz777j7m15wh">Card_replace</a> <code>replace_card</code> instead of <code>edit_card_chunk</code>. Plan:
+<a href="/Dendron-Template/notes/osnm53yefk44wa2n2rv2ye5">Surgical single-card replacement + gate propagation fix</a>.</p>
+<p><strong>CLI (<code>swanki_replace_card.py</code>).</strong> Resolves the card manifest from <code>--card-manifest</code>
+OR <code>--output-dir</code> + <code>--card-uuid</code>; reads the new side prose from <code>--new-front</code> /
+<code>--new-back</code> (or <code>--new-front-file</code> / <code>--new-back-file</code>). Reuses
+<code>swanki_audio_edit.build_fish_tts_kwargs</code> to assemble <code>tts_kwargs</code> from the voice yaml
+against the job-private Fish (<code>SWANKI_FISH_PORTS</code>), registers the reference voice via
+<code>ensure_fish_speech_reference</code>, and resolves the AnkiConnect endpoint via
+<code>delivery.targets.anki.default_ankiconnect_url</code> (env override <code>ANKICONNECT_URL</code>).
+<code>--voice</code> and <code>--citation-key</code> are required; <code>--note-id</code> is the text-only override;
+<code>--no-sync</code> skips the final AnkiWeb sync. The collection mutation only fires with
+<code>--anki</code> — WITHOUT it the tool prints the resolved plan (dry-run) and touches nothing,
+a safety default given <code>replace_card</code> is inherently a live patch.</p>
+<p><strong>sbatch (<code>swanki_replace_card.sbatch</code>).</strong> Same in-job Fish bring-up as
+<code>swanki_card_edit.sbatch</code>: one allocated GPU, serverless Fish via <code>apptainer --nv</code>
+(<code>COMPILE=0</code> — a short edit does not amortize compile), a curl <code>/v1/health</code> gate, then
+export <code>SWANKI_FISH_PORTS</code>, <code>conda activate swanki</code>, run the CLI, and tear Fish down via
+a bash <code>trap</code> (NOT the SLURM epilog, which reaps cross-job GPU procs). Inputs are env
+vars (<code>SWANKI_CARD_MANIFEST</code>, <code>SWANKI_CARD_CITEKEY</code>, <code>SWANKI_CARD_FRONT</code>,
+<code>SWANKI_CARD_BACK</code>, <code>SWANKI_CARD_VOICE</code>, <code>SWANKI_CARD_NOTEID</code>, <code>SWANKI_CARD_ANKI</code>,
+<code>SWANKI_CARD_NOSYNC</code>).</p>
+<p>First real use: replace the 5 mis-shipped alcamo cards (CH01, CH03, CH04 x2, CH05).
+Pre-flight each card's <code>card_chunks/{uuid}_manifest.json</code> presence — audio+field path
+when present, <code>--note-id</code> text-only when absent.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

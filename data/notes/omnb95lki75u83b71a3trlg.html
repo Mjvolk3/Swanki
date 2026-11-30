@@ -1,0 +1,17 @@
+<h1 id="presentation"><a aria-hidden="true" class="anchor-heading icon-link" href="#presentation"></a>Presentation</h1>
+<h2 id="20260317---add-presentation-generation-package"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260317---add-presentation-generation-package"></a>2026.03.17 - Add presentation generation package</h2>
+<p>New <code>swanki/presentation/</code> package for generating slide presentations from Swanki-processed paper data. Provides CLI (<code>swanki-present</code>) and programmatic API (<code>run()</code>). Loads document summaries, image summaries, and PDFs from <code>$SWANKI_DATA/{citation_key}/</code>, generates slide content via LLM (instructor + OpenAI), extracts/crops figures, and renders to Reveal.js HTML via pandoc.</p>
+<ul>
+<li>CLI entry point registered in <code>pyproject.toml</code> as <code>swanki-present</code></li>
+<li><code>_find_latest_version()</code> auto-discovers the highest numbered output directory</li>
+<li><code>run()</code> orchestrates the full pipeline: spec -> LLM -> figures -> render</li>
+</ul>
+<hr>
+<strong>Children</strong>
+<ol>
+<li><a href="/Dendron-Template/notes/3y6rnqb4bufz2eaakld1ltm">Figure_extractor</a></li>
+<li><a href="/Dendron-Template/notes/of3t28gle5k97a389qg4txk">Init</a></li>
+<li><a href="/Dendron-Template/notes/qwn40s9t72hnqfsrjakyy3j">Models</a></li>
+<li><a href="/Dendron-Template/notes/qgl4yo4ej143vo2lfztr3ki">Renderer</a></li>
+<li><a href="/Dendron-Template/notes/3iikem69b4gvavyw232rn69">Slide_generator</a></li>
+</ol>

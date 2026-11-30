@@ -1,0 +1,57 @@
+<h1 id="zotero_paper_import"><a aria-hidden="true" class="anchor-heading icon-link" href="#zotero_paper_import"></a>Zotero_paper_import</h1>
+<h2 id="20260226---add-zotero-paper-import-and-preparation-script"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260226---add-zotero-paper-import-and-preparation-script"></a>2026.02.26 - Add Zotero paper import and preparation script</h2>
+<p>End-to-end automation for importing papers from Zotero into Swanki_Data. Given a citation key, the script downloads PDFs via the Zotero API, detects and removes reference pages, produces a <code>_clean.pdf</code>, and writes the swanki <code>.sh</code> runner script -- replacing a manual multi-step workflow.</p>
+<ul>
+<li>Pydantic models (<code>ZoteroConfig</code>, <code>DownloadResult</code>, <code>PrepareResult</code>) structure config and results</li>
+<li><code>find_item_by_citation_key</code> splits camelCase keys into words for Zotero's AND-based search, with <code>qmode=everything</code> fallback</li>
+<li>Matches on BetterBibTeX <code>Citation Key:</code> in <code>extra</code> or Zotero 7 native <code>citationKey</code></li>
+<li><code>clean_pdf</code> detects references via regex on extracted text, cuts with <code>swanki-cut</code>, unites with <code>pdfunite</code></li>
+<li>Handles optional SI PDFs (<code>_si.pdf</code>, <code>_SI.pdf</code>, <code>_si1.pdf</code>)</li>
+<li>CLI accepts multiple keys and <code>--download-only</code> flag</li>
+<li>Paired with <code>/zotero-paper-import</code> skill for conversational use</li>
+</ul>
+<h2 id="20260308---llm-based-page-classification-with-regex-fallback"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260308---llm-based-page-classification-with-regex-fallback"></a>2026.03.08 - LLM-based page classification with regex fallback</h2>
+<p>Replace the simple references-only regex with a two-tier page classification system. When <code>OPENAI_API_KEY</code> is available, the LLM classifier (<code>pdf_classifier.classify_pdf</code>) labels every page and returns keep-ranges, cutting not just references but also acknowledgments, supporting information, and supplementary materials. Falls back to an expanded regex (<code>END_MATTER_PATTERNS</code>) when the LLM is unavailable. This enables cleaner PDFs for flashcard generation by removing all non-educational end-matter.</p>
+<ul>
+<li><code>PrepareResult</code> now carries <code>keep_ranges: list[tuple[int, int]]</code> and <code>used_llm: bool</code> instead of a single <code>refs_page</code></li>
+<li><code>_get_keep_ranges()</code> dispatches to LLM or regex, with graceful <code>ImportError</code> fallback</li>
+<li><code>pdf_classifier</code> is imported via <code>importlib.util</code> to avoid pulling in the full <code>swanki</code> dependency chain</li>
+<li>SI PDFs also go through the same classification pipeline</li>
+</ul>
+<h2 id="20260312---multi-range-pdf-cutting-and-qpdf-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---multi-range-pdf-cutting-and-qpdf-migration"></a>2026.03.12 - Multi-range PDF cutting and qpdf migration</h2>
+<p>Support keeping multiple non-contiguous page ranges in a single PDF -- needed for Nature and Cell papers where Extended Data figures or STAR Methods appear after references. Previously the regex fallback produced a single cut point at the first end-matter heading, discarding everything after it including valuable supplemental content.</p>
+<ul>
+<li>Replaced <code>swanki-cut</code> (broken due to <code>instructor</code> import chain) with <code>qpdf</code> for page extraction</li>
+<li>New <code>_classify_pages_regex()</code> walks pages with a state machine: enters cut zone on end-matter headings, exits on resume-educational headings, re-enters on tail-cut patterns</li>
+<li><code>RESUME_EDUCATIONAL_PATTERNS</code> detects Extended Data, STAR Methods, Supplemental/Supplementary figures</li>
+<li><code>TAIL_CUT_PATTERNS</code> detects Nature Portfolio reporting summaries appended by the publisher</li>
+<li><code>END_MATTER_PATTERNS</code> expanded with Online content, Author contributions, Declaration/Competing interests</li>
+<li><code>_labels_to_ranges()</code> converts per-page keep/cut labels into multi-range tuples for cutting</li>
+</ul>
+<h2 id="20260314---fix-attachment-ordering-and-qpdf-warning-tolerance"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260314---fix-attachment-ordering-and-qpdf-warning-tolerance"></a>2026.03.14 - Fix attachment ordering and qpdf warning tolerance</h2>
+<p>Zotero can return PDF attachments in arbitrary order, causing the SI PDF to be saved as the main article and vice versa. Added <code>_is_main_article()</code> heuristic that inspects the attachment <code>title</code> and <code>filename</code> fields to sort the main article first. Also made <code>cut_pdf</code> tolerate qpdf exit code 3 (warnings with successful output), which some structurally imperfect PDFs trigger.</p>
+<ul>
+<li><code>_is_main_article()</code> checks for "Full Text PDF" in title and SI indicators ("supplement", "moesm", "esm") in title/filename</li>
+<li><code>get_pdf_attachments()</code> now sorts results so main article comes before supplementary PDFs</li>
+<li><code>cut_pdf()</code> accepts exit code 3 (qpdf warnings) instead of raising <code>CalledProcessError</code></li>
+</ul>
+<h2 id="20260416---generated-run-script-defaults-to-audioall-ankidefault"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260416---generated-run-script-defaults-to-audioall-ankidefault"></a>2026.04.16 - Generated run script defaults to <code>audio=all anki=default</code></h2>
+<p><code>write_sh_script()</code> now emits <code>audio=all anki=default</code> instead of <code>audio=full anki=auto_send</code>. Aligns generated per-paper run scripts with the gilahyper defaults so newly imported papers produce per-card complementary audio and skip Anki auto-send by default.</p>
+<h2 id="20260517---paginate-get_pdf_attachments-children"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260517---paginate-get_pdf_attachments-children"></a>2026.05.17 - Paginate get_pdf_attachments children</h2>
+<p><code>get_pdf_attachments</code> called <code>zot.children(item_key)</code> unpaginated. Heavily
+reprocessed items accrue >100 child attachments (Swanki output bundles +
+sync-log notes) -- the Hamming book item had 147 -- which pushed the
+source PDF past pyzotero's default 100-item page, so it was silently
+invisible and <code>/zotero-annotations</code> returned nothing. Wrapped in
+<code>zot.everything(...)</code> (the established pattern already used for
+<code>zot.items()</code> in this module). Companion fix in
+<a href="/Dendron-Template/notes/wq1cinvq90m2ewja9ohlj8p">Zotero_annotations</a>
+(<a href="/Dendron-Template/notes/bphjgy95omof91hn3k4som9">Hamming Ch1 Audio Two-Track Fixes</a>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/wq1cinvq90m2ewja9ohlj8p">Zotero_annotations</a></li>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+<li><a href="/Dendron-Template/notes/0ltb6tnuikdyy1zswq4uph7">9</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

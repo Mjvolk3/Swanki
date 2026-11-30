@@ -1,0 +1,36 @@
+<h1 id="clone_voice_from_youtube"><a aria-hidden="true" class="anchor-heading icon-link" href="#clone_voice_from_youtube"></a>Clone_voice_from_youtube</h1>
+<h2 id="20260430---end-to-end-youtube-voice-cloning-cli"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260430---end-to-end-youtube-voice-cloning-cli"></a>2026.04.30 - End-to-end YouTube voice cloning CLI</h2>
+<p>Wraps the <a href="/Dendron-Template/notes/dbkrx2w5f6r5q7fy199q4ge">Voice_clone</a> package into a single command for cloning a new speaker:</p>
+<pre class="language-bash"><code class="language-bash">python scripts/clone_voice_from_youtube.py <span class="token punctuation">\</span>
+  --voice-id hamming-denoised <span class="token punctuation">\</span>
+  --speaker <span class="token string">"Richard Hamming"</span> <span class="token punctuation">\</span>
+  --url <span class="token string">"https://www.youtube.com/watch?v=AD4b-52jtos"</span> <span class="token punctuation">\</span>
+  --start <span class="token number">9</span>:30 --end <span class="token number">10</span>:00 <span class="token punctuation">\</span>
+  --transcript-file ./transcript.txt <span class="token punctuation">\</span>
+  --denoise --register
+</code></pre>
+<p>Steps in order:</p>
+<ol>
+<li><code>extract_youtube_clip</code> — <code>yt-dlp --download-sections "*&#x3C;start>-&#x3C;end>" --force-keyframes-at-cuts -x --audio-format wav --postprocessor-args "ffmpeg:-ac 1 -ar &#x3C;sr>"</code> writes <code>original.wav</code> into the per-clip dir. The full command string is preserved in <code>clip.json.yt_dlp_command</code> so we can reproduce or tweak later.</li>
+<li>Persist the verbatim transcript to <code>transcript.txt</code> — Fish Speech's reference_text must match what's actually said in the audio (typos, stutters, repeats and all), or the clone drifts.</li>
+<li>Optionally denoise via <a href="/Dendron-Template/notes/y6h6ukyr5gzqcttz5u2kjjd">Denoise</a> writing <code>denoised.wav</code> next to the original.</li>
+<li>Optionally register on the local Fish Speech server (<code>POST /v1/references/add</code>) under the <code>--voice-id</code>. Idempotent — re-uploads do not re-register.</li>
+<li>Write <code>clip.json</code> with <code>VoiceClip</code> schema (source URL, timestamps, denoising state, transcript, registered reference id, history).</li>
+</ol>
+<p>Each invocation creates a separate clip dir under <code>voice_refs/&#x3C;speaker>/clips/&#x3C;id>/</code>, so you can iterate on clip selection without losing prior takes — pull a different segment, register it under a new id, A/B against the previous, switch the active one in <code>swanki/conf/models/fish_speech_&#x3C;speaker>.yaml</code>.</p>
+<h2 id="20260614---rewrite-to-speakerclips-schema--fractional-timestamps--channel-capture"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260614---rewrite-to-speakerclips-schema--fractional-timestamps--channel-capture"></a>2026.06.14 - Rewrite to speaker/clips schema + fractional timestamps + channel capture</h2>
+<p>The CLI had drifted from <a href="/Dendron-Template/notes/wbefdkgxcrxcb2a6ui3e70q">Refs</a>: it imported <code>FishSpeechState</code>/<code>voice_ref_dir</code> (removed) and wrote the old flat <code>voice_refs/&#x3C;id>/</code> layout, so it crashed on import. Rewrote against the current <code>VoiceClip</code>/<code>VoiceSpeaker</code> schema:</p>
+<ul>
+<li>Flags are now <code>--speaker-id</code> + <code>--speaker-name</code> + <code>--slug</code>; the clip id is <code>&#x3C;YYYYMMDD>T&#x3C;HHMM>-&#x3C;slug></code> and the Fish reference id is <code>&#x3C;speaker-id>-&#x3C;clip-id></code>. Writes/updates <code>speaker.json</code> (sets <code>active_clip_id</code>) and <code>clips/&#x3C;clip-id>/clip.json</code>.</li>
+<li><code>_seconds</code> now parses fractional timestamps (<code>7:02.9</code>), so clips can be cut on a sub-second phrase boundary instead of being rounded to whole seconds (used for the Ball clone).</li>
+<li>New <code>fetch_youtube_meta</code> runs <code>yt-dlp --skip-download --print</code> before extraction and stamps <code>channel</code>/<code>channel_url</code>/<code>video_title</code>/<code>upload_date</code> into <code>clip.json</code> (previously only the bare URL was recorded). See <a href="/Dendron-Template/notes/wbefdkgxcrxcb2a6ui3e70q">Refs</a> for the new <code>YoutubeSource</code> fields.</li>
+</ul>
+<p>Used to build the Philip Ball (<code>fish_speech_ball</code>) and Christopher Bishop (<code>fish_speech_bishop</code>) voices.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/za7a3pblylkqsioyjjv25aj">__init__</a></li>
+<li><a href="/Dendron-Template/notes/wbefdkgxcrxcb2a6ui3e70q">Refs</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

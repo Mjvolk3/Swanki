@@ -1,0 +1,157 @@
+<h1 id="fix-cloze"><a aria-hidden="true" class="anchor-heading icon-link" href="#fix-cloze"></a>Fix Cloze</h1>
+<h1 id="fix-cloze-cards"><a aria-hidden="true" class="anchor-heading icon-link" href="#fix-cloze-cards"></a>Fix Cloze Cards</h1>
+<h2 id="goal"><a aria-hidden="true" class="anchor-heading icon-link" href="#goal"></a>Goal</h2>
+<p>We are trying to fix the complementary audio for cloze cards. Currently the audio reads the cards and masks out the hidden words (clozed text) by saying "blank" in it's place. Then when we flip the card we want to play the audio with the words. The issue is that the audio for the back of the card is not being sent. We believe this is due to cloze cards not having a back field.</p>
+<h2 id="ankiconnect-relevant-data"><a aria-hidden="true" class="anchor-heading icon-link" href="#ankiconnect-relevant-data"></a>AnkiConnect Relevant Data</h2>
+<p><a href="https://git.sr.ht/~foosoft/anki-connect">https://git.sr.ht/~foosoft/anki-connect</a></p>
+<p>We see here that the Cloze cards have Text and Extra Fields.</p>
+<pre class="language-json"><code class="language-json">guiAddCards
+Invokes the Add Cards dialog<span class="token punctuation">,</span> presets the note using the given deck and model<span class="token punctuation">,</span> with the provided field values and tags. Invoking it multiple times closes the old window and reopen the window with the new provided values.
+
+Audio<span class="token punctuation">,</span> video<span class="token punctuation">,</span> and picture files can be embedded into the fields via the audio<span class="token punctuation">,</span> video<span class="token punctuation">,</span> and picture keys<span class="token punctuation">,</span> respectively. Refer to the documentation of addNote and storeMediaFile for an explanation of these fields.
+
+The result is the ID of the note which would be added<span class="token punctuation">,</span> if the user chose to confirm the Add Cards dialogue.
+
+Sample request<span class="token operator">:</span>
+<span class="token punctuation">{</span>
+    <span class="token property">"action"</span><span class="token operator">:</span> <span class="token string">"guiAddCards"</span><span class="token punctuation">,</span>
+    <span class="token property">"version"</span><span class="token operator">:</span> <span class="token number">6</span><span class="token punctuation">,</span>
+    <span class="token property">"params"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+        <span class="token property">"note"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+            <span class="token property">"deckName"</span><span class="token operator">:</span> <span class="token string">"Default"</span><span class="token punctuation">,</span>
+            <span class="token property">"modelName"</span><span class="token operator">:</span> <span class="token string">"Cloze"</span><span class="token punctuation">,</span>
+            <span class="token property">"fields"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+                <span class="token property">"Text"</span><span class="token operator">:</span> <span class="token string">"The capital of Romania is {{c1::Bucharest}}"</span><span class="token punctuation">,</span>
+                <span class="token property">"Extra"</span><span class="token operator">:</span> <span class="token string">"Romania is a country in Europe"</span>
+            <span class="token punctuation">}</span><span class="token punctuation">,</span>
+            <span class="token property">"tags"</span><span class="token operator">:</span> <span class="token punctuation">[</span>
+              <span class="token string">"countries"</span>
+            <span class="token punctuation">]</span><span class="token punctuation">,</span>
+            <span class="token property">"picture"</span><span class="token operator">:</span> <span class="token punctuation">[</span><span class="token punctuation">{</span>
+                <span class="token property">"url"</span><span class="token operator">:</span> <span class="token string">"https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/EU-Romania.svg/285px-EU-Romania.svg.png"</span><span class="token punctuation">,</span>
+                <span class="token property">"filename"</span><span class="token operator">:</span> <span class="token string">"romania.png"</span><span class="token punctuation">,</span>
+                <span class="token property">"fields"</span><span class="token operator">:</span> <span class="token punctuation">[</span>
+                    <span class="token string">"Extra"</span>
+                <span class="token punctuation">]</span>
+            <span class="token punctuation">}</span><span class="token punctuation">]</span>
+        <span class="token punctuation">}</span>
+    <span class="token punctuation">}</span>
+<span class="token punctuation">}</span>
+Sample result<span class="token operator">:</span>
+</code></pre>
+<p>This differs from basic cards where we have Front and Back fields.</p>
+<pre class="language-json"><code class="language-json"><span class="token punctuation">{</span>
+    <span class="token property">"result"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+        <span class="token property">"answer"</span><span class="token operator">:</span> <span class="token string">"back content"</span><span class="token punctuation">,</span>
+        <span class="token property">"question"</span><span class="token operator">:</span> <span class="token string">"front content"</span><span class="token punctuation">,</span>
+        <span class="token property">"deckName"</span><span class="token operator">:</span> <span class="token string">"Default"</span><span class="token punctuation">,</span>
+        <span class="token property">"modelName"</span><span class="token operator">:</span> <span class="token string">"Basic"</span><span class="token punctuation">,</span>
+        <span class="token property">"fieldOrder"</span><span class="token operator">:</span> <span class="token number">0</span><span class="token punctuation">,</span>
+        <span class="token property">"fields"</span><span class="token operator">:</span> <span class="token punctuation">{</span>
+            <span class="token property">"Front"</span><span class="token operator">:</span> <span class="token punctuation">{</span><span class="token property">"value"</span><span class="token operator">:</span> <span class="token string">"front content"</span><span class="token punctuation">,</span> <span class="token property">"order"</span><span class="token operator">:</span> <span class="token number">0</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+            <span class="token property">"Back"</span><span class="token operator">:</span> <span class="token punctuation">{</span><span class="token property">"value"</span><span class="token operator">:</span> <span class="token string">"back content"</span><span class="token punctuation">,</span> <span class="token property">"order"</span><span class="token operator">:</span> <span class="token number">1</span><span class="token punctuation">}</span>
+        <span class="token punctuation">}</span><span class="token punctuation">,</span>
+        <span class="token property">"template"</span><span class="token operator">:</span> <span class="token string">"Forward"</span><span class="token punctuation">,</span>
+        <span class="token property">"cardId"</span><span class="token operator">:</span> <span class="token number">1498938915662</span><span class="token punctuation">,</span>
+        <span class="token property">"buttons"</span><span class="token operator">:</span> <span class="token punctuation">[</span><span class="token number">1</span><span class="token punctuation">,</span> <span class="token number">2</span><span class="token punctuation">,</span> <span class="token number">3</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+        <span class="token property">"nextReviews"</span><span class="token operator">:</span> <span class="token punctuation">[</span><span class="token string">"&#x3C;1m"</span><span class="token punctuation">,</span> <span class="token string">"&#x3C;10m"</span><span class="token punctuation">,</span> <span class="token string">"4d"</span><span class="token punctuation">]</span>
+    <span class="token punctuation">}</span><span class="token punctuation">,</span>
+    <span class="token property">"error"</span><span class="token operator">:</span> <span class="token null keyword">null</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<p>We still want to use % delimiter to separate front from back. The only real difference is that for a basic card we use <code>Front</code> and <code>Back</code> and for cloze we use <code>Text</code> and <code>Extra</code>. We will need to detect card type to be able to properly send data to Anki.</p>
+<h2 id="example-card-in-md"><a aria-hidden="true" class="anchor-heading icon-link" href="#example-card-in-md"></a>Example Card in MD</h2>
+<pre class="language-markdown"><code class="language-markdown"><span class="token title important"><span class="token punctuation">##</span> @luoWhenCausalInference2020: Learning {{c1::causal relations}} rather than {{c1::correlations}} is a fundamental problem in both statistical machine learning and computer sciences.</span>
+
+<span class="token url">[<span class="token content">audio-front</span>](<span class="token url">gen-md-complementary-audio/luoWhenCausalInference2020_dcd8f715-33bd-4413-8207-1d3e4a6f6d51_front.mp3</span>)</span>
+ %
+<span class="token url">[<span class="token content">audio-back</span>](<span class="token url">gen-md-complementary-audio/luoWhenCausalInference2020_dcd8f715-33bd-4413-8207-1d3e4a6f6d51_back.mp3</span>)</span>
+</code></pre>
+<p><a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">#machine_learning (Private)</a>, <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">#causality (Private)</a></p>
+<p>Data once sent to Anki</p>
+<p><img src="/Dendron-Template/./assets/images/fix_cloze.md.issue-with-cloze-card-no-data-in-extra.png"></p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+<p>We think that the issues are probably related these files:</p>
+<ul>
+<li>swanki/processing/anki_processor.py
+<ul>
+<li>We think that we are probably send data to wrong fields.</li>
+</ul>
+</li>
+</ul>
+<h2 id="relevant-command"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-command"></a>Relevant Command</h2>
+<pre class="language-python"><code class="language-python">swanki pdf_path<span class="token operator">=</span><span class="token operator">/</span>Users<span class="token operator">/</span>michaelvolk<span class="token operator">/</span>Documents<span class="token operator">/</span>projects<span class="token operator">/</span>Swanki<span class="token operator">/</span>Luo_2020<span class="token punctuation">.</span>pdf citation_key<span class="token operator">=</span>luoWhenCausalInference2020 audio<span class="token operator">=</span>full anki<span class="token operator">=</span>auto_send
+</code></pre>
+<h2 id="code-structure"><a aria-hidden="true" class="anchor-heading icon-link" href="#code-structure"></a>Code Structure</h2>
+<pre class="language-bash"><code class="language-bash"><span class="token punctuation">(</span>swanki<span class="token punctuation">)</span> michaelvolk@M1-MV Swanki % tree /Users/michaelvolk/Documents/projects/Swanki/swanki -L <span class="token number">2</span>                                     <span class="token number">17</span>:09
+/Users/michaelvolk/Documents/projects/Swanki/swanki
+├── __init__.py
+├── __main__.py
+├── __version__.py
+├── config
+│   ├── __init__.py
+│   └── generator.py
+├── cut.py
+├── legacy
+│   ├── __init__.py
+│   ├── __main__legacy.py
+│   ├── clean_md.py
+│   ├── clean_transcript.py
+│   ├── combine_pdf.py
+│   ├── combine.py
+│   ├── cut.py
+│   ├── extract_jpg_links.py
+│   ├── generate_cards_with_complementary_audio.py
+│   ├── generate_cards.py
+│   ├── generate_complementary_audio_gen_md.py
+│   ├── generate_complementary_audio_image_cards.py
+│   ├── generate_complementary_audio_transcript_gen_md.py
+│   ├── generate_complementary_audio_transcript_image_cards.py
+│   ├── generate_image_cards_with_complementary_audio.py
+│   ├── generate_image_cards.py
+│   ├── generate_reading_transcript.py
+│   ├── generate_transcript.py
+│   ├── get_cards_ankiconnect.py
+│   ├── image_add_back.py
+│   ├── image_reader.py
+│   ├── image_summary_insert.py
+│   ├── image_summary_replace.py
+│   ├── mathpix.py
+│   ├── md_to_anki.py
+│   ├── podcast_test.py
+│   ├── recombine_md.py
+│   ├── split_pdf.py
+│   ├── token_count.py
+│   └── transcript_to_audio.py
+├── models
+│   ├── __init__.py
+│   ├── audio.py
+│   ├── cards.py
+│   ├── document.py
+│   └── pipeline.py
+├── pipeline
+│   ├── __init__.py
+│   └── pipeline.py
+├── processing
+│   ├── __init__.py
+│   ├── anki_processor.py
+│   ├── image_processor.py
+│   ├── markdown_cleaner.py
+│   ├── markdown_converter.py
+│   └── pdf_processor.py
+├── send_to_anki.py
+└── utils
+    ├── __init__.py
+    ├── audio.py
+    ├── content.py
+    └── formatting.py
+</code></pre>
+<h2 id="tasks"><a aria-hidden="true" class="anchor-heading icon-link" href="#tasks"></a>Tasks</h2>
+<ul class="contains-task-list">
+<li class="task-list-item"><input type="checkbox" disabled> Make changes so that the audio files that we have for back of cloze cards go to extra fields. I will rerun our test card creation and go through cards in Anki and report back.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

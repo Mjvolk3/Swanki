@@ -1,0 +1,14 @@
+<h1 id="anki_add_feedback_field"><a aria-hidden="true" class="anchor-heading icon-link" href="#anki_add_feedback_field"></a>Anki_add_feedback_field</h1>
+<h2 id="20260529---one-shot-migration-to-add-the-feedback-field-to-live-note-types"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260529---one-shot-migration-to-add-the-feedback-field-to-live-note-types"></a>2026.05.29 - One-shot migration to add the Feedback field to live note types</h2>
+<p>One-shot, idempotent migration that adds the <code>Feedback</code> field (ord 2, after Front/Back or Text/Back Extra) to the existing Swanki Basic and Cloze note types in a running Anki collection, via AnkiConnect (<code>modelFieldAdd</code>, default <code>127.0.0.1:8765</code>). Intent: align collections populated BEFORE the field existed with the new schema so newer <code>.apkg</code> imports — which now carry a third field — drop in cleanly instead of fighting a two-field model. Without it, importing on top of the old model is brittle.</p>
+<ul>
+<li>Idempotent: checks <code>modelFieldNames</code> first; reports <code>added</code> / <code>already_present</code> / <code>missing_model</code> per model and exits non-zero only when a requested model is absent.</li>
+<li>Run on the laptop — gilahyper has no Anki client (the <code>anki=default</code> rule).</li>
+<li>Pairs with the model-side change in <a href="/Dendron-Template/notes/yo9ks4y8u3j0uhunotsxzcb">Apkg Exporter</a> and the round-trip plumbing in <a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a> / <a href="/Dendron-Template/notes/qytur9zpslhrjz64krmav08">Anki Processor</a>. Model IDs are unchanged, so retrofitted collections keep their scheduling history.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/qytur9zpslhrjz64krmav08">Anki Processor</a></li>
+<li><a href="/Dendron-Template/notes/yo9ks4y8u3j0uhunotsxzcb">Apkg Exporter</a></li>
+</ul>

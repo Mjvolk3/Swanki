@@ -1,0 +1,11 @@
+<h1 id="front-matter"><a aria-hidden="true" class="anchor-heading icon-link" href="#front-matter"></a>Front Matter</h1>
+<h2 id="20261127---drop-publication-metadata-from-the-opening-of-a-reading"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---drop-publication-metadata-from-the-opening-of-a-reading"></a>2026.11.27 - Drop publication metadata from the opening of a reading</h2>
+<p>The reading of <code>wuSpatiallyResolvedReaction2026</code> (PLOS) spoke the journal sidebar, affiliations and licence text, and read author superscripts as numbers ("1,3,4" as "one thousand three four"). The regex <code>filter_metadata</code> cannot cover the variety of journal layouts, so the opening is now filtered by a structured LLM call instead.</p>
+<p><code>strip_front_matter_pages</code> numbers the blocks that precede the first Introduction/Background/Results heading (40 blocks when there is none), and <code>front_matter_agent</code> returns a <code>FrontMatterPlan</code>: which whole blocks to drop, which block holds the author list, and the author names. Only whole blocks are removed and only the author line is rewritten (to "By A, B, and C."), so the abstract and body reach the reading word for word. A plan that names a block outside the opening raises.</p>
+<p>It runs page by page before <code>join_pages</code>. A sidebar that continues at the top of page 2 sits between two halves of the abstract, and dropping it there lets the page join glue the abstract back into one sentence. Cards and the other audio tracks keep the unfiltered text.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

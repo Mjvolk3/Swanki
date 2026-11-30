@@ -1,0 +1,25 @@
+<h1 id="chapters"><a aria-hidden="true" class="anchor-heading icon-link" href="#chapters"></a>Chapters</h1>
+<h2 id="20260609---stale-clean--canonical-retitle-merged-two-deleted-scripts"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---stale-clean--canonical-retitle-merged-two-deleted-scripts"></a>2026.06.09 - Stale-clean + canonical retitle, merged (two deleted scripts)</h2>
+<p>Merges the deleted <code>scripts/abs_clean_stale_chapters.py</code> and
+<code>scripts/abs_set_chapter_titles.py</code> (histories at
+<a href="/Dendron-Template/notes/ulfv49cjnn0p0oxfitfsx1n">Abs_clean_stale_chapters</a> / <a href="/Dendron-Template/notes/m30e27m30p1rf577f4wzmdj">Abs_set_chapter_titles</a>) --
+they shared the filename->content_key derivation. All their hard-won rules
+carry over: the exact-or-<code>-</code>-suffixed-prefix stale test (manually-cleaned
+titles survive cron cycles), cumulative per-file duration bounds with the 0.5s
+drift tolerance (durations shift across re-renders without title changes; the
+symptom was a chapter marker 130s short of its mp3), and the sqlite-read /
+API-write split (a direct sqlite write leaves ABS serving stale in-memory
+state until restart).</p>
+<ul>
+<li>New <code>fix_item_chapters(client, item_id)</code>: the per-item form for the targeted
+refresh -- reads audioFiles from the API (no sqlite), reposts canonical
+chapters only when titles/bounds differ. This is what keeps a republished
+chapter from pointing at a deleted file until the next full refresh.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ulfv49cjnn0p0oxfitfsx1n">Abs_clean_stale_chapters</a></li>
+<li><a href="/Dendron-Template/notes/m30e27m30p1rf577f4wzmdj">Abs_set_chapter_titles</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+</ul>

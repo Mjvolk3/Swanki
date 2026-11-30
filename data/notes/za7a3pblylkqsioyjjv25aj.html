@@ -1,0 +1,26 @@
+<h1 id="__init__"><a aria-hidden="true" class="anchor-heading icon-link" href="#__init__"></a>__init__</h1>
+<h2 id="20260430---new-voice-clone-management-package"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260430---new-voice-clone-management-package"></a>2026.04.30 - New voice-clone management package</h2>
+<p>Introduces a per-speaker, multi-clip layout for Fish Speech voice references so we can iterate on clip selections (try a 30 s snippet, denoise it, A/B against the previous, etc.) without losing prior takes. The Hamming-book project drove this: the original 9:30–10:00 reference clip from Hamming's NPS 1995 lecture had usable prosody but produced lectures with awkward intonation; pulling a second 22:09–22:40 clip and registering it alongside (rather than overwriting) gave us a clean A/B and let us pick the better-sounding clone without re-extracting if we later want the older one.</p>
+<p>The on-disk layout is what we copy when cloning a new speaker from YouTube:</p>
+<pre><code>$SWANKI_MODELS/voice_refs/&#x3C;speaker_id>/
+    speaker.json
+    clips/
+        &#x3C;YYYYMMDD>T&#x3C;HHMM>-&#x3C;slug>/
+            original.wav
+            denoised.wav
+            transcript.txt
+            clip.json
+        &#x3C;YYYYMMDD>T&#x3C;HHMM>-&#x3C;slug>/
+            ...
+</code></pre>
+<p>Module re-exports the pydantic models (<code>VoiceSpeaker</code>, <code>VoiceClip</code>, <code>YoutubeSource</code>, <code>AudioFormat</code>, <code>DenoisingState</code>) and the path helpers (<code>speaker_dir</code>, <code>clip_dir</code>, <code>load_speaker</code>, <code>load_clip</code>, <code>write_speaker</code>, <code>write_clip</code>, <code>iter_clips</code>, <code>preferred_audio</code>) so callers can iterate over a speaker's clips and pick the one that sounds best:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> swanki<span class="token punctuation">.</span>voice_clone <span class="token keyword">import</span> iter_clips<span class="token punctuation">,</span> preferred_audio
+<span class="token keyword">for</span> clip_id<span class="token punctuation">,</span> clip <span class="token keyword">in</span> iter_clips<span class="token punctuation">(</span><span class="token string">"hamming"</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">print</span><span class="token punctuation">(</span>clip_id<span class="token punctuation">,</span> clip<span class="token punctuation">.</span>fish_speech_reference_id<span class="token punctuation">,</span> preferred_audio<span class="token punctuation">(</span><span class="token string">"hamming"</span><span class="token punctuation">,</span> clip_id<span class="token punctuation">)</span><span class="token punctuation">)</span>
+</code></pre>
+<p>Companion modules: <code>swanki.voice_clone.refs</code> (schema), <code>swanki.voice_clone.denoise</code> (DeepFilterNet wrapper). Companion CLI: <a href="/Dendron-Template/notes/pvtjpb6zcxbntiorir0mmu3">Clone_voice_from_youtube</a> for end-to-end YouTube → denoise → register.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

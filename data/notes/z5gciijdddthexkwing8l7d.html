@@ -1,0 +1,354 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>Plan 0</h1>
+<h2 id="adapt-ibiofoundry-ai-skills-scripts-and-vs-code-tasks-to-swanki"><a aria-hidden="true" class="anchor-heading icon-link" href="#adapt-ibiofoundry-ai-skills-scripts-and-vs-code-tasks-to-swanki"></a>Adapt iBioFoundry-AI Skills, Scripts, and VS Code Tasks to Swanki</h2>
+<h3 id="overview"><a aria-hidden="true" class="anchor-heading icon-link" href="#overview"></a>Overview</h3>
+<p>Port the following from iBioFoundry-AI to Swanki:</p>
+<p><strong>Skills (dendron/notes workflow)</strong>:</p>
+<ol>
+<li><strong><code>update-py-notes</code></strong> -- update dendron module notes for changed Python files</li>
+<li><strong><code>update-tasks-weekly</code></strong> -- update weekly task note with progress</li>
+<li><strong><code>pdf</code></strong> -- generate PDF from markdown note via pandoc</li>
+<li><strong><code>save-plan</code></strong> -- copy Claude Code plan into a Dendron note</li>
+</ol>
+<p><strong>Skills (git workflow)</strong>:</p>
+<ol start="5">
+<li><strong><code>stage</code></strong> -- smart staging with auto-detected file blocks</li>
+<li><strong><code>commit</code></strong> -- commit staged changes with auto-generated bulleted message</li>
+</ol>
+<p><strong>Skills (code quality)</strong>:</p>
+<ol start="7">
+<li><strong><code>ruff</code></strong> -- run ruff linter on staged/specified Python files (adapted for swanki env)</li>
+</ol>
+<p><strong>Skills (utilities)</strong>:</p>
+<ol start="8">
+<li><strong><code>dendron-tree</code></strong> -- show dendron note hierarchy as a visual tree</li>
+<li><strong><code>gh-issue</code></strong> -- create GitHub issue from a dendron note</li>
+</ol>
+<p><strong>Publish scripts and assets</strong>:</p>
+<ol start="10">
+<li><strong><code>export_pod_md.sh</code></strong> -- resolve <code>![[note]]</code> transclusions (not built into Dendron for local use)</li>
+<li><strong><code>bib_tex_pdf.sh</code></strong> -- update Swanki's version to match iBioFoundry-AI improvements (Lua filter, mermaid temp dir, SCRIPT_DIR-relative paths)</li>
+<li><strong><code>break-long-code.lua</code></strong> -- Lua filter for code block line wrapping</li>
+</ol>
+<p><strong>VS Code tasks</strong>:</p>
+<ol start="13">
+<li><strong><code>Dendron: export pod md</code></strong> and <strong><code>Dendron: export pod md + pdf</code></strong></li>
+<li><strong><code>dendron: tree</code></strong></li>
+</ol>
+<p><strong>Scripts</strong>:</p>
+<ol start="15">
+<li><strong><code>scripts/dendron-tree.sh</code></strong> -- backing script for dendron-tree skill and VS Code task</li>
+</ol>
+<hr>
+<h3 id="task-1-create-claudeskills-directory-structure"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-1-create-claudeskills-directory-structure"></a>Task 1: Create <code>.claude/skills/</code> directory structure</h3>
+<p>Swanki currently uses <code>.claude/commands/</code> (old format). Create the new skills directory:</p>
+<pre><code>.claude/skills/
+  update-py-notes/SKILL.md
+  update-tasks-weekly/SKILL.md
+  pdf/SKILL.md
+</code></pre>
+<p>Existing <code>.claude/commands/</code> files (clean_pdf.md, etc.) can stay -- Claude Code supports both.</p>
+<hr>
+<h3 id="task-2-adapt-update-py-notes-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-2-adapt-update-py-notes-skill"></a>Task 2: Adapt <code>update-py-notes</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/update-py-notes/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Change package name references: <code>ibiofoundry_ai/</code> -> <code>swanki/</code></li>
+<li>Dendron note path mapping: <code>swanki/processing/pdf_processor.py</code> -> <code>notes/swanki.processing.pdf_processor.md</code></li>
+<li>Same workflow: staged files -> modified files fallback</li>
+<li>Same writing guidelines (intentional stance, no emojis)</li>
+<li><code>dendron-cli note write</code> for creating missing notes (same)</li>
+<li><code>git add</code> for staging (same)</li>
+</ul>
+<p><strong>No new scripts needed</strong> -- this skill only uses git, dendron-cli, and Claude's Edit tool.</p>
+<hr>
+<h3 id="task-3-adapt-update-tasks-weekly-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-3-adapt-update-tasks-weekly-skill"></a>Task 3: Adapt <code>update-tasks-weekly</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/update-tasks-weekly/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Weekly note path: <code>notes/user.Mjvolk3.iBioFoundry-AI.tasks.weekly.YYYY.WW.md</code> -> <code>notes/user.mjvolk3.swanki.tasks.weekly.YYYY.WW.md</code></li>
+<li>Glob pattern for discovery: <code>notes/user.mjvolk3.swanki.tasks.weekly.2026.*.md</code></li>
+<li>Linking rules: <code>[[swanki.module_name]]</code> instead of <code>[[ibiofoundry_ai.module_name]]</code></li>
+<li>Remove worktree detection section (Swanki doesn't use worktrees currently)</li>
+<li>Remove Slack notification section (not used in Swanki)</li>
+<li>Keep: section anchor computation, date format, entry format, files-to-skip rules</li>
+</ul>
+<p><strong>No new scripts needed</strong>.</p>
+<hr>
+<h3 id="task-4-adapt-pdf-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-4-adapt-pdf-skill"></a>Task 4: Adapt <code>pdf</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/pdf/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Script path: <code>notes/assets/publish/scripts/bib_tex_pdf.sh</code> (already exists in Swanki)</li>
+<li>Usage is identical: <code>bash notes/assets/publish/scripts/bib_tex_pdf.sh &#x3C;input> . &#x3C;output></code></li>
+<li>Same notes about mermaid-filter, emoji warnings, 120s timeout</li>
+</ul>
+<p><strong>Minimal changes</strong> -- mostly just copy the skill file.</p>
+<hr>
+<h3 id="task-5-update-bib_tex_pdfsh-in-swanki"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-5-update-bib_tex_pdfsh-in-swanki"></a>Task 5: Update <code>bib_tex_pdf.sh</code> in Swanki</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/notes/assets/publish/scripts/bib_tex_pdf.sh</code>
+<strong>Target</strong>: <code>Swanki/notes/assets/publish/scripts/bib_tex_pdf.sh</code></p>
+<p>The iBioFoundry-AI version has improvements over Swanki's current version:</p>
+<ul>
+<li>Uses <code>SCRIPT_DIR</code> to compute <code>NOTES_DIR</code> (more robust than <code>cd ./notes</code>)</li>
+<li>Creates mermaid temp directory for diagram images</li>
+<li>Sets Puppeteer config for headless Chrome</li>
+<li>Includes the Lua filter <code>-L assets/publish/filters/break-long-code.lua</code></li>
+<li>Has <code>pdf_subdir</code> parameter (4th arg, defaults to <code>pdf-output</code>)</li>
+<li>Cleans up mermaid temp dir after</li>
+</ul>
+<p><strong>Action</strong>: Replace Swanki's <code>bib_tex_pdf.sh</code> with iBioFoundry-AI's version.</p>
+<hr>
+<h3 id="task-6-copy-break-long-codelua-filter"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-6-copy-break-long-codelua-filter"></a>Task 6: Copy <code>break-long-code.lua</code> filter</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/notes/assets/publish/filters/break-long-code.lua</code>
+<strong>Target</strong>: <code>Swanki/notes/assets/publish/filters/break-long-code.lua</code></p>
+<p>New file. Create <code>notes/assets/publish/filters/</code> directory and copy the Lua filter.</p>
+<hr>
+<h3 id="task-7-copy-export_pod_mdsh-script"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-7-copy-export_pod_mdsh-script"></a>Task 7: Copy <code>export_pod_md.sh</code> script</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/notes/assets/publish/scripts/export_pod_md.sh</code>
+<strong>Target</strong>: <code>Swanki/notes/assets/publish/scripts/export_pod_md.sh</code></p>
+<p>New file in Swanki. This script resolves <code>![[note]]</code> transclusions into flat markdown. It uses <code>SCRIPT_DIR</code> to find <code>NOTES_DIR</code> so it works without modification.</p>
+<p>Also create the output directory: <code>notes/assets/export-pod-md/</code> (the script creates it via <code>mkdir -p</code> but good to have).</p>
+<hr>
+<h3 id="task-8-add-vs-code-tasks-for-export-pod"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-8-add-vs-code-tasks-for-export-pod"></a>Task 8: Add VS Code tasks for export pod</h3>
+<p><strong>Target</strong>: <code>Swanki/swanki.code-workspace</code> tasks section</p>
+<p>Add two new tasks:</p>
+<pre class="language-jsonc"><code class="language-jsonc">{
+    "label": "Dendron: export pod md",
+    "type": "shell",
+    "command": "bash ./notes/assets/publish/scripts/export_pod_md.sh ${file}",
+    "problemMatcher": []
+},
+{
+    "label": "Dendron: export pod md + pdf",
+    "type": "shell",
+    "command": "bash ./notes/assets/publish/scripts/export_pod_md.sh ${file} &#x26;&#x26; ./notes/assets/publish/scripts/bib_tex_pdf.sh ./notes/assets/export-pod-md/${fileBasename} ./notes/assets/export-pod-md ${fileBasenameNoExtension} pdf-pod-output",
+    "problemMatcher": []
+}
+</code></pre>
+<p>These go in the <code>// Publish</code> section alongside the existing pandoc tasks.</p>
+<p>Also create <code>notes/assets/pdf-pod-output/</code> directory for the combined export+pdf output.</p>
+<hr>
+<h3 id="task-9-update-header-includestex-optional"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-9-update-header-includestex-optional"></a>Task 9: Update <code>header-includes.tex</code> (optional)</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/notes/assets/publish/tex-templates/header-includes.tex</code>
+<strong>Target</strong>: <code>Swanki/notes/assets/publish/tex-templates/header-includes.tex</code></p>
+<p>The iBioFoundry-AI version adds:</p>
+<ul>
+<li>DejaVu Sans Mono for code blocks (Unicode box-drawing support)</li>
+<li><code>fvextra</code> for line wrapping in code blocks</li>
+<li>Redirect <code>\begin{verbatim}</code> to fvextra's Verbatim</li>
+<li>Tone down red "alert/error" tokens from pandoc syntax highlighting</li>
+</ul>
+<p>Compare Swanki's current version and update if it's missing these.</p>
+<hr>
+<h3 id="task-10-adapt-stage-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-10-adapt-stage-skill"></a>Task 10: Adapt <code>stage</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/stage/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Change "Commit Trio" references: <code>ibiofoundry_ai/</code> -> <code>swanki/</code></li>
+<li>Weekly note path: <code>notes/user.mjvolk3.swanki.tasks.weekly.*.md</code></li>
+<li>Pre-stage reminders: reference <code>/update-py-notes</code> and <code>/mypy</code> (same tools apply)</li>
+<li>Remove docs update reminder (Swanki doesn't have Sphinx docs currently)</li>
+<li>Keep: block detection rules, multiSelect UX, <code>git add</code> explicit paths, never <code>git add -A</code></li>
+</ul>
+<p><strong>No new scripts needed</strong>.</p>
+<hr>
+<h3 id="task-11-adapt-commit-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-11-adapt-commit-skill"></a>Task 11: Adapt <code>commit</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/commit/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Remove Step 1.5 (Sphinx docs update) -- Swanki doesn't have this</li>
+<li>Remove <code>update-docs</code> skill reference</li>
+<li>Keep: check staged, match commit style from <code>git log</code>, bulleted message format, Co-Authored-By line, never amend, never skip hooks</li>
+</ul>
+<p><strong>No new scripts needed</strong>.</p>
+<hr>
+<h3 id="task-12-adapt-ruff-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-12-adapt-ruff-skill"></a>Task 12: Adapt <code>ruff</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/ruff/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Python env path: <code>~/miniconda3/envs/ibf/bin/python</code> -> <code>/Users/michaelvolk/opt/miniconda3/envs/swanki/bin/python</code></li>
+<li>Package name: <code>ibiofoundry_ai/</code> -> <code>swanki/</code></li>
+<li>Per-file ignores: adapt to Swanki's <code>pyproject.toml</code> ruff config (read it during execution)</li>
+<li>Docstring frontmatter pattern: update GitHub URL to Swanki repo</li>
+<li>Keep: workflow order, auto-fix strategy, stage fixed files</li>
+</ul>
+<p><strong>No new scripts needed</strong>. Check <code>Swanki/pyproject.toml</code> for existing ruff config.</p>
+<hr>
+<h3 id="task-13-adapt-save-plan-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-13-adapt-save-plan-skill"></a>Task 13: Adapt <code>save-plan</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/save-plan/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Example dendron paths: <code>ibiofoundry_ai.tools.python_exec.plan-0</code> -> <code>swanki.processing.image_processor.plan-0</code></li>
+<li>Everything else is generic (reads <code>.claude/plans/</code>, uses <code>dendron-cli note write</code>, <code>git add</code>)</li>
+</ul>
+<p><strong>No new scripts needed</strong>.</p>
+<hr>
+<h3 id="task-14-adapt-dendron-tree-skill-and-copy-backing-script"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-14-adapt-dendron-tree-skill-and-copy-backing-script"></a>Task 14: Adapt <code>dendron-tree</code> skill and copy backing script</h3>
+<p><strong>Source skill</strong>: <code>iBioFoundry-AI/.claude/skills/dendron-tree/SKILL.md</code>
+<strong>Source script</strong>: <code>iBioFoundry-AI/scripts/dendron-tree.sh</code></p>
+<p><strong>Target skill</strong>: <code>Swanki/.claude/skills/dendron-tree/SKILL.md</code>
+<strong>Target script</strong>: <code>Swanki/scripts/dendron-tree.sh</code></p>
+<p>The script is generic (uses <code>notes/*.md</code> glob, no project-specific paths). Copy as-is.</p>
+<p>The skill just calls <code>bash scripts/dendron-tree.sh $ARGUMENTS</code>. Copy as-is.</p>
+<p>Create <code>Swanki/scripts/</code> directory if it doesn't exist.</p>
+<hr>
+<h3 id="task-15-adapt-gh-issue-skill"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-15-adapt-gh-issue-skill"></a>Task 15: Adapt <code>gh-issue</code> skill</h3>
+<p><strong>Source</strong>: <code>iBioFoundry-AI/.claude/skills/gh-issue/SKILL.md</code></p>
+<p><strong>Adaptations needed</strong>:</p>
+<ul>
+<li>Default repo target: <code>iBioFoundry/iBioFoundry-AI</code> -> appropriate Swanki repo (check <code>git remote -v</code>)</li>
+<li>Example invocations: update dendron note paths</li>
+<li>Keep: all formatting conventions, workflow, temp file preview, label inference</li>
+</ul>
+<p><strong>No new scripts needed</strong>.</p>
+<hr>
+<h3 id="task-16-add-vs-code-task-for-dendron-tree"><a aria-hidden="true" class="anchor-heading icon-link" href="#task-16-add-vs-code-task-for-dendron-tree"></a>Task 16: Add VS Code task for <code>dendron: tree</code></h3>
+<p><strong>Target</strong>: <code>Swanki/swanki.code-workspace</code> tasks section</p>
+<p>Add:</p>
+<pre class="language-jsonc"><code class="language-jsonc">{
+    "label": "dendron: tree",
+    "type": "shell",
+    "command": "bash scripts/dendron-tree.sh -L ${input:dendronTreeDepth}",
+    "problemMatcher": []
+}
+</code></pre>
+<p>Also add the <code>dendronTreeDepth</code> input (pickString 1-5) to the inputs array.</p>
+<hr>
+<h3 id="summary-of-files-to-createmodify"><a aria-hidden="true" class="anchor-heading icon-link" href="#summary-of-files-to-createmodify"></a>Summary of files to create/modify</h3>
+<p><strong>New files to CREATE</strong>:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File</th><th>Source</th></tr></thead><tbody><tr><td><code>.claude/skills/update-py-notes/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/update-tasks-weekly/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/pdf/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/save-plan/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/stage/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/commit/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/ruff/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/dendron-tree/SKILL.md</code></td><td>Copied from iBioFoundry-AI</td></tr><tr><td><code>.claude/skills/gh-issue/SKILL.md</code></td><td>Adapted from iBioFoundry-AI</td></tr><tr><td><code>notes/assets/publish/scripts/export_pod_md.sh</code></td><td>Copied from iBioFoundry-AI</td></tr><tr><td><code>notes/assets/publish/filters/break-long-code.lua</code></td><td>Copied from iBioFoundry-AI</td></tr><tr><td><code>scripts/dendron-tree.sh</code></td><td>Copied from iBioFoundry-AI</td></tr></tbody></table>
+<p><strong>Existing files to MODIFY</strong>:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File</th><th>Change</th></tr></thead><tbody><tr><td><code>notes/assets/publish/scripts/bib_tex_pdf.sh</code></td><td>Replace with iBioFoundry-AI version</td></tr><tr><td><code>notes/assets/publish/tex-templates/header-includes.tex</code></td><td>Update with new LaTeX packages</td></tr><tr><td><code>swanki.code-workspace</code></td><td>Add export pod + dendron tree tasks</td></tr></tbody></table>
+<p><strong>Directories to CREATE</strong>:</p>
+<ul>
+<li><code>.claude/skills/update-py-notes/</code></li>
+<li><code>.claude/skills/update-tasks-weekly/</code></li>
+<li><code>.claude/skills/pdf/</code></li>
+<li><code>.claude/skills/save-plan/</code></li>
+<li><code>.claude/skills/stage/</code></li>
+<li><code>.claude/skills/commit/</code></li>
+<li><code>.claude/skills/ruff/</code></li>
+<li><code>.claude/skills/dendron-tree/</code></li>
+<li><code>.claude/skills/gh-issue/</code></li>
+<li><code>notes/assets/publish/filters/</code></li>
+<li><code>notes/assets/export-pod-md/</code></li>
+<li><code>notes/assets/pdf-pod-output/</code></li>
+<li><code>scripts/</code></li>
+</ul>
+<hr>
+<h3 id="execution-order"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution-order"></a>Execution order</h3>
+<p><strong>Phase 1: Publish infrastructure (no deps)</strong></p>
+<ol>
+<li>Task 6: Copy <code>break-long-code.lua</code></li>
+<li>Task 7: Copy <code>export_pod_md.sh</code></li>
+<li>Task 9: Update <code>header-includes.tex</code></li>
+<li>Task 14 (script part): Copy <code>scripts/dendron-tree.sh</code></li>
+</ol>
+<p><strong>Phase 2: Update existing scripts (depends on Phase 1)</strong></p>
+<ol start="5">
+<li>Task 5: Update <code>bib_tex_pdf.sh</code> (depends on lua filter from Task 6)</li>
+</ol>
+<p><strong>Phase 3: Skills (can all be done in parallel)</strong></p>
+<ol start="6">
+<li>Task 2: <code>update-py-notes</code> skill</li>
+<li>Task 3: <code>update-tasks-weekly</code> skill</li>
+<li>Task 4: <code>pdf</code> skill</li>
+<li>Task 10: <code>stage</code> skill</li>
+<li>Task 11: <code>commit</code> skill</li>
+<li>Task 12: <code>ruff</code> skill</li>
+<li>Task 13: <code>save-plan</code> skill</li>
+<li>Task 14 (skill part): <code>dendron-tree</code> skill</li>
+<li>Task 15: <code>gh-issue</code> skill</li>
+</ol>
+<p><strong>Phase 4: VS Code workspace (depends on Phases 1-2)</strong></p>
+<ol start="15">
+<li>Task 8: Add export pod tasks to workspace</li>
+<li>Task 16: Add dendron tree task to workspace</li>
+</ol>
+<p><strong>Phase 5: Verify</strong></p>
+<ol start="17">
+<li>Task 1: Verify directory structure and all files created</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ltb6tnuikdyy1zswq4uph7">9</a></li>
+</ul>

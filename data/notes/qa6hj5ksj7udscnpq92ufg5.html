@@ -1,0 +1,30 @@
+<h1 id="zotero_client"><a aria-hidden="true" class="anchor-heading icon-link" href="#zotero_client"></a>Zotero_client</h1>
+<h2 id="20260604---hardened-pyzotero-client--retry-wrapper"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260604---hardened-pyzotero-client--retry-wrapper"></a>2026.06.04 - Hardened pyzotero client + retry wrapper</h2>
+<p>Part of <a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a> (<a href="/Dendron-Template/notes/j1h07nusqk6oxl7a63b4s9o">04</a>).</p>
+<p>The Zotero API is intermittently flaky (502/503/504, slow reads) and pyzotero
+1.11.0 ships no read-side retry. Two levers:</p>
+<ul>
+<li><code>harden_zotero_timeouts()</code> lifts <code>pyzotero._client.DEFAULT_TIMEOUT</code> (default
+30s) to 180s. <strong>Investigation correction to the plan:</strong> pyzotero is entirely
+httpx-based, and <code>_client.py</code> passes an explicit per-call
+<code>timeout=DEFAULT_TIMEOUT</code> on every GET that <em>overrides</em> any client-level
+timeout — so handing <code>zotero.Zotero(client=httpx.Client(timeout=...))</code> does
+NOT lift the read timeout. Rebinding the module global (read at call time) is
+the only effective lever, which is what the legacy <code>swanki_anki_sync.py</code> poke
+did; we keep it but wrap it in a named helper.</li>
+<li><code>with_zotero_retry(call)</code> adds bounded exponential-backoff-plus-jitter retry
+(3 tries) on <code>httpx.TimeoutException</code>/<code>TransportError</code> and 5xx in
+<code>{500,502,503,504}</code>. A 404 (or any other 4xx) is terminal and raises
+immediately — retrying a missing artifact only burns the budget. <code>sleep</code> is
+injectable so tests never block.</li>
+</ul>
+<p><code>make_zotero_client()</code> applies the timeout lift and returns a <code>Zotero</code>.
+<code>sync_to_zotero</code> now builds its client via this and retry-wraps the item-find
+pagination; <code>ZoteroSource</code> retry-wraps <code>items</code>/<code>children</code>/<code>file</code> downloads.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a></li>
+<li><a href="/Dendron-Template/notes/gkj1536fz68r1oj7v5ph30m">Client</a></li>
+<li><a href="/Dendron-Template/notes/86je3irxsdghpon5i5ffqaz">Zotero</a></li>
+</ul>

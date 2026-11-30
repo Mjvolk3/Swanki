@@ -1,0 +1,80 @@
+<h1 id="agents"><a aria-hidden="true" class="anchor-heading icon-link" href="#agents"></a>Agents</h1>
+<h2 id="20260312---centralized-pydantic-ai-agent-registry"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---centralized-pydantic-ai-agent-registry"></a>2026.03.12 - Centralized pydantic-ai agent registry</h2>
+<p>Single module defining all pydantic-ai agents used across the codebase -- one agent per output type. Replaces the scattered <code>instructor.patch(OpenAI())</code> and <code>OpenAI()</code> instantiations that previously lived in each call site.</p>
+<ul>
+<li>5 structured-output agents: <code>document_summary_agent</code>, <code>card_gen_agent</code>, <code>card_feedback_agent</code>, <code>audio_feedback_agent</code>, <code>lecture_critic_agent</code></li>
+<li>1 shared raw-text agent: <code>text_agent</code> (output_type=str, retries=3) used by all plain-text LLM calls</li>
+<li><code>get_model_string(config)</code> helper builds <code>"provider:model"</code> strings from Hydra config dicts</li>
+</ul>
+<p>Created as part of the instructor-to-pydantic-ai migration (Step 5 of <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>).</p>
+<h2 id="20260426---solution-manual-mode-agents"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---solution-manual-mode-agents"></a>2026.04.26 - Solution-manual mode agents</h2>
+<p>Added 4 new structured-output agents for <a href="/Dendron-Template/notes/fdrhn9xj7mabuv9r5olalvz">Problem Set Pipeline</a>:</p>
+<ul>
+<li><code>problem_enumeration_agent</code> (output: <code>ProblemEnumerationResponse</code>, retries=3) — LLM-fallback enumeration when regex misses problems.</li>
+<li><code>problem_pairing_agent</code> (output: <code>ProblemPairingResponse</code>, retries=2) — Stage-3 fallback in <code>pair_problems_across_pages</code> for problems whose solution markers don't match the regex (Bishop with un-tagged worked solutions).</li>
+<li><code>card_plan_classifier_agent</code> (output: <code>CardPlanResponse</code>, retries=2) — reserved for future LLM-driven card-plan decisions; v1 uses heuristic-only.</li>
+<li><code>problem_card_gen_agent</code> (output: <code>ProblemCardBatchResponse</code>, retries=3) — generates the actual problem-set cards per problem.</li>
+</ul>
+<p>All four response types live in <a href="/Dendron-Template/notes/b6hhxha51tszd752c9s08ft">Problem Set Models</a> (NOT in <code>pipeline/problem_set.py</code>) so this file's imports don't cycle back through the pipeline module.</p>
+<h2 id="20260426---section-classifier-agent-for-modefull-integrated-routing"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---section-classifier-agent-for-modefull-integrated-routing"></a>2026.04.26 - Section classifier agent for mode=full integrated routing</h2>
+<p>Added <code>section_classifier_agent: Agent[None, ClassificationResult]</code> (retries=2). Used as a low-confidence fallback by <a href="/Dendron-Template/notes/c0isilrgix01d6oyh5ytcvq">Section Classifier</a>'s <code>classify_sections()</code> when the heading-driven pass can't disambiguate (e.g. PDFs without clean <code>## Heading</code> anchors). Imports <code>ClassificationResult</code> from <a href="/Dendron-Template/notes/0l58vc9ctzy6tm3jjkvura9">Sections Models</a> — same pattern as the problem-set agents.</p>
+<h2 id="20260521---glossary-mode-agents"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260521---glossary-mode-agents"></a>2026.05.21 - Glossary mode agents</h2>
+<p>Added two structured-output agents for <a href="/Dendron-Template/notes/glspipelineglossary0001">Glossary Pipeline</a>: <code>glossary_enumeration_agent</code> (output <code>GlossaryEnumerationResponse</code>, retries=3) for LLM-assisted enumeration of definition units from OCR'd wordlist markdown, and <code>definition_card_gen_agent</code> (output <code>DefinitionCardBatchResponse</code>, retries=3) for batched per-term card generation. Both response types live in <a href="/Dendron-Template/notes/glsmodelsglossary000001">Glossary Models</a> so this module's imports don't cycle back through the pipeline package.</p>
+<h2 id="20260530---register-chunk_edit_agent"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260530---register-chunk_edit_agent"></a>2026.05.30 - Register <code>chunk_edit_agent</code></h2>
+<p>Added <code>chunk_edit_agent: Agent[None, ChunkEditResponse]</code> (retries=2) for
+comment-driven single-chunk audio edits, consumed by
+<a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a> via <code>with_safety_retry</code>. <code>ChunkEditResponse</code>
+lives in <a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a>. Plan:
+<a href="/Dendron-Template/notes/2f3jf2bbekqc70u7w24z6mh">30</a>.</p>
+<h2 id="20260601---card_correctness_agent"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260601---card_correctness_agent"></a>2026.06.01 - card_correctness_agent</h2>
+<p><code>card_correctness_agent: Agent[None, CardCorrectnessAssessment]</code> (<code>retries=3</code>), used by the post-generation correctness gate (<a href="/Dendron-Template/notes/ntbjx05ean49k0o2wm3ay8a">Card_correctness</a>) one call per card through <code>with_safety_retry</code>. Model resolved per-call via <code>get_model_string</code> (reuses <code>models.llm</code> = <code>gpt-5.5</code>, or a nullable <code>card_correctness_gate.model</code> override). <code>CardCorrectnessAssessment</code> lives in <a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a>. Plan: <a href="/Dendron-Template/notes/n9xanvmt03qzjlcthbjgat0">01</a>.</p>
+<h2 id="20260612"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260612"></a>2026.06.12</h2>
+<p>Registered <code>image_description_agent</code> (<code>Agent[None, ImageDescription]</code>, retries=3) for the dual-field image vision call. Called through the existing <code>with_safety_retry</code> (output-type-agnostic, returns the full RunResult), same multimodal <code>[prompt, image_content]</code> shape as the prior <code>text_agent</code> image-summary call. See <a href="/Dendron-Template/notes/7sydijtd5d6u47u5hfjy1s9">Two-field image descriptions for audio-only cards</a>.</p>
+<h2 id="20260727---reasoning-models-need-provider-openai-responses-not-openai"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260727---reasoning-models-need-provider-openai-responses-not-openai"></a>2026.07.27 - Reasoning models need <code>provider: openai-responses</code>, not <code>openai</code></h2>
+<p>Switching <code>models.llm.model</code> to <code>gpt-5.6-sol</code> broke the whole pipeline within
+~2 minutes, at the first structured-output call (image processing):</p>
+<pre><code>400 "Function tools with reasoning_effort are not supported for gpt-5.6-sol
+     in /v1/chat/completions. To use function tools, use /v1/responses or
+     set reasoning_effort to 'none'."
+</code></pre>
+<p>Every agent in this module declares <code>output_type=&#x3C;PydanticModel></code>, and
+pydantic-ai implements structured output as a <strong>function tool</strong>. So effectively
+every LLM call in swanki is a tool call. <code>get_model_string</code> concatenates
+<code>f"{provider}:{model}"</code>, and pydantic-ai resolves the <code>openai:</code> prefix to
+<code>OpenAIChatModel</code> -> <code>/v1/chat/completions</code>, which will not serve function tools
+together with reasoning.</p>
+<p>Fix is config-only -- no code change here. pydantic-ai registers
+<code>openai-responses</code> as a distinct prefix selecting a different model class:</p>
+<pre><code>openai:gpt-5.6-sol            -> OpenAIChatModel       (/v1/chat/completions)  400
+openai-responses:gpt-5.6-sol  -> OpenAIResponsesModel  (/v1/responses)         OK
+</code></pre>
+<p>So <code>provider: openai-responses</code> in the seven LLM config files is what makes a
+reasoning model usable. <strong>Do not "correct" this back to <code>openai</code></strong> -- that
+silently reintroduces the 400 on the first structured call of every run.
+<code>reasoning_effort: 'none'</code> would also clear the error but disables the reasoning
+that is the point of the model, so it was rejected.</p>
+<p>Two gotchas. (1) <code>swanki/conf/models/openai_tts.yaml</code> also has
+<code>provider: openai</code>, but that is a <strong>TTS</strong> provider -- a blind sed over
+<code>provider: openai</code> breaks TTS. Only the <code>llm:</code> block (line 3 of the seven files)
+changes. (2) <code>temperature: 0.7</code> is now silently ignored; pydantic-ai warns
+"Sampling parameters ['temperature'] are not supported when reasoning is
+enabled." Dead config, harmless, left in place for the non-reasoning case.</p>
+<p>The Responses API also serves non-reasoning OpenAI models, so this prefix is
+safe if <code>models.llm.model</code> is later moved back to a gpt-4o-class model.</p>
+<h2 id="20260810---image_leak_judge_agent"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260810---image_leak_judge_agent"></a>2026.08.10 - image_leak_judge_agent</h2>
+<p>Structured-output agent for the image-leak gate
+(<a href="/Dendron-Template/notes/8kq3m7x2vnr5wp9tzc4bdha">Image_leak_gate</a>), returning <code>ImageLeakVerdict</code>. Sits beside
+<code>image_description_agent</code>, which the gate reuses for the rewrite half -- the
+judge decides, the existing description agent regenerates, so there is only one
+place that knows how to write a figure description.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a></li>
+<li><a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a></li>
+<li><a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a></li>
+<li><a href="/Dendron-Template/notes/p9x4ks7wm2jr6tq1zb5hv0ea">Styling</a></li>
+<li><a href="/Dendron-Template/notes/ntbjx05ean49k0o2wm3ay8a">Card_correctness</a></li>
+<li><a href="/Dendron-Template/notes/8kq3m7x2vnr5wp9tzc4bdha">Image_leak_gate</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

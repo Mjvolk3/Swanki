@@ -1,0 +1,12 @@
+<h1 id="test_pipeline_mode"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_pipeline_mode"></a>Test_pipeline_mode</h1>
+<h2 id="20260311---initial-test-suite-for-audio_only-pipeline-mode"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260311---initial-test-suite-for-audio_only-pipeline-mode"></a>2026.03.11 - Initial test suite for audio_only pipeline mode</h2>
+<p>Six unit tests covering the <code>mode=audio_only</code> branch in <code>process_full()</code> and the cards guard in <code>generate_audio()</code>. Tests mock all heavy pipeline methods (LLM calls, PDF split, markdown conversion) and verify that card generation stages are skipped while shared stages still run.</p>
+<h2 id="20260311---update-mock-for-segment-rename"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260311---update-mock-for-segment-rename"></a>2026.03.11 - Update mock for segment rename</h2>
+<p>Updated mock fixture to reference <code>_generate_cards_for_segment</code> (renamed from <code>_generate_cards_for_page_with_context</code> in the segmentation refactor).</p>
+<h2 id="20260312---remove-openai-client-mock-for-pydantic-ai-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---remove-openai-client-mock-for-pydantic-ai-migration"></a>2026.03.12 - Remove OpenAI client mock for pydantic-ai migration</h2>
+<p>Removed <code>mock_openai_client</code> from the test fixture since the pipeline no longer initializes an OpenAI client directly. Pipeline tests now only mock pipeline methods, not LLM clients.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

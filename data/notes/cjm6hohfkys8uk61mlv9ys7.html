@@ -1,0 +1,42 @@
+<h1 id="surgical"><a aria-hidden="true" class="anchor-heading icon-link" href="#surgical"></a>Surgical</h1>
+<h2 id="20260517---reusable-surgical-single-chunk-re-tts--restitch"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260517---reusable-surgical-single-chunk-re-tts--restitch"></a>2026.05.17 - Reusable surgical single-chunk re-TTS + restitch</h2>
+<p>Generalizes the one-off <code>scripts/regen_campagne_lecture_chunks.py</code> pattern
+into a reusable, importable helper so any future audio-quality fix can be
+applied to existing renders without a full pipeline regeneration. Built to
+service the Hamming Ch1 two-track plan
+<a href="/Dendron-Template/notes/bphjgy95omof91hn3k4som9">Hamming Ch1 Audio Two-Track Fixes</a> but deliberately
+paper-agnostic.</p>
+<p><code>regenerate_and_restitch(manifest_path, chunk_edits, *, audio_type=None, output_path=None, speed=1.1, tts_kwargs=None, section_pause_ms=None)</code>:</p>
+<ul>
+<li><code>chunk_edits</code> maps a chunk <code>index</code> to replacement text, or to <code>None</code> to
+re-render the chunk's existing manifest text unchanged. The first form is
+for content fixes (hand-corrected text); the second for upstream
+code-level fixes where re-rendering the same text now yields correct
+audio.</li>
+<li>A non-None edit is persisted back into <code>manifest["chunks"][i]["text"]</code>
+and the manifest is rewritten, so the recorded transcript stays truthful
+and a later restitch stays correct. <code>restitch_from_chunks</code> concatenates
+chunk <em>files</em> (not text), so the audio change comes from re-TTS writing
+the chunk mp3; the manifest text is the record.</li>
+<li>Fails loud (CLAUDE.md fast-fail) on: wrong <code>audio_type</code> (indices are
+local per audio type -- a lecture vs reading mix-up is a silent
+data-corruption risk), a missing <code>postprocessor</code> block (restitch could
+not reproduce the original silence/gain), or an unknown chunk index.</li>
+</ul>
+<p><code>fish_speech_healthy(server_url)</code> is a cheap HTTP pre-flight; Fish has no
+retry and a single failed chunk aborts a batch, so callers probe before any
+re-TTS. Exported from <code>swanki.audio</code> for ergonomic import.</p>
+<h2 id="20260518---inherits-chunk_timelinejson-sidecar-for-free"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260518---inherits-chunk_timelinejson-sidecar-for-free"></a>2026.05.18 - Inherits chunk_timeline.json sidecar for free</h2>
+<p>No code change here: <code>regenerate_and_restitch</code> restitches through
+<code>restitch_from_chunks</code>, which (as of 2026.05.18) writes a measured
+<code>chunk_timeline.json</code> sidecar. So every surgical re-TTS now also refreshes
+the exact chunk->time map, which the <code>/audio-fix-from-annotations</code> skill uses
+to report trustworthy MM:SS. Covered by a new
+<code>test_audio_surgical.test_restitch_writes_timeline_sidecar</code> (real restitch,
+only <code>text_to_speech</code> mocked).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/mf0kkpjm1hjdig7w5kvodnu">Surgical_rechunk</a></li>
+<li><a href="/Dendron-Template/notes/l3xpmitxe3jxwj0bwoyjbff">Audio</a></li>
+</ul>

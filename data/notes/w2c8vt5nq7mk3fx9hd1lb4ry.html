@@ -1,0 +1,88 @@
+<h1 id="swanki-card-enrich"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-card-enrich"></a>Swanki Card Enrich</h1>
+<h2 id="20261006---post-hoc-card-enrichment-bold--italic--concept-diagrams"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261006---post-hoc-card-enrichment-bold--italic--concept-diagrams"></a>2026.10.06 - Post-hoc card enrichment: bold / italic / concept diagrams</h2>
+<p>Prototype requested for Feldmann CH01-05: classify every answer for whether a
+vertical concept graph would help, add one where it does (only on cards with
+no existing image), and bold 1-2 key phrases plus italics per the book's
+formatting -- then sync to the headless Anki.</p>
+<p>Pipeline per note: <code>notesInfo</code> -> split each field into prose / <code>&#x3C;img></code> /
+<code>[sound:]</code> -> <code>card_styling_agent</code> (verified emphasis-only, see
+<a href="/Dendron-Template/notes/p9x4ks7wm2jr6tq1zb5hv0ea">Styling</a>) -> for figure-less notes <code>concept_diagram_agent</code>
+(<a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a>) -> <code>render_concept_graph</code>
+(<a href="/Dendron-Template/notes/d7n2fw9hq4xs1lb3yc0e8ukm">Mermaid</a>) -> rebuild fields -> <code>storeMediaFile</code> +
+<code>updateNoteFields</code> (Feedback preserved verbatim) + <code>addTags styled concept-diagram</code> -> <strong>one</strong> <code>sync</code> at the end. This is the surgical-edit
+contract from <a href="/Dendron-Template/notes/b6rige2nzfcmz777j7m15wh">Card_replace</a>: patch live, never re-import, so
+GUIDs and scheduling survive.</p>
+<p>Media name is <code>concept_&#x3C;card uuid>.png</code>, the uuid taken from the card's
+existing front mp3 name, so it is collision-proof in the flat
+<code>collection.media</code> namespace and stable across reruns.</p>
+<p><strong>2026.10.07 -- broken images: Anki truncates media names at 120 chars.</strong>
+The first scheme was <code>&#x3C;content_key>_&#x3C;uuid>_concept.png</code>, 123-127 chars for
+most chapters. <code>storeMediaFile</code> accepted it and silently stored a truncated
+name, so the <code>&#x3C;img src></code> pointed at nothing and the user saw a broken-image
+icon on the Mac; 166 of 374 diagrams were affected (Feldmann CH01's short
+content key happened to fit, which is why spot checks passed). <code>--rename-media</code>
+re-stored every PNG under the short name, rewrote the live Back field,
+deleted the truncated entries, and synced. Rule for any future media we mint:
+keep basenames well under 120 characters.</p>
+<p>Ledger: <code>&#x3C;ledger-dir>/&#x3C;deck>/&#x3C;noteId>.json</code> holds original fields, new
+fields, the typed graph, the Mermaid source, decision + reason, bold phrases,
+token usage. <code>--revert</code> restores originals from it. Default ledger dir is
+under the book's <code>Swanki_Data</code> folder (<code>card_enrichment/</code>). A rerun skips
+notes whose ledger says <code>applied</code>; <code>--force</code> reprocesses.</p>
+<h3 id="book-profiles-same-day-extended-to-alcamo--kuchel"><a aria-hidden="true" class="anchor-heading icon-link" href="#book-profiles-same-day-extended-to-alcamo--kuchel"></a>Book profiles (same day, extended to Alcamo + Kuchel)</h3>
+<p>Typographic conventions differ per book, and MinerU strips every italic, so
+the script carries a <code>BookProfile</code> per citation key (<code>PROFILES</code>): source
+title, italics rules, and what kinds of graphs to expect. The profile is
+picked from the deck prefix; the ledger defaults to
+<code>&#x3C;Swanki_Data>/&#x3C;book key>/card_enrichment/</code>.</p>
+<ul>
+<li><strong>Feldmann</strong> -- yeast genetics: italic uppercase genes, lowercase alleles,
+roman proteins, italic species.</li>
+<li><strong>Alcamo</strong> (microbiology) -- genus/species italic at every mention incl. a
+genus alone; taxa above genus and informal plurals roman; bacterial genes
+<code>lacZ</code>-style italic.</li>
+<li><strong>Kuchel</strong> (biochemistry) -- italics are nomenclature prefixes only:
+locants (<em>N</em>-, <em>O</em>-, <em>S</em>-), stereodescriptors (<em>cis</em>/<em>trans</em>, <em>R</em>/<em>S</em>,
+<em>D</em>/<em>L</em>), <em>sn</em>-, <em>tert</em>-. Kinetic symbols are already LaTeX on the cards
+and are left alone. Diagram focus: substrate ==> product with the enzyme as
+edge label, allosteric / feedback edges, folding hierarchy, and the new
+<code>enzyme</code> node kind.</li>
+</ul>
+<p>Guard added after the Alcamo dry run italicised whole phrases in two
+questions for emphasis: the shared template now says italics are nomenclature
+only, and <code>_long_italics</code> rejects any <em>new</em> <code>&#x3C;em></code> span longer than three
+words (binomials and Latin phrases are 1-3 words; prose is longer), re-asking
+the model with the offending spans named.</p>
+<h3 id="two-repair-modes-same-day"><a aria-hidden="true" class="anchor-heading icon-link" href="#two-repair-modes-same-day"></a>Two repair modes (same day)</h3>
+<ul>
+<li><code>--rerender</code> -- no LLM. Re-renders every stored graph with the current
+emitter and pushes (<code>storeMediaFile</code> under the same media name, one
+<code>sync</code>) only those whose Mermaid source changed. Used to roll the KaTeX
+safety net across all 374 diagrams after the fact. Media names are stable
+so the note fields never change; Anki picks the new bytes up by checksum.</li>
+<li><code>--math-pass</code> -- LLM. Selects diagrams whose labels smell of symbols (or
+whose card has LaTeX the graph ignored), feeds the model the previous graph
+and asks it to move every symbol into <code>math</code>, then re-renders in place.
+First attempt hit <code>429 credit_balance_exhausted</code> on the OpenAI account, so
+it is written but unrun; the rerender covered the literal-underscore class
+in the meantime.</li>
+</ul>
+<p>Known divergence, deliberate for the prototype: the live notes are now ahead
+of the chapter <code>cards-with-audio.md</code>, the apkg, and the Zotero bundle. A full
+chapter regen would drop the diagrams and styling unless this becomes a
+pipeline stage. If the prototype proves useful, the next step is to move
+styling into card generation and add diagrams as a stage before apkg export.</p>
+<h2 id="20261116---shares-the-pipelines-v2-prompt"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261116---shares-the-pipelines-v2-prompt"></a>2026.11.16 - Shares the pipeline's v2 prompt</h2>
+<p><code>diagram_system</code> now formats <code>SYSTEM_PROMPT</code> from
+<a href="/Dendron-Template/notes/9ppd5b3j3bvaxu5wzmr2ae6">Concept Diagrams</a> with the book profile's <code>diagram_focus</code>,
+so post-hoc and in-pipeline diagrams use one grammar. New decks should get
+diagrams from the pipeline stage; this script remains for styling and for the
+pending re-emit of the three books' live first-grammar diagrams.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a></li>
+<li><a href="/Dendron-Template/notes/d7n2fw9hq4xs1lb3yc0e8ukm">Mermaid</a></li>
+<li><a href="/Dendron-Template/notes/9ppd5b3j3bvaxu5wzmr2ae6">Concept Diagrams</a></li>
+<li><a href="/Dendron-Template/notes/9m3tqx7kc2vp5hw8rn1ld0fa">Concept Graph Design Language v2 Rollout</a></li>
+</ul>

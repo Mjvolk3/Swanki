@@ -1,0 +1,31 @@
+<h1 id="abs_bookmarks"><a aria-hidden="true" class="anchor-heading icon-link" href="#abs_bookmarks"></a>Abs_bookmarks</h1>
+<h2 id="20260518---abs-bookmark-fetcher-replaces-macos-bookplayer-sqlite"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260518---abs-bookmark-fetcher-replaces-macos-bookplayer-sqlite"></a>2026.05.18 - ABS bookmark fetcher (replaces macOS BookPlayer sqlite)</h2>
+<p>The legacy <code>/fetch-bookmarks</code> skill reads a macOS BookPlayer SQLite path
+(<code>/Users/...Library/...</code>) that does not exist on gilahyper. This script
+fetches the current user's bookmarks from the Audiobookshelf REST API
+instead: <code>GET {ABS_URL}/api/me</code> with a bearer token from
+<code>ABS_API_TOKEN_FILE</code> (defaults mirror <code>scripts/abs_refresh.sh</code>:
+<code>https://abs.michaelvolk.dev</code>, <code>~/Documents/projects/infra/abs/.api-token</code>).</p>
+<p>Mirrors <code>scripts/zotero_annotations.py</code>: frontmatter docstring, explicit
+<code>load_dotenv(dotenv_path=...)</code> (cwd not guaranteed), pydantic <code>AbsBookmark</code>,
+importable <code>get_bookmarks(*, citation_key=None)</code> + thin argparse CLI. The
+<code>/api/me</code> JSON->model mapping is isolated in <code>_to_bookmark</code> so a schema
+drift is a one-line, fixture-tested fix
+(<code>tests/test_abs_bookmarks.py</code>, fully mocked -- no network/token).
+Consumed by the <code>/audio-fix-from-annotations</code> skill; a bookmark <code>time</code> is
+the playhead WHEN SAVED (lags the issue by minutes) so it only narrows the
+chapter/audio_type -- the chunk is found by content-match + the
+<code>chunk_timeline.json</code> sidecar
+(<a href="/Dendron-Template/notes/9j5i30sc5dd7xeka3xwe91d">Exact Chunk-Time Mapping + Audio-Fix-from-Annotations</a>).</p>
+<h2 id="20260609---became-a-re-export-shim-over-swankiabsbookmarkspy"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---became-a-re-export-shim-over-swankiabsbookmarkspy"></a>2026.06.09 - Became a re-export shim over swanki/abs/bookmarks.py</h2>
+<p>The fetcher moved into the package (<a href="/Dendron-Template/notes/6ua8e24yga2dtqx7l744ita">Bookmarks</a>, one ABSClient +
+unified token chain, httpx instead of requests). This module keeps the
+historical import path (<code>from scripts.abs_bookmarks import get_bookmarks</code>) and
+CLI that the audio-fix-from-annotations skill uses, mirroring the
+<code>_swanki_zotero_artifacts.py</code> shim precedent. The <code>/api/me</code> mapping and its
+fixture tests live on in the package (<code>tests/test_abs_bookmarks.py</code>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/6ua8e24yga2dtqx7l744ita">Bookmarks</a></li>
+</ul>

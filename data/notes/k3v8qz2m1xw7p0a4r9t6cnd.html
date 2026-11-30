@@ -1,0 +1,44 @@
+<h1 id="concept-graph"><a aria-hidden="true" class="anchor-heading icon-link" href="#concept-graph"></a>Concept Graph</h1>
+<h2 id="20261006---typed-concept-graphs-for-card-answers-feldmann-prototype"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261006---typed-concept-graphs-for-card-answers-feldmann-prototype"></a>2026.10.06 - Typed concept graphs for card answers (Feldmann prototype)</h2>
+<p>Many Feldmann answers are regulatory networks, pathways, or dependency chains
+that read faster as a vertical graph than as prose. The LLM does <strong>not</strong> write
+Mermaid. It emits <code>CardDiagramDecision</code> -> <code>ConceptGraph</code> -> nodes typed by a
+7-item <code>NodeKind</code> vocabulary (gene / tf / protein / metabolite / process /
+condition / structure) and edges by a 5-item <code>EdgeKind</code> vocabulary (promotes /
+inhibits / converts / binds / indirect). Shape, colour, and arrowhead are then
+assigned deterministically in <a href="/Dendron-Template/notes/d7n2fw9hq4xs1lb3yc0e8ukm">Mermaid</a>, so a transcription
+factor is a circle on every card and inhibition is always a cross-head.</p>
+<p>Validation is where the "fail fast" lives: duplicate ids, dangling edge
+endpoints, self-loops, orphan nodes, and a node in two groups all raise inside
+the model validator, so pydantic-ai retries rather than rendering garbage.
+<code>applicable=true</code> without a graph is rejected; <code>applicable=false</code> drops any
+graph the model emitted anyway.</p>
+<p>Applicability rule given to the model: three or more entities with directed
+relationships, and the graph must encode only what the card states. Measured
+on the first CH05 dry run: 6 of 9 figure-less cards were judged applicable,
+higher than the "about a third" the prompt asks for. Review the ledger before
+trusting the rate on other books.</p>
+<p>Consumed by <code>scripts/swanki_card_enrich.py</code> (<a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a>).
+Agent registered in <a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a> as <code>concept_diagram_agent</code>.</p>
+<h2 id="20261116---v2-grammar-and-lint-in-the-validators"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261116---v2-grammar-and-lint-in-the-validators"></a>2026.11.16 - v2 grammar and lint in the validators</h2>
+<p>Applied the approved design language (<a href="/Dendron-Template/notes/5g8kq2mz7xw1vn3pr0ta9cdy">Concept Graph Design Language</a>).
+Node kinds are now gene / tf / protein / complex / metabolite / process /
+stimulus; edge kinds activates / inhibits / catalyzes / converts / binds /
+indirect. The lint rules live in the model validators: 3-8 nodes, 2-10 edges,
+connected; node label &#x3C;= 4 words with no symbols; verb label required on
+activates / inhibits / indirect and forbidden on catalyzes / binds; converts
+joins metabolite / complex only; catalyzes source is protein / complex / tf;
+activates never joins two metabolites; a process has an in-edge, a stimulus
+has out-edges only; no duplicate normalised labels. <code>kinds_by_label</code> feeds
+the document entity registry in <a href="/Dendron-Template/notes/9ppd5b3j3bvaxu5wzmr2ae6">Concept Diagrams</a>.</p>
+<p>Old ledger graphs (first grammar) no longer validate, so <code>--rerender</code> and
+<code>--math-pass</code> in <a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a> cannot load them until the
+<code>--regrammar</code> re-emit is written.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a></li>
+<li><a href="/Dendron-Template/notes/d7n2fw9hq4xs1lb3yc0e8ukm">Mermaid</a></li>
+<li><a href="/Dendron-Template/notes/9ppd5b3j3bvaxu5wzmr2ae6">Concept Diagrams</a></li>
+<li><a href="/Dendron-Template/notes/9m3tqx7kc2vp5hw8rn1ld0fa">Concept Graph Design Language v2 Rollout</a></li>
+</ul>

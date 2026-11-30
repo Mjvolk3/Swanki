@@ -1,0 +1,5 @@
+<h1 id="test_audio_summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_audio_summary"></a>Test_audio_summary</h1>
+<h2 id="20260312---update-mocks-for-pydantic-ai-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---update-mocks-for-pydantic-ai-migration"></a>2026.03.12 - Update mocks for pydantic-ai migration</h2>
+<p>Updated test mocks from patching <code>OpenAI</code> client to patching <code>swanki.audio.summary.text_agent.run_sync</code>. Removed <code>openai_client</code> parameter from test function calls.</p>
+<h2 id="20260313---update-mocks-for-section-aware-assembly-and-bookends"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260313---update-mocks-for-section-aware-assembly-and-bookends"></a>2026.03.13 - Update mocks for section-aware assembly and bookends</h2>
+<p>Replaced <code>combine_audio</code> mock with <code>combine_audio_with_section_pauses</code> mock. Added <code>generate_bookend_audio</code> mock in the citation key test to prevent real TTS API calls.</p>

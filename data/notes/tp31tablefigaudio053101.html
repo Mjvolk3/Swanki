@@ -1,0 +1,23 @@
+<h1 id="table_processor"><a aria-hidden="true" class="anchor-heading icon-link" href="#table_processor"></a>Table_processor</h1>
+<h2 id="purpose"><a aria-hidden="true" class="anchor-heading icon-link" href="#purpose"></a>Purpose</h2>
+<p>Fill caption-less table landmarks with a one-sentence summary. Mirrors <a href="/Dendron-Template/notes/j7t0d21ffi1dlhw8xb8g0u6">Image_processor</a>: <a href="/Dendron-Template/notes/0x9jdz6ovrum6bdr8rxgpx7">Markdown_cleaner</a> has already replaced each LaTeX table/tabular block in <code>clean-md-singles</code> with a <code>Table:</code> landmark -- a verbatim caption when one existed, or a <code>\x00TBLLMK:&#x3C;stem>:&#x3C;idx>\x00</code> placeholder plus a stashed <code>table-summaries/&#x3C;stem>_&#x3C;idx>.source.txt</code> of the raw block when it did not. This step summarizes each stash and fills the placeholder. Plan: <a href="/Dendron-Template/notes/6h3qqlh4dvtxn5enq9jsx7yj">Reading Table Figure Landmarks</a>.</p>
+<h2 id="design"><a aria-hidden="true" class="anchor-heading icon-link" href="#design"></a>Design</h2>
+<ul>
+<li><strong>Text LLM, not vision.</strong> Tables in <code>clean-md-singles</code> are LaTeX/markdown text, so the summary comes from a <code>text_agent</code> call wrapped in <code>with_safety_retry</code> (same biosec-refusal handling as image summaries). The prompt asks for ONE short sentence describing what the table SHOWS -- never its cell values.</li>
+<li><strong>Idempotent + cached.</strong> Each summary is cached to <code>table-summaries/&#x3C;stem>_&#x3C;idx>.md</code>; a re-run reuses the cache (and, since the placeholder is already filled, makes no LLM call). <code>first_sentence</code> clamps the output.</li>
+<li><strong>Fail-soft.</strong> A missing source stash or an LLM failure leaves the placeholder in place; the pipeline's <code>strip_unfilled_placeholders</code> pass (<a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a> <code>process_tables</code>) then removes it so a NUL sentinel never reaches TTS.</li>
+<li>Returns <code>list[TableSummary]</code> (see <a href="/Dendron-Template/notes/bv3eou6b06gmqekax1gkcse">Document</a>).</li>
+</ul>
+<h2 id="pipeline-wiring"><a aria-hidden="true" class="anchor-heading icon-link" href="#pipeline-wiring"></a>Pipeline wiring</h2>
+<p><code>Pipeline.process_tables(image_summaries)</code> runs right after <code>process_images</code> and before section classification: it (1) fills caption-less FIGURE placeholders from the already-generated image summaries (clamped to one sentence, matched by URL), (2) runs <code>TableProcessor.process_all_tables()</code> for tables, then (3) strips any unfilled placeholder. All three edit <code>clean-md-singles</code> in place so both reading and lecture read the finished landmarks.</p>
+<h2 id="20260605---bump-table-summary-max_tokens-256---4000-for-reasoning-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260605---bump-table-summary-max_tokens-256---4000-for-reasoning-models"></a>2026.06.05 - Bump table-summary max_tokens 256 -> 4000 for reasoning models</h2>
+<p>Defensive companion to the <a href="/Dendron-Template/notes/j7t0d21ffi1dlhw8xb8g0u6">Image_processor</a> fix. The table-summary <code>with_safety_retry</code> call capped <code>max_tokens</code> at 256 -- fine for a non-reasoning text model writing one sentence, but a reasoning model (<code>gpt-5.5</code>) spends hidden reasoning tokens against the same budget and would crash with <code>Model token limit (256) exceeded before any response was generated</code> the moment a table routed through it. The fail-soft path only covers a missing source stash or an LLM error, not this token-exhaustion crash, so the cap was raised to 4000 pre-emptively rather than waiting for a chapter with a caption-less table to trip it.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/bv3eou6b06gmqekax1gkcse">Document</a></li>
+<li><a href="/Dendron-Template/notes/7hqz2m9xvbnr48tcwkdpsla">Pricing</a></li>
+<li><a href="/Dendron-Template/notes/j7t0d21ffi1dlhw8xb8g0u6">Image_processor</a></li>
+<li><a href="/Dendron-Template/notes/lmk31tablefigaudio0531">Landmarks</a></li>
+<li><a href="/Dendron-Template/notes/0x9jdz6ovrum6bdr8rxgpx7">Markdown_cleaner</a></li>
+</ul>

@@ -1,0 +1,24 @@
+<h1 id="client"><a aria-hidden="true" class="anchor-heading icon-link" href="#client"></a>Client</h1>
+<h2 id="20260609---one-hardened-httpx-client-for-the-whole-abs-surface"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---one-hardened-httpx-client-for-the-whole-abs-surface"></a>2026.06.09 - One hardened httpx client for the whole ABS surface</h2>
+<p><code>ABSClient</code> replaces the four transport stacks the legacy scripts grew. One
+httpx session (180s read / 60s connect, matching the hardened Zotero client),
+one token chain (<code>ABS_API_TOKEN_FILE</code> -> <code>ABS_API_TOKEN</code> -> default infra file,
+always <code>expanduser()</code>d -- previously only one script honored the env fallback
+and not every script expanded <code>~</code>), and one retry policy ported from
+<a href="/Dendron-Template/notes/qa6hj5ksj7udscnpq92ufg5">Zotero_client</a>: timeouts/transport errors and 500/502/503/504
+retried with bounded exponential backoff, 404 terminal. The previously
+unretried inline-curl library scan in <code>abs_refresh.sh</code> step 7 now goes through
+the same policy, so a flaky network can no longer silently leave ABS stale.</p>
+<ul>
+<li><code>bookmark_time_key</code> keeps the bookmark-DELETE coercion: ABS stores integral
+times as ints, so <code>DELETE .../bookmark/2105.0</code> 404s where <code>.../2105</code> works.</li>
+<li>Constructor takes <code>transport=</code> (httpx.MockTransport) so all tests run
+without network or token file.</li>
+<li>httpx is now a declared dependency in pyproject (was transitive-only via
+pyzotero while three swanki modules imported it directly).</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+</ul>

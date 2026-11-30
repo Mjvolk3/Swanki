@@ -1,0 +1,49 @@
+<h1 id="metadata"><a aria-hidden="true" class="anchor-heading icon-link" href="#metadata"></a>Metadata</h1>
+<h2 id="20260609---author--cover-enrichment-durable-record-for-deleted-script"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---author--cover-enrichment-durable-record-for-deleted-script"></a>2026.06.09 - Author + cover enrichment (durable record for deleted script)</h2>
+<p>Port of the deleted, previously undocumented <code>scripts/abs_enrich_metadata.py</code>.
+Authors (all, Zotero order) are PATCHed every run -- cheap and idempotent --
+while cover generation (Zotero PDF download + pdftoppm page-1 render) is
+skipped when <code>cover.jpg</code> already exists, keeping re-runs fast.</p>
+<ul>
+<li>ABS reports item paths in container view (<code>/audiobooks/...</code>);
+<code>container_to_host</code> rewrites to <code>$SWANKI_ABS_ROOT</code>. Items whose folder name
+matches no Zotero citation key are silently skipped (intentional contract,
+see <a href="/Dendron-Template/notes/sof5t85u1ccouywm9heggz5">Libraries</a>).</li>
+</ul>
+<h2 id="20260727---editor-fallback-edited-volumes-had-a-blank-abs-author"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260727---editor-fallback-edited-volumes-had-a-blank-abs-author"></a>2026.07.27 - Editor fallback: edited volumes had a blank ABS author</h2>
+<p><code>derive_authors</code> filtered creators to <code>creatorType == "author"</code> only. Edited
+volumes -- a large share of the textbooks swanki ingests -- carry <strong>only</strong>
+editors in Zotero, so the filter returned <code>[]</code>, the caller's <code>if authors:</code> guard
+skipped the PATCH, and the ABS item kept a blank author indefinitely. There was
+no error and no log line; the refresh just reported "0 author updates" and
+looked healthy.</p>
+<p>Caught on <code>feldmannYeastMolecularCell2012</code>, whose sole Zotero creator is
+<code>{'creatorType': 'editor', 'firstName': 'Horst', 'lastName': 'Feldmann'}</code> --
+all three projections (Summary/Reading/Lecture) showed <code>authorName=''</code>.</p>
+<p>Fix: try <code>author</code> first, fall back to <code>editor</code> when no authors exist. Authors
+still win whenever both are present, and other creator types (translator,
+contributor) are still ignored. Regression tests in
+<code>tests/test_abs_projections.py</code>: author-preferred, order-preserved,
+editor-fallback, other-types-ignored.</p>
+<p>Note the blank-author state is self-healing on the next <code>finalize-abs</code> once the
+item has any creators, because the author PATCH is deliberately not idempotency-
+gated (unlike covers) -- it rewrites the same value every pass.</p>
+<h2 id="20260820---inherit-an-existing-cover-before-rendering-the-pdf"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260820---inherit-an-existing-cover-before-rendering-the-pdf"></a>2026.08.20 - Inherit an existing cover before rendering the PDF</h2>
+<p>A new projection's item folders start bare, so the <code>cover.jpg</code>-exists
+idempotency guard fell straight through to <code>render_cover</code>, which renders page
+1 of the Zotero PDF. For <code>hammingArtDoingScience2020</code> that is the
+CRC/Routledge scan ("Also available as a printed book" across the bottom),
+while <code>michaelvolk</code> and <code>mv-ra</code> have carried the curated Stripe Press cover
+since April -- so MV-RP showed a visibly different edition of the same book
+and read as a duplicate in the ABS clients.</p>
+<p><code>inherit_cover</code> now globs <code>abs_root/*/Swanki-*/&#x3C;group>/cover.jpg</code> and copies
+the first match before the PDF path is reached; rendering is the fallback for
+a book no projection has a cover for yet. Counted separately in the summary
+line (<code>N covers generated, M inherited</code>). The existing skip-if-present rule
+still runs first, so an inherited cover is written once and never re-copied.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

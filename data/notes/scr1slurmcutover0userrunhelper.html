@@ -1,0 +1,17 @@
+<h1 id="slurm-cutover-script"><a aria-hidden="true" class="anchor-heading icon-link" href="#slurm-cutover-script"></a>SLURM Cutover Script</h1>
+<p><code>scripts/slurm_cutover.sh</code> -- USER-RUN helper that drives the SLURM-native
+cutover. Dry-run by default (prints each command); <code>RUN=1</code> executes.</p>
+<h2 id="20260606---created"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---created"></a>2026.06.06 - created</h2>
+<p>A <code>step()</code> wrapper echoes each command and runs it only under <code>RUN=1</code>. Steps:
+preflight (read-only) -> resume node <code>[sudo]</code> -> 1-GPU isolation acceptance
+(<code>srun --gres=gpu:1 nvidia-smi -L</code>) -> swanki account + QOS <code>GrpTRES=gres/gpu=N</code>
+<code>[sudo]</code> -> build baked Fish image + <code>apptainer build .sif</code> -> cold-start
+measurement -> ABS singleton finalizer -> <code>[DESTRUCTIVE]</code> stop Docker Fish ->
+<code>[DESTRUCTIVE]</code> disable <code>swanki-queue.service</code>. Never run by the implementing
+agent. Narrative + rationale: <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>;
+plan: <a href="/Dendron-Template/notes/iht7s0teac3ovgwytil5ama">06</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a></li>
+</ul>

@@ -1,0 +1,169 @@
+<h1 id="concept-graph-design-language-v2-rollout"><a aria-hidden="true" class="anchor-heading icon-link" href="#concept-graph-design-language-v2-rollout"></a>Concept Graph Design Language v2 Rollout</h1>
+<h2 id="goal"><a aria-hidden="true" class="anchor-heading icon-link" href="#goal"></a>Goal</h2>
+<p>Apply the design language in <a href="/Dendron-Template/notes/5g8kq2mz7xw1vn3pr0ta9cdy">Concept Graph Design Language</a> to the card
+concept diagrams and take it <strong>all the way to the live headless Anki
+collection on gilahyper</strong> (updateNoteFields / storeMediaFile / sync), for the
+three enriched books: Feldmann CH01-05, Kuchel CH01-05, Alcamo CH01-05.
+The user approved the language on 2026-10-21 ("great this looks good") and
+asked that this be done "here again" from Claude Code, not as a pipeline
+stage, and that <strong>a key be present on every card that carries a graph</strong>.</p>
+<p>Pipeline integration (making enrichment survive a chapter regenerate) is
+<strong>out of scope</strong> for this rollout; note it as a follow-up.</p>
+<h2 id="state-at-hand-off-2026-10-21"><a aria-hidden="true" class="anchor-heading icon-link" href="#state-at-hand-off-2026-10-21"></a>State at hand-off (2026-10-21)</h2>
+<ul>
+<li>Live decks <code>AAA::feldmann…</code>, <code>AAA::alcamo…</code>, <code>AAA::kuchel…</code> carry 374
+diagrams generated under the FIRST grammar (kinds <code>gene/tf/protein/enzyme/ metabolite/process/condition/structure</code>; edges <code>promotes/inhibits/converts/ binds/indirect</code>), plus bold/italics on all 1,247 notes. Media names are
+<code>concept_&#x3C;uuid>.png</code> (short; Anki truncates at 120 chars).</li>
+<li>Per-note ledgers with original fields, typed graph, mermaid, png path:
+<code>&#x3C;Swanki_Data>/&#x3C;book key>/card_enrichment/AAA__&#x3C;deck>/&#x3C;noteId>.json</code>.</li>
+<li>Code (uncommitted on main): <code>scripts/swanki_card_enrich.py</code>,
+<code>swanki/diagrams/concept_graph.py</code>, <code>swanki/diagrams/mermaid.py</code>,
+<code>swanki/models/styling.py</code>, agents in <code>swanki/llm/agents.py</code>, tests
+<code>tests/test_concept_graph.py</code>, <code>tests/test_models_styling.py</code>.
+Notes: <a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a>, <a href="/Dendron-Template/notes/d7n2fw9hq4xs1lb3yc0e8ukm">Mermaid</a>,
+<a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a>, <a href="/Dendron-Template/notes/p9x4ks7wm2jr6tq1zb5hv0ea">Styling</a>.</li>
+<li>OpenAI credits were present on 2026-10-21 (smoke test passed); the account
+ran dry once on 2026-10-06, so check before the full run.</li>
+<li>Environment: <code>conda activate swanki</code>; <code>mmdc</code> lives at
+<code>~/.nvm/versions/node/v18.20.8/bin</code> (add to PATH); AnkiConnect at
+<code>http://127.0.0.1:8765</code>; <code>trash</code> is NOT installed on gilahyper, use
+<code>/scratch/projects/torchcell-scratch/deprecated/&#x3C;date>/</code> with <code>mv</code>.</li>
+</ul>
+<h2 id="the-target-grammar-from-the-design-language-note"><a aria-hidden="true" class="anchor-heading icon-link" href="#the-target-grammar-from-the-design-language-note"></a>The target grammar (from the design-language note)</h2>
+<p>Node kinds (7) + compartment subgraph:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>kind</th><th>Mermaid</th><th>fill / stroke</th></tr></thead><tbody><tr><td>gene</td><td><code>[ ]</code> rect, label wrapped <code>&#x3C;i>…&#x3C;/i></code></td><td><code>#FFF2CC</code> / <code>#BCA04C</code></td></tr><tr><td>tf</td><td><code>(( ))</code> circle</td><td><code>#FFE6CC</code> / <code>#BD8800</code></td></tr><tr><td>protein</td><td><code>( )</code> rounded</td><td><code>#E1D5E7</code> / <code>#846592</code></td></tr><tr><td>complex</td><td><code>[[ ]]</code> framed</td><td><code>#CAB8D4</code> / <code>#6E5479</code></td></tr><tr><td>metabolite</td><td><code>([ ])</code> stadium</td><td><code>#DAE8FC</code> / <code>#5F7DA8</code></td></tr><tr><td>process</td><td><code>{{ }}</code> hexagon</td><td><code>#F8CECC</code> / <code>#A24A46</code></td></tr><tr><td>stimulus</td><td><code>> ]</code> flag</td><td><code>#F5F5F5</code> / <code>#5A5A5A</code></td></tr><tr><td>compartment</td><td><code>subgraph</code></td><td><code>#F5EEDD</code> / <code>#E0D6BE</code></td></tr></tbody></table>
+<p>Edge kinds (6): <code>activates --></code> (verb required), <code>inhibits --x</code> (verb
+required), <code>catalyzes --o</code> (no label; source ∈ protein/complex/tf), <code>converts --></code> (label = enzyme name or cosubstrate pair or none; endpoints ∈
+metabolite/complex), <code>binds ---</code> (no label), <code>indirect -.-></code> (verb required).
+No <code>==></code>. Layout <code>flowchart TD</code>.</p>
+<p>Lint (in the pydantic validators): 3–8 nodes, 2–10 edges, connected, no
+orphans; label ≤ 4 words with no symbols (symbols go in <code>math</code>); edge-label
+rules above; no duplicate normalised labels; <code>stimulus</code> has no in-edge;
+<code>process</code> has ≥ 1 in-edge; <code>activates</code> never joins two metabolites.
+Chapter entity registry: same normalised label → same kind across the
+chapter (hard error on conflict, re-ask the model with the registry).</p>
+<h2 id="key-on-cards-user-requirement"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-on-cards-user-requirement"></a>Key on cards (user requirement)</h2>
+<p>Keep the legend strip <strong>inside the PNG</strong> (already how <code>render_concept_graph</code>
+works): a fixed-order row of the node kinds used, then the edge kinds used,
+rendered at 14 px under a thin rule. Update it to the new glyphs and label the
+cross head "inhibits (⊣)" so the Mermaid substitution for the standard bar is
+taught on every card. Do not add a per-card text legend to the Back field;
+the learned footer key is the design (split-attention finding).</p>
+<h2 id="steps"><a aria-hidden="true" class="anchor-heading icon-link" href="#steps"></a>Steps</h2>
+<ol>
+<li><strong>Grammar in code.</strong> <code>swanki/diagrams/concept_graph.py</code>: NodeKind =
+gene, tf, protein, complex, metabolite, process, stimulus; EdgeKind =
+activates, inhibits, catalyzes, converts, binds, indirect; ConceptEdge
+keeps <code>label</code> + <code>math</code>; add the lint validators above. Keep a
+<code>LEGACY_NODE_KINDS = {"enzyme": "protein", "structure": "complex", "condition": "stimulus"}</code> and <code>LEGACY_EDGE_KINDS = {"promotes": "activates"}</code> map with a <code>ConceptGraph.from_legacy(dict)</code> helper so old
+ledger graphs can be loaded as context.</li>
+<li><strong>Emitter.</strong> <code>swanki/diagrams/mermaid.py</code>: NODE_STYLE / EDGE_ARROW per the
+tables; gene labels wrapped in <code>&#x3C;i></code> (htmlLabels is on; KaTeX labels use
+<code>\textit{}</code>); legend per the section above; drop <code>converts ==></code>.
+Update <code>tests/test_concept_graph.py</code> to the new grammar.</li>
+<li><strong>Prompts.</strong> In <code>scripts/swanki_card_enrich.py</code> <code>diagram_system()</code> and the
+field descriptions: enzymes ride the arrow as <code>converts</code> labels unless the
+enzyme is itself regulated (then a protein node + <code>catalyzes</code>); one
+proposition per edge; symbols in <code>math</code>; stimulus top, phenotype bottom;
+3–8 nodes; the book profiles' <code>diagram_focus</code> stay.</li>
+<li><strong>Re-emit mode</strong> <code>--regrammar</code> in the script: for every ledger entry with
+a png, call <code>concept_diagram_agent</code> with the card text + the legacy graph
+(translated via <code>from_legacy</code>) as context: "re-express under the new
+grammar; keep the content, fix the typing; shrink to ≤ 8 nodes". Enforce
+the chapter entity registry across the deck. Render to the SAME
+<code>rec["png"]</code> path, <code>storeMediaFile</code> under the SAME <code>media_name</code> (Back
+field unchanged, so no <code>updateNoteFields</code> needed), update the ledger
+(<code>graph</code>, <code>mermaid</code>, <code>grammar: "v2"</code>), one <code>sync</code> per book. <code>--dry-run</code>
+renders to <code>&#x3C;stem>_v2.png</code> and writes nothing. Reuse the fail-fast
+per-diagram error handling from <code>_rerender</code>.</li>
+<li><strong>Dry run</strong> <code>--regrammar --dry-run --limit 10</code> on
+<code>AAA::kuchelSchaumOutlineBiochemistry2011_CH05</code> and on
+<code>AAA::feldmannYeastMolecularCell2012_CH05</code>; view the PNGs with Read;
+check the lint pass rate and the registry conflicts; fix prompts until the
+10 look like the exemplars in the design note.</li>
+<li><strong>Full runs</strong>, sequential, in the background with a log (nohup bash
+script; the harness permission gate rejected heredoc+chmod launches, so
+Write the script then <code>nohup bash &#x3C;script> > log 2>&#x26;1 &#x26;</code>): Feldmann,
+Kuchel, Alcamo. Monitor with <code>tail -f | grep</code> on <code>=== | re-emitted= | Traceback</code>. ~374 LLM calls, ≈ 1.0 M input tokens.</li>
+<li><strong>Verify on the server</strong> with AnkiConnect: every <code>&#x3C;img src></code> in a
+<code>concept-diagram</code> note resolves to a media name in
+<code>getMediaFilesNames("*concept*.png")</code> (must be 0 missing); no note has
+both a book figure and a diagram; per-deck counts unchanged; spot-check
+three PNGs per book visually; then report and ask the user to sync the
+phone/Mac.</li>
+<li><strong>Notes.</strong> Add a dated section to <a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a> and
+<a href="/Dendron-Template/notes/d7n2fw9hq4xs1lb3yc0e8ukm">Mermaid</a> recording the v2 grammar switch; update
+<a href="/Dendron-Template/notes/5g8kq2mz7xw1vn3pr0ta9cdy">Concept Graph Design Language</a> with "applied 2026-xx-xx". Do not commit
+unless the user asks (they have asked explicitly each time so far).</li>
+</ol>
+<h2 id="gotchas-carried-over"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas-carried-over"></a>Gotchas carried over</h2>
+<ul>
+<li>Media basenames must stay &#x3C; 120 chars (<code>concept_&#x3C;uuid>.png</code> is 48).</li>
+<li><code>tex_sanitize</code> maps <code>&#x3C;</code>/<code>></code> to <code>\lt</code>/<code>\gt</code> and Unicode Greek / super-
+subscript runs; keep using it for every <code>math</code> field.</li>
+<li><code>pkill -f</code> patterns match the invoking shell; use <code>^python -u scripts/…</code>
+anchors.</li>
+<li>AnkiConnect <code>updateNoteFields</code> needs all three fields incl. <code>Feedback</code>;
+the regrammar pass should not need it at all (same media name).</li>
+<li>One <code>sync</code> per run at the end; if it fails with the AnkiWeb
+"email needs (re)confirming" error, the local writes are still in place;
+do not regenerate.</li>
+<li><code>--math-pass</code> (LLM, moves symbols into <code>math</code>) exists but was never run;
+the regrammar pass supersedes it.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/5g8kq2mz7xw1vn3pr0ta9cdy">Concept Graph Design Language</a></li>
+<li><a href="/Dendron-Template/notes/9ppd5b3j3bvaxu5wzmr2ae6">Concept Diagrams</a></li>
+</ul>

@@ -1,0 +1,114 @@
+<h1 id="markdown_cleaner"><a aria-hidden="true" class="anchor-heading icon-link" href="#markdown_cleaner"></a>Markdown_cleaner</h1>
+<h2 id="bug-fix-image-extraction-from-latex-figure-blocks-2026-01-17"><a aria-hidden="true" class="anchor-heading icon-link" href="#bug-fix-image-extraction-from-latex-figure-blocks-2026-01-17"></a>Bug Fix: Image Extraction from LaTeX Figure Blocks (2026-01-17)</h2>
+<h3 id="problem"><a aria-hidden="true" class="anchor-heading icon-link" href="#problem"></a>Problem</h3>
+<p>No image cards were being generated for some PDFs (e.g., <code>guptaRetinalPigmentEpithelium2023</code>) even though the PDF contained images and previous papers worked fine.</p>
+<p><strong>Symptoms:</strong></p>
+<ul>
+<li><code>image-summaries/</code> directory was empty</li>
+<li>Log showed: <code>Processed 0 images total</code></li>
+<li><code>ImageProcessor</code> found 0 images in <code>clean-md-singles/</code></li>
+<li>PDF actually contained 11 images (verified with <code>pdfimages -list</code>)</li>
+</ul>
+<h3 id="root-cause"><a aria-hidden="true" class="anchor-heading icon-link" href="#root-cause"></a>Root Cause</h3>
+<p><strong>Two-part issue:</strong></p>
+<ol>
+<li>
+<p><strong>Pattern ordering bug</strong> (introduced in commit <code>89493f9</code> on Dec 17, 2025):</p>
+<ul>
+<li>New pattern <code>figure_blocks</code> was added to remove <code>\begin{figure}...\end{figure}</code> blocks</li>
+<li>This pattern was applied BEFORE the <code>includegraphics</code> pattern could extract image URLs</li>
+<li>Result: Entire figure blocks were deleted, losing all image URLs</li>
+</ul>
+</li>
+<li>
+<p><strong>Mathpix output variation</strong>:</p>
+<ul>
+<li>
+<p><strong>Some PDFs</strong> (costanzo, kuzmin): Mathpix outputs BOTH formats:</p>
+<pre class="language-markdown"><code class="language-markdown">![](https://cdn.mathpix.com/...)
+
+\begin{figure}
+\includegraphics{https://cdn.mathpix.com/...}
+\caption{...}
+\end{figure}
+</code></pre>
+<p>These worked because the standalone <code>![](url)</code> survived figure block removal.</p>
+</li>
+<li>
+<p><strong>Other PDFs</strong> (gupta): Mathpix outputs ONLY LaTeX format:</p>
+<pre class="language-latex"><code class="language-latex"><span class="token function selector">\begin</span><span class="token punctuation">{</span><span class="token keyword">figure</span><span class="token punctuation">}</span>
+<span class="token function selector">\includegraphics</span><span class="token punctuation">{</span>https://cdn.mathpix.com/...<span class="token punctuation">}</span>
+<span class="token function selector">\caption</span><span class="token punctuation">{</span>...<span class="token punctuation">}</span>
+<span class="token function selector">\end</span><span class="token punctuation">{</span><span class="token keyword">figure</span><span class="token punctuation">}</span>
+</code></pre>
+<p>These failed because figure block removal deleted everything.</p>
+</li>
+</ul>
+</li>
+</ol>
+<h3 id="the-fix"><a aria-hidden="true" class="anchor-heading icon-link" href="#the-fix"></a>The Fix</h3>
+<p>Added new method <code>_convert_figure_blocks_to_markdown()</code> that:</p>
+<ol>
+<li><strong>Finds</strong> all <code>\begin{figure}...\end{figure}</code> blocks</li>
+<li><strong>Extracts</strong> <code>\includegraphics{url}</code> from each block</li>
+<li><strong>Extracts</strong> caption text from <code>\caption{...}</code> for alt text</li>
+<li><strong>Replaces</strong> entire figure block with markdown: <code>![caption](url)</code></li>
+<li><strong>Runs BEFORE</strong> table removal and other cleaning</li>
+</ol>
+<p><strong>Key changes in <code>_apply_cleaning()</code>:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># OLD (broken):</span>
+multiline_patterns <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string">'figure_blocks'</span><span class="token punctuation">,</span> <span class="token string">'table_blocks'</span><span class="token punctuation">]</span>
+<span class="token keyword">for</span> pattern_name <span class="token keyword">in</span> multiline_patterns<span class="token punctuation">:</span>
+    content <span class="token operator">=</span> re<span class="token punctuation">.</span>sub<span class="token punctuation">(</span>pattern<span class="token punctuation">,</span> replacement<span class="token punctuation">,</span> content<span class="token punctuation">,</span> flags<span class="token operator">=</span>re<span class="token punctuation">.</span>DOTALL<span class="token punctuation">)</span>
+
+<span class="token comment"># NEW (fixed):</span>
+content <span class="token operator">=</span> self<span class="token punctuation">.</span>_convert_figure_blocks_to_markdown<span class="token punctuation">(</span>content<span class="token punctuation">)</span>  <span class="token comment"># Extract FIRST</span>
+multiline_patterns <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string">'table_blocks'</span><span class="token punctuation">]</span>  <span class="token comment"># Then remove tables only</span>
+</code></pre>
+<h3 id="files-modified"><a aria-hidden="true" class="anchor-heading icon-link" href="#files-modified"></a>Files Modified</h3>
+<ul>
+<li><code>swanki/processing/markdown_cleaner.py</code>:
+<ul>
+<li>Added <code>_convert_figure_blocks_to_markdown()</code> method (lines 236-293)</li>
+<li>Modified <code>_apply_cleaning()</code> to call new method before pattern removal (line 258)</li>
+<li>Removed <code>figure_blocks</code> and <code>includegraphics</code> patterns from PATTERNS dict</li>
+<li>Updated comments to explain figure handling</li>
+</ul>
+</li>
+</ul>
+<h3 id="testing"><a aria-hidden="true" class="anchor-heading icon-link" href="#testing"></a>Testing</h3>
+<p>To verify the fix works:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Re-process the failing paper</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>/path/to/guptaRetinalPigmentEpithelium2023_cut.pdf <span class="token punctuation">\</span>
+  <span class="token assign-left variable">citation_key</span><span class="token operator">=</span>guptaRetinalPigmentEpithelium2023 <span class="token punctuation">\</span>
+  +output_dir<span class="token operator">=</span><span class="token punctuation">..</span>/Swanki_Data/guptaRetinalPigmentEpithelium2023/test_fixed
+
+<span class="token comment"># Check that image-summaries/ is no longer empty</span>
+<span class="token function">ls</span> output_dir/image-summaries/
+
+<span class="token comment"># Verify markdown images in clean-md-singles/</span>
+<span class="token function">grep</span> <span class="token string">'!\['</span> output_dir/clean-md-singles/*.md
+</code></pre>
+<h3 id="why-this-happened"><a aria-hidden="true" class="anchor-heading icon-link" href="#why-this-happened"></a>Why This Happened</h3>
+<p>The original code assumed Mathpix would always output both markdown AND LaTeX formats. When commit <code>89493f9</code> added figure block removal for "cleaner reading audio," it inadvertently broke image extraction for PDFs where Mathpix only outputs LaTeX format.</p>
+<p>The fix makes the pipeline robust to both Mathpix output styles by explicitly converting LaTeX figures to markdown before cleanup.</p>
+<h2 id="20260312---ruff-formatting-pass"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---ruff-formatting-pass"></a>2026.03.12 - Ruff formatting pass</h2>
+<p>Applied ruff formatting: double quotes, import sorting, whitespace cleanup, Google-style docstring headers. No behavioral changes.</p>
+<h2 id="20260531---tablefigure-audio-landmarks"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260531---tablefigure-audio-landmarks"></a>2026.05.31 - Table/figure audio landmarks</h2>
+<p>Figures and tables now become standardized audio "landmarks" -- a short spoken <code>Figure: &#x3C;desc></code> / <code>Table: &#x3C;desc></code> cue (no number) bracketed by <code>---SECTION_BREAK---</code> so the audio layer surrounds it with real silence. See <a href="/Dendron-Template/notes/6h3qqlh4dvtxn5enq9jsx7yj">Reading Table Figure Landmarks</a> and the shared <a href="/Dendron-Template/notes/lmk31tablefigaudio0531">Landmarks</a> helpers.</p>
+<p>Changes here:</p>
+<ul>
+<li><code>_convert_figure_blocks_to_markdown</code>: the 100-char caption truncation is GONE -- the full caption is read verbatim. The image becomes <code>![](url)</code> (EMPTY alt) plus a <code>Figure:</code> landmark, so <code>clean_markdown_for_tts</code> (which speaks the alt) no longer double-reads the caption. Caption-less figures emit a <code>\x00FIGLMK:&#x3C;url>\x00</code> placeholder filled later from the image summary (clamped to one sentence).</li>
+<li>New <code>_convert_table_blocks_to_landmarks(content, page_stem)</code>: replaces the old delete-only <code>table_blocks</code> regex. Handles BOTH wrapped <code>\begin{table}</code> floats AND bare <code>\begin{tabular}</code> (what the Hamming book uses -- previously matched by nothing, so raw numeric rows leaked into the reading, e.g. Ch1 "2 17 3 27..."). Wrapped floats are consumed first so an inner <code>tabular</code> is not double-counted. The cell BODY is always removed (cells are never voiced); a caption is read verbatim, else a <code>\x00TBLLMK:&#x3C;stem>:&#x3C;idx>\x00</code> placeholder is emitted and the raw block stashed to <code>table-summaries/&#x3C;stem>_&#x3C;idx>.source.txt</code> for <a href="/Dendron-Template/notes/tp31tablefigaudio053101">Table_processor</a> to summarize.</li>
+<li><code>_apply_cleaning</code> gained a <code>page_stem</code> arg (keys table placeholders); <code>clean_single_file</code> passes <code>md_path.stem</code>.</li>
+<li>Scope: LaTeX <code>table</code>/<code>tabular</code> only. MinerU pipe tables are NOT handled -- verified 0 pipe tables across the corpus (95 files have <code>tabular</code>, 132 have <code>table</code>), so this is a deferred follow-up, not a gap.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li><a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li><a href="/Dendron-Template/notes/lmk31tablefigaudio0531">Landmarks</a></li>
+<li><a href="/Dendron-Template/notes/tp31tablefigaudio053101">Table_processor</a></li>
+<li><a href="/Dendron-Template/notes/ngarn9f4nujukydtfj1qsnx">03</a></li>
+</ul>

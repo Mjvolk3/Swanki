@@ -1,0 +1,369 @@
+<!DOCTYPE html><html><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width"/><link rel="icon" href="/Dendron-Template/favicon.ico"/><title>16</title><meta name="robots" content="index,follow"/><meta name="googlebot" content="index,follow"/><meta name="description" content="Personal knowledge space"/><meta property="og:title" content="16"/><meta property="og:description" content="Personal knowledge space"/><meta property="og:url" content="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/t1ihf6pyq6zgpo9fjmxnvk8/"/><meta property="og:type" content="article"/><meta property="article:published_time" content="8/17/2026"/><meta property="article:modified_time" content="8/17/2026"/><link rel="canonical" href="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/t1ihf6pyq6zgpo9fjmxnvk8/"/><meta name="next-head-count" content="14"/><link rel="preload" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" as="style"/><link rel="stylesheet" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" data-n-g=""/><noscript data-n-css=""></noscript><script defer="" nomodule="" src="/Dendron-Template/_next/static/chunks/polyfills-c67a75d1b6f99dc8.js"></script><script src="/Dendron-Template/_next/static/chunks/webpack-624b11f43c1f33aa.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/framework-28c999baf2863c3d.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/main-32fc4c34b9ccfaca.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/_app-afe7bbeaba3a3d86.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/935-4dee79e80b8641c6.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/6-50972def09142ee2.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/notes/%5Bid%5D-78d472fa3b924116.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_buildManifest.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_ssgManifest.js" defer=""></script></head><body><div id="__next" data-reactroot=""><section class="ant-layout" style="width:100%;min-height:100%"><header class="ant-layout-header" style="position:fixed;isolation:isolate;z-index:1;width:100%;border-bottom:1px solid #d4dadf;height:64px;padding:0 24px 0 2px"><div class="ant-row ant-row-center" style="max-width:992px;justify-content:space-between;margin:0 auto"><div style="display:flex" class="ant-col ant-col-xs-20 ant-col-sm-4"></div><div class="ant-col gutter-row ant-col-xs-0 ant-col-sm-20 ant-col-md-20 ant-col-lg-19"><div class="ant-select ant-select-lg ant-select-auto-complete ant-select-single ant-select-allow-clear ant-select-show-search" style="width:100%"><div class="ant-select-selector"><span class="ant-select-selection-search"><input type="search" autoComplete="off" class="ant-select-selection-search-input" role="combobox" aria-haspopup="listbox" aria-owns="undefined_list" aria-autocomplete="list" aria-controls="undefined_list" aria-activedescendant="undefined_list_0" value=""/></span><span class="ant-select-selection-placeholder">For full text search please use the &#x27;?&#x27; prefix. e.g. ? Onboarding</span></div></div></div><div style="display:none;align-items:center;justify-content:center" class="ant-col ant-col-xs-4 ant-col-sm-4 ant-col-md-0 ant-col-lg-0"><span role="img" aria-label="menu" style="font-size:24px" tabindex="-1" class="anticon anticon-menu"><svg viewBox="64 64 896 896" focusable="false" data-icon="menu" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M904 160H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0 624H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0-312H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8z"></path></svg></span></div></div></header><section class="ant-layout" style="margin-top:64px;display:flex;flex-direction:row"><div class="site-layout-sidebar" style="flex:0 0 auto;width:calc(max((100% - 992px) / 2, 0px) + 200px);min-width:200px;padding-left:calc((100% - 992px) / 2)"><aside class="ant-layout-sider ant-layout-sider-dark" style="position:fixed;overflow:auto;height:calc(100vh - 64px);background-color:transparent;flex:0 0 200px;max-width:200px;min-width:200px;width:200px"><div class="ant-layout-sider-children"></div></aside></div><main class="ant-layout-content side-layout-main" style="max-width:1200px;min-width:0;display:block"><div style="padding:0 24px"><div class="main-content" role="main"><div class="ant-row"><div class="ant-col ant-col-24"><div class="ant-row" style="margin-left:-10px;margin-right:-10px"><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-24 ant-col-md-18"><div><h1 id="16"><a aria-hidden="true" class="anchor-heading icon-link" href="#16"></a>16</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>The post-generation correctness gate judges every card against the <strong>entire
+cleaned chapter</strong>. <code>_apply_correctness_gate</code> (<code>swanki/pipeline/pipeline.py</code>
+1959-1993) calls <code>_read_source_context()</code> (1947-1957), which concatenates every
+<code>clean-md-singles/*.md</code> page, and hands that one string to
+<code>run_correctness_gate</code> for all N cards. Each card therefore pays full chapter
+tokens on input.</p>
+<p>That is now measurably the most wasteful line item in a run. The gate is
+<strong>25-53% of a run's LLM cost</strong>. For <code>alcamo CH01</code>: 46 gate calls x 8,179 input
+tokens = 376,230 input tokens carrying roughly 13,600 tokens of unique
+information -- <strong>28x amplification</strong>, with 99.2% of every call being re-sent
+chapter text and the card itself around 120 tokens.</p>
+<p>Prompt caching cannot rescue this -- that was tested, not assumed. Four controlled
+experiments (2026-08-14) showed a cache hit requires a <strong>byte-identical prompt</strong>,
+not merely a shared prefix: 3/4 hits when identical, 0/4 when the long prefix
+matched but the trailing card varied, and <code>prompt_cache_key</code> changed nothing
+(0/6). The card sits in the prompt tail (<code>_build_prompt</code>, card_correctness.py
+94-105), so <strong>every gate call differs</strong>. Send less, don't cache more.</p>
+<p>The information the judge actually needs is already computed. Card generation
+builds a windowed <code>combined_content</code> per segment (focal segment plus
+<code>context_radius</code> neighbours, pipeline.py ~1010-1027) and that window -- not the
+chapter -- is literally what the card writer saw. Measured corpus-wide across 228
+segmented output dirs / 1906 segments, replacing each card's whole chapter with
+its actual window gives: whole chapter (today) <strong>151.8M chars</strong>; radius 2
+(<code>combined_content</code> verbatim) <strong>43.1M = 71.6% saving</strong>; radius 1 27.7M = 81.7%;
+focal-only 9.9M = 93.5%.</p>
+<p>This also <strong>restores documented intent</strong>. The founding plan
+<a href="/Dendron-Template/notes/n9xanvmt03qzjlcthbjgat0">01</a> decision 4 specified
+that the gate receives "the originating source segment text plus the
+DocumentSummary." The whole-chapter behaviour was a shipped deviation, and the
+module docstring in <code>card_correctness.py</code> has been describing that deviation as
+if it were the design.</p>
+<p>Scope: this is a <strong>context-scoping change, not a gate-semantics change</strong>. The
+verdict enum, the fail-open path, the audit format, the chokepoint position, and
+the config surface all stay exactly as they are. Related but out of scope: issue
+<code>#21</code> (cross-run carry context injected per run) would introduce a second
+mechanism deciding what the judge sees; it is called out under follow-on so the
+two are not designed twice.</p>
+<p>Campaign sequencing is <strong>decided, not open</strong>: the remaining regeneration campaign
+(31 decks, ~$269) is paused; this lands first so all 31 run under one screening
+regime, never some chapters against a chapter and others against a window.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>MODIFY</td><td>Surface <code>combined_content</code> from <code>_generate_cards_for_segment</code> and page markdown from <code>_generate_image_cards_for_page</code>; record a <code>card_id -> evidence</code> map at the pooling sites (492 text, 521 image); pass it into the gate from <code>_apply_correctness_gate</code> (1959-1993). <code>_read_source_context</code> (1947-1957) stays as fallback.</td><td>stable (21 dated entries through 2026.08.10; documented invariants: gate sits at the <code>generate_outputs</code> chokepoint, callers MUST reassign <code>all_cards</code>)</td></tr><tr><td><code>swanki/pipeline/card_correctness.py</code></td><td>MODIFY</td><td>Accept a keyword-only per-card evidence map plus the whole-chapter fallback in <code>run_correctness_gate</code> (208-247); resolve per card before dispatch. Relabel the source block in <code>GATE_INSTRUCTIONS</code> (~37) and <code>_build_prompt</code> (94-105) as an originating excerpt. Correct the module docstring.</td><td>stable but thin (2 dated entries, both 2026.06.01)</td></tr><tr><td><code>swanki/models/cards.py</code></td><td>REFERENCE</td><td><code>PlainCard.card_id</code> (794) is the map key; <code>ensure_card_id</code> (893-897) fills only falsy ids and does not enforce uniqueness; <code>CardCorrectnessAssessment.verdict</code> (1396) is <code>Literal["pass","fixed","dropped"]</code> -- no "cannot verify" escape. No change.</td><td>stable</td></tr><tr><td><code>tests/test_card_correctness.py</code></td><td>MODIFY</td><td>~11 positional <code>run_correctness_gate(cards, summary, "src", "m")</code> call sites plus <code>_verdict_by_front</code> monkeypatching <code>_assess_card</code> positionally; add map-hit, fallback-on-miss, audit-ordering, and collision-warning tests.</td><td>stable</td></tr><tr><td><code>swanki/pipeline/problem_set.py</code></td><td>REFERENCE</td><td><code>run_solution_manual_override</code> returns <code>tuple[list[PlainCard], ProvenanceLog]</code> -- the precedent for returning a sidecar alongside cards. Its cards fall back to whole chapter.</td><td>stable</td></tr><tr><td><code>swanki/conf/card_correctness_gate/default.yaml</code></td><td>REFERENCE</td><td>Double-nested <code>{enabled: true, model: null, max_workers: 8}</code>. Deliberately <strong>not</strong> extended -- no new key.</td><td>stable</td></tr><tr><td><code>swanki/conf/pipeline/*.yaml</code></td><td>REFERENCE</td><td><code>context_radius</code> is 2 in <code>default.yaml</code>/<code>book.yaml</code>/<code>larger.yaml</code>, 1 in <code>standard.yaml</code>, <strong>0 in <code>smaller.yaml</code></strong>; the call site reads <code>.get("context_radius", 1)</code> (pipeline.py 476).</td><td>stable</td></tr><tr><td><code>notes/swanki.pipeline.card_correctness.md</code></td><td>MODIFY</td><td>New dated section: window scoping, the docstring correction as a deviation record, the prompt relabel rationale.</td><td>stable</td></tr><tr><td><code>notes/swanki.pipeline.pipeline.md</code></td><td>MODIFY</td><td>New dated section: evidence map lifecycle, pooling-site stamping, the clean-md-singles -> segments corpus swap.</td><td>stable</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Reuse <code>combined_content</code> verbatim; do not narrow to focal-only.</strong> The whole
+point is that the judge sees <em>exactly</em> what the writer saw, which makes the
+change evidentiary-neutral by construction. Narrow further and an unsupported
+card becomes ambiguous between "this is wrong" and "you cropped the proof" --
+and the verdict enum has no way to express that difference, so the ambiguity
+resolves as screening. Verbatim already banks 71.6 of the 93.5 available
+points; the remaining 22 points cost the invariant. Rejected: focal-only
+(93.5% saving) precisely because it breaks the "same evidence" property.</p>
+</li>
+<li>
+<p><strong>Map both regular/cloze cards and image cards.</strong> Gate traffic by subtype
+across 85 real <code>correctness-assessment.json</code> audits (3599 cards) is regular
+58.9%, image 36.3%, problem_main 4.8%. Mapping only regular cards caps
+realized saving near 42%; adding image cards is worth more than any further
+narrowing of regular cards. Image cards get the page markdown that
+<code>_generate_image_cards_for_page</code> already reads (~2-3 KB) -- a tighter window
+arrived at by the <em>same</em> rule ("record what generation saw"), not a second
+policy.</p>
+</li>
+<li>
+<p><strong>Problem-set and glossary cards fall back to the whole chapter.</strong> Problem-set
+is 4.8% of traffic and builds its context inside <code>problem_set.py</code>, never
+surfacing it to <code>generate_outputs</code>; glossary never reaches
+<code>_generate_cards_for_segment</code> at all. Threading evidence out of those units
+means new coupling for a rounding error of the saving.</p>
+</li>
+<li>
+<p><strong>No conditional on segment count.</strong> When a document has fewer segments than
+<code>2 * context_radius + 1</code>, the window already <em>is</em> the whole segment corpus, so
+the scoped path degrades to the fallback's information content on its own. A
+<code>if len(segments) &#x3C;= N: use whole chapter</code> branch would create two code paths
+and make the "judge sees what the writer saw" invariant true only sometimes --
+which is worse than either path alone.</p>
+</li>
+<li>
+<p><strong>Accept the <code>clean-md-singles/</code> -> <code>segments/</code> corpus swap, and document
+it.</strong> <code>_read_source_context</code> reads every clean page including
+classifier-rejected front/back matter (TOC, copyright page, index); segments
+are built only from classifier-accepted <code>main_files</code>. So the change is not
+purely a cost change -- it is a small, favourable <em>evidence</em> change: the
+rejected material was never evidence for any card. Named rather than buried,
+because "identical evidence" is the plan's central claim and this is its one
+honest exception.</p>
+</li>
+<li>
+<p><strong>No new Hydra config key.</strong> The escape hatch already exists twice over: the
+per-card fallback (a card with no mapped evidence gets the chapter) and <code>git revert</code>. A <code>use_segment_context: true</code> boolean would be flipped to true
+immediately, validated once, and then live forever as dead config.</p>
+</li>
+<li>
+<p><strong>Correct the <code>card_correctness.py</code> module docstring and say so.</strong> It documents
+the shipped whole-chapter behaviour as though it were the design. The docstring
+is a record of a deviation, not a constraint; the dated dendron section should
+state that this change restores documented intent rather than inventing
+behaviour.</p>
+</li>
+<li>
+<p><strong>Handle <code>card_id</code> collisions by non-clobbering insert plus a warning.</strong>
+Collisions are structurally possible -- <code>card_id</code> is a declared field on
+<code>PlainCard</code> inside <code>card_gen_agent</code>'s <code>output_type</code>, so the model can emit
+one, and <code>ensure_card_id</code> only fills falsy values without enforcing
+uniqueness -- but empirically zero duplicates appeared across 3599 cards.
+First writer wins, log a warning; a collision degrades one card to
+slightly-wrong-but-still-real evidence, never to a crash. Rejected: adding
+uniqueness enforcement to the model, which changes generation behaviour for a
+never-observed condition.</p>
+</li>
+<li>
+<p><strong>Relabel the source block as an ORIGINATING EXCERPT (required, not
+optional).</strong> This is calibration protection, not cosmetics. The verdict enum
+has no "cannot verify" and the only fail-open path is an exception returning
+<code>None</code> from <code>_assess_card</code>. A card whose supporting fact now sits just outside
+the window could read to the judge as "the prompt's premise is false" -->
+<code>dropped</code>, which is a hard delete from deck, <code>.apkg</code>, and audio. The prompt
+must state that the block is an excerpt and that <strong>absence of supporting text
+in it is never grounds for <code>fixed</code> or <code>dropped</code>.</strong></p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>The evidence a card was written from is computed during generation and then
+thrown away. The whole change is: stop throwing it away, carry it to the gate
+keyed by <code>card_id</code>, and have the gate prefer it over the chapter.</p>
+<p><strong>Surface the evidence at its source.</strong> <code>_generate_cards_for_segment</code> (pipeline.py
+978) builds <code>combined_content</code> at ~1010-1027 and drops it; return both, following
+the <code>(cards, sidecar)</code> precedent of <code>run_solution_manual_override</code>. Same for
+<code>_generate_image_cards_for_page</code> (~1274), which discards its page markdown.</p>
+<p><strong>Stamp at the pooling sites, keyed by <code>card_id</code>.</strong> There are exactly two:
+pipeline.py:492 (<code>all_cards.extend(seg_cards)</code>) and pipeline.py:521
+(<code>all_cards.extend(page_image_cards)</code>). Each pooled card gets
+<code>self._card_evidence.setdefault(card.card_id or "", evidence)</code> into a
+<code>dict[str, str]</code> held on the <code>Pipeline</code> instance: <code>setdefault</code> is decision 8's
+non-clobbering insert (pair it with a warning when the key is already present),
+<code>or ""</code> satisfies <code>mypy --strict</code> against the <code>Optional</code> <code>card_id</code> without
+touching <code>models/cards.py</code>, and keying by <code>card_id</code> rather than list position is
+load-bearing (gotcha 5).</p>
+<p><strong>Resolve once, then fan out.</strong> <code>_apply_correctness_gate</code> (1959-1993) computes
+<code>self._read_source_context()</code> <strong>exactly once</strong> -- it already does, and this must
+not regress into a lazy per-card call, since that re-reads and re-joins up to 46
+markdown files per card (kuchel CH05 is 143 KB). It passes that string plus the
+now read-only map into <code>run_correctness_gate</code> as <strong>keyword-only</strong> arguments.
+Inside, resolution is one line per card before dispatch --
+<code>evidence.get(card.card_id) or fallback</code> -- so the fallback is <strong>per card</strong>, not
+"is the map non-empty". That matters because <code>generate_outputs</code> is reached from
+four sites (pipeline.py:346 solution_manual, :370 glossary, :547 full, plus
+audio-only with an empty list), and the first two never call
+<code>_generate_cards_for_segment</code> at all, so their maps are legitimately empty.</p>
+<p><code>_assess_card</code> (108-138) does not change shape: it keeps its four positional
+parameters and receives a per-card string in <code>source_context</code> where it used to
+receive the chapter. Only the <em>value</em> changes, not the plumbing (see gotcha 3).</p>
+<p><strong>Prompt.</strong> In <code>GATE_INSTRUCTIONS</code> (~37) and <code>_build_prompt</code> (94-105), rename
+<code>SOURCE TEXT</code> to <code>ORIGINATING EXCERPT</code> and add decision 9's calibration sentence.
+Nothing else moves -- the factual-only, very-high-acceptance framing is what holds
+the 98.36% pass rate.</p>
+<p><strong>Nothing is deleted.</strong> <code>_read_source_context</code>, the gate's chokepoint position
+(call at pipeline.py:2065), the audit writer, and the config all stay; with an
+empty map, behaviour is byte-identical to today.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>Only pipeline.py:492 has <code>combined_content</code>.</strong> Image cards (:521) carry one
+clean-md page plus per-image context; problem-set cards (:539) build context
+inside <code>problem_set.py</code> and never surface it. <em>Sidestep:</em> stamp each pooling
+site with the evidence its own producer returns, and never reuse the last
+segment's <code>combined_content</code> for a neighbouring extend -- that stamps the
+wrong text.</p>
+</li>
+<li>
+<p><strong>Two of <code>generate_outputs</code>' four callers never segment</strong> (see Approach), so
+they reach the gate with an empty map by design. <em>Sidestep:</em> the fallback must
+be per-card (<code>map.get(card_id) or fallback</code>); a guard shaped like <code>if self._card_evidence: use scoped path</code> is wrong in the mixed case and only
+accidentally right in the empty case.</p>
+</li>
+<li>
+<p><strong>Signature changes break the commit, not just a test.</strong> Pre-commit runs
+<code>pytest tests/ -x -q</code> over the whole suite, and <code>tests/test_card_correctness.py</code>
+has ~11 positional <code>run_correctness_gate(cards, summary, "src", "m")</code> calls
+plus a <code>_verdict_by_front</code> fake bound to <code>_assess_card</code>'s positional
+<code>(card, source_context, doc_summary, model_string)</code>. <em>Sidestep:</em> new
+parameters are keyword-only with defaults; <code>_assess_card</code>'s first four
+positional parameters keep their order and meaning; the map reaches
+<code>_apply_correctness_gate</code> via <code>self</code>, not a new positional argument (line
+262/283 stubs it as <code>fake_gate(cs, doc_summary, out)</code>).</p>
+</li>
+<li>
+<p><strong>The gate is concurrent -- <code>ThreadPoolExecutor(max_workers=8)</code>.</strong> A
+fully-populated, read-only <code>dict[str, str]</code> is safe under the GIL. It stops
+being safe the moment a worker mutates it. <em>Sidestep:</em> populate the map
+entirely during generation; resolve each card's evidence on the <strong>submitting</strong>
+thread before <code>executor.submit</code>; never call <code>_read_source_context()</code> inside a
+worker and never lazily backfill the map from inside <code>_assess_card</code>.</p>
+</li>
+<li>
+<p><strong><code>seg_idx</code> and list position diverge.</strong> The biosec <code>continue</code> at
+pipeline.py:481-491 drops an entire segment's cards mid-loop. <em>Sidestep:</em> key
+the map by <code>card_id</code> only. Do not build a parallel list aligned to <code>all_cards</code>
+and do not index evidence by segment ordinal downstream.</p>
+</li>
+<li>
+<p><strong><code>_self_refine_cards</code> mints new uuids.</strong> It returns brand-new <code>PlainCard</code>
+objects with new ids, and it runs at pipeline.py:1227/1238/1448/1766 -- all
+<strong>before</strong> the pooling sites, which is why stamping at pooling is correct
+today. <em>Sidestep:</em> this is a latent invariant, so make it visible: a comment
+at the stamp site stating that any move of refinement or dedup to after
+pooling silently invalidates every key (symptom: 100% fallback, no error).</p>
+</li>
+<li>
+<p><strong>Pre-commit runs <code>mypy --strict</code> on <code>^swanki/</code>, baseline clean since 60c1da8.</strong>
+<em>Sidestep:</em> annotate the instance attribute explicitly as <code>dict[str, str]</code> and
+the new gate parameter as <code>dict[str, str] | None</code>. (<code>check-frontmatter</code> also
+runs, so keep the docstring's header block intact while editing it.)</p>
+</li>
+<li>
+<p><strong><code>context_radius</code> has two defaults and one profile sets it to zero.</strong>
+<code>swanki/conf/pipeline/default.yaml</code> sets 2, but the call site reads
+<code>processing_config.get("context_radius", 1)</code> (pipeline.py:476). <em>Sidestep:</em> do
+not write "radius 2" as a guarantee anywhere in code comments or notes -- say
+"the configured radius". Under <code>smaller.yaml</code> (<code>context_radius: 0</code>) the judge
+sees a single ~6k-char segment; that is still invariant-preserving, because
+the writer also saw only that segment.</p>
+</li>
+<li>
+<p><strong>Cloze cards need no special handling.</strong> They interpolate the same
+<code>combined_content</code> and merge before the single return, so they are mapped for
+free; with <code>cloze_per_segment: 0</code> in <code>default.yaml</code>/<code>book.yaml</code> they are
+correctness-relevant, not cost-relevant. <em>Sidestep:</em> no separate code path.</p>
+</li>
+<li>
+<p><strong><code>plan/swanki-corrections-into-source</code> is in flight in the same files</strong> --
+<code>pipeline.py</code> (hunks ~2224/2433/2527) and <code>models/cards.py</code> (~1353). No line
+overlap with the regions here, but <code>pipeline.py</code> is ~3000 lines, so whichever
+branch lands second rebases against shifted offsets. <em>Sidestep:</em> rebase onto
+<code>main</code> immediately before enqueueing.</p>
+</li>
+<li>
+<p><strong>Issue <code>#21</code> (cross-run carry context) overlaps conceptually</strong> -- it injects a
+per-run object into prompts, making "what the judge sees" a shared concern.
+<em>Sidestep:</em> follow-on only; when <code>#21</code> lands, resolve the evidence map and the
+carry object at one place in <code>_apply_correctness_gate</code>, not via two mechanisms
+that each think they own the gate's context.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li>
+<p><strong>Regression yardstick (the primary gate on this change).</strong> Re-run the gate
+after the change and require a pass rate at or above ~98% with <strong>zero drops</strong>.
+The historical baseline across 85 audits / 3599 cards is 98.36% pass, 1.56%
+fixed, 0.08% assessment_failed, and zero dropped, ever. A first-ever drop is
+the over-screening signal and blocks the change until the prompt relabel is
+re-tuned.</p>
+</li>
+<li>
+<p><strong>Validate on a large segmented document -- alcamo cannot demonstrate this.</strong>
+<code>alcamo CH01</code> has 3-5 segments, so its window <em>is</em> the whole document and the
+saving is structurally invisible there. Use
+<code>feldmannYeastMolecularCell2012_CH05</code> (48 segments, 269 KB chapter -> ~27 KB
+windows, ~10x reduction) or <code>kuchelSchaumOutlineBiochemistry2011_CH05</code> (25
+segments, ~5x). This is a hard requirement, not a preference.</p>
+</li>
+<li>
+<p><strong>Cheap end-to-end diff.</strong> Re-run the gate over an existing chapter's already
+generated cards and diff the verdicts against the <code>correctness-assessment.json</code>
+already on disk for that chapter. Expected: near-identical verdicts, dramatic
+input-token drop. Any verdict that moves from <code>pass</code> to <code>fixed</code>/<code>dropped</code> gets
+read by hand before proceeding.</p>
+</li>
+<li>
+<p><strong>Unit tests</strong> (<code>tests/test_card_correctness.py</code>):</p>
+<ul>
+<li>map hit routes correctly -- a mapped card is judged against <strong>its own</strong>
+context, not the chapter (assert on the string <code>_assess_card</code> receives);</li>
+<li>per-card fallback on miss -- a mixed list where only some cards are mapped
+sends the chapter for exactly the unmapped ones;</li>
+<li>the audit still has exactly one entry per input card <strong>in input order</strong>
+under concurrency (<code>max_workers > 1</code>), unchanged from today's contract;</li>
+<li>a duplicate <code>card_id</code> logs a warning and keeps the first writer's evidence.</li>
+</ul>
+</li>
+<li>
+<p><strong>Cost confirmation.</strong> Compare per-run input tokens and USD from the run-cost
+instrumentation (705d5bb) before and after on the same document. Expect the
+corpus-measured ~71.6% cut in gate input characters at radius 2 (more at radius
+1 under <code>standard.yaml</code>), and near zero where the window is already the document.</p>
+</li>
+<li>
+<p><strong>Post-merge</strong>: unpause the regeneration campaign only after the large-document
+validation and the zero-drop check both pass, so all 31 remaining decks are
+screened under one regime.</p>
+</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ntbjx05ean49k0o2wm3ay8a">Card_correctness</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul></div></div><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-0 ant-col-md-6"><div><div class=""><div class="ant-anchor-wrapper dendron-toc" style="max-height:calc(100vh - 64px);z-index:1"><div class="ant-anchor"><div class="ant-anchor-ink"><span class="ant-anchor-ink-ball"></span></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#context" title="Context">Context</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#relevant-files" title="Relevant Files">Relevant Files</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#key-design-decisions" title="Key Design Decisions">Key Design Decisions</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#approach" title="Approach">Approach</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#gotchas" title="Gotchas">Gotchas</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#verification" title="Verification">Verification</a></div></div></div></div></div></div></div></div></div></div></div><div class="ant-divider ant-divider-horizontal" role="separator"></div><footer class="ant-layout-footer" style="padding:0 24px 24px"></footer></main></section></section></div><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"note":{"id":"t1ihf6pyq6zgpo9fjmxnvk8","title":"16","desc":"","updated":1786925911648,"created":1786925911648,"custom":{},"fname":"plan.scope-correctness-gate-to-generating-segment.2026.08.16","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"feae347a854da86c693c72252adb86d2","links":[{"type":"wiki","from":{"fname":"plan.scope-correctness-gate-to-generating-segment.2026.08.16","id":"t1ihf6pyq6zgpo9fjmxnvk8","vaultName":"Swanki"},"value":"plan.post-creation-llm-card-correctness-gate.2026.06.01","alias":"plan.post-creation-llm-card-correctness-gate.2026.06.01","position":{"start":{"line":34,"column":1,"offset":1851},"end":{"line":34,"column":60,"offset":1910},"indent":[]},"xvault":false,"sameFile":false,"to":{"fname":"plan.post-creation-llm-card-correctness-gate.2026.06.01"}},{"from":{"id":"ntbjx05ean49k0o2wm3ay8a","fname":"swanki.pipeline.card_correctness","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":44,"column":7,"offset":10368},"end":{"line":44,"column":71,"offset":10432},"indent":[]},"value":"plan.scope-correctness-gate-to-generating-segment.2026.08.16","alias":"plan.scope-correctness-gate-to-generating-segment.2026.08.16"},{"from":{"id":"gc296t2rsgc6sx28n224rgq","fname":"swanki.pipeline.pipeline","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":255,"column":7,"offset":24403},"end":{"line":255,"column":71,"offset":24467},"indent":[]},"value":"plan.scope-correctness-gate-to-generating-segment.2026.08.16","alias":"plan.scope-correctness-gate-to-generating-segment.2026.08.16"},{"from":{"id":"swk22wk5planservsync27a","fname":"user.mjvolk3.swanki.tasks.weekly.2026.22","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":126,"column":931,"offset":29919},"end":{"line":126,"column":995,"offset":29983},"indent":[]},"value":"plan.scope-correctness-gate-to-generating-segment.2026.08.16","alias":"plan.scope-correctness-gate-to-generating-segment.2026.08.16"}],"anchors":{"context":{"type":"header","text":"Context","value":"context","line":8,"column":0,"depth":2},"relevant-files":{"type":"header","text":"Relevant Files","value":"relevant-files","line":57,"column":0,"depth":2},"key-design-decisions":{"type":"header","text":"Key Design Decisions","value":"key-design-decisions","line":71,"column":0,"depth":2},"approach":{"type":"header","text":"Approach","value":"approach","line":143,"column":0,"depth":2},"gotchas":{"type":"header","text":"Gotchas","value":"gotchas","line":189,"column":0,"depth":2},"verification":{"type":"header","text":"Verification","value":"verification","line":263,"column":0,"depth":2}},"children":[],"parent":"y5cekaqfwsyn00ykt99vodb","data":{}},"body":"\u003ch1 id=\"16\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#16\"\u003e\u003c/a\u003e16\u003c/h1\u003e\n\u003ch2 id=\"context\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#context\"\u003e\u003c/a\u003eContext\u003c/h2\u003e\n\u003cp\u003eThe post-generation correctness gate judges every card against the \u003cstrong\u003eentire\ncleaned chapter\u003c/strong\u003e. \u003ccode\u003e_apply_correctness_gate\u003c/code\u003e (\u003ccode\u003eswanki/pipeline/pipeline.py\u003c/code\u003e\n1959-1993) calls \u003ccode\u003e_read_source_context()\u003c/code\u003e (1947-1957), which concatenates every\n\u003ccode\u003eclean-md-singles/*.md\u003c/code\u003e page, and hands that one string to\n\u003ccode\u003erun_correctness_gate\u003c/code\u003e for all N cards. Each card therefore pays full chapter\ntokens on input.\u003c/p\u003e\n\u003cp\u003eThat is now measurably the most wasteful line item in a run. The gate is\n\u003cstrong\u003e25-53% of a run's LLM cost\u003c/strong\u003e. For \u003ccode\u003ealcamo CH01\u003c/code\u003e: 46 gate calls x 8,179 input\ntokens = 376,230 input tokens carrying roughly 13,600 tokens of unique\ninformation -- \u003cstrong\u003e28x amplification\u003c/strong\u003e, with 99.2% of every call being re-sent\nchapter text and the card itself around 120 tokens.\u003c/p\u003e\n\u003cp\u003ePrompt caching cannot rescue this -- that was tested, not assumed. Four controlled\nexperiments (2026-08-14) showed a cache hit requires a \u003cstrong\u003ebyte-identical prompt\u003c/strong\u003e,\nnot merely a shared prefix: 3/4 hits when identical, 0/4 when the long prefix\nmatched but the trailing card varied, and \u003ccode\u003eprompt_cache_key\u003c/code\u003e changed nothing\n(0/6). The card sits in the prompt tail (\u003ccode\u003e_build_prompt\u003c/code\u003e, card_correctness.py\n94-105), so \u003cstrong\u003eevery gate call differs\u003c/strong\u003e. Send less, don't cache more.\u003c/p\u003e\n\u003cp\u003eThe information the judge actually needs is already computed. Card generation\nbuilds a windowed \u003ccode\u003ecombined_content\u003c/code\u003e per segment (focal segment plus\n\u003ccode\u003econtext_radius\u003c/code\u003e neighbours, pipeline.py ~1010-1027) and that window -- not the\nchapter -- is literally what the card writer saw. Measured corpus-wide across 228\nsegmented output dirs / 1906 segments, replacing each card's whole chapter with\nits actual window gives: whole chapter (today) \u003cstrong\u003e151.8M chars\u003c/strong\u003e; radius 2\n(\u003ccode\u003ecombined_content\u003c/code\u003e verbatim) \u003cstrong\u003e43.1M = 71.6% saving\u003c/strong\u003e; radius 1 27.7M = 81.7%;\nfocal-only 9.9M = 93.5%.\u003c/p\u003e\n\u003cp\u003eThis also \u003cstrong\u003erestores documented intent\u003c/strong\u003e. The founding plan\n\u003ca href=\"/Dendron-Template/notes/n9xanvmt03qzjlcthbjgat0\"\u003e01\u003c/a\u003e decision 4 specified\nthat the gate receives \"the originating source segment text plus the\nDocumentSummary.\" The whole-chapter behaviour was a shipped deviation, and the\nmodule docstring in \u003ccode\u003ecard_correctness.py\u003c/code\u003e has been describing that deviation as\nif it were the design.\u003c/p\u003e\n\u003cp\u003eScope: this is a \u003cstrong\u003econtext-scoping change, not a gate-semantics change\u003c/strong\u003e. The\nverdict enum, the fail-open path, the audit format, the chokepoint position, and\nthe config surface all stay exactly as they are. Related but out of scope: issue\n\u003ccode\u003e#21\u003c/code\u003e (cross-run carry context injected per run) would introduce a second\nmechanism deciding what the judge sees; it is called out under follow-on so the\ntwo are not designed twice.\u003c/p\u003e\n\u003cp\u003eCampaign sequencing is \u003cstrong\u003edecided, not open\u003c/strong\u003e: the remaining regeneration campaign\n(31 decks, ~$269) is paused; this lands first so all 31 run under one screening\nregime, never some chapters against a chapter and others against a window.\u003c/p\u003e\n\u003ch2 id=\"relevant-files\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#relevant-files\"\u003e\u003c/a\u003eRelevant Files\u003c/h2\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003ePath\u003c/th\u003e\u003cth\u003eAction\u003c/th\u003e\u003cth\u003ePurpose\u003c/th\u003e\u003cth\u003eStance\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/pipeline.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eSurface \u003ccode\u003ecombined_content\u003c/code\u003e from \u003ccode\u003e_generate_cards_for_segment\u003c/code\u003e and page markdown from \u003ccode\u003e_generate_image_cards_for_page\u003c/code\u003e; record a \u003ccode\u003ecard_id -\u003e evidence\u003c/code\u003e map at the pooling sites (492 text, 521 image); pass it into the gate from \u003ccode\u003e_apply_correctness_gate\u003c/code\u003e (1959-1993). \u003ccode\u003e_read_source_context\u003c/code\u003e (1947-1957) stays as fallback.\u003c/td\u003e\u003ctd\u003estable (21 dated entries through 2026.08.10; documented invariants: gate sits at the \u003ccode\u003egenerate_outputs\u003c/code\u003e chokepoint, callers MUST reassign \u003ccode\u003eall_cards\u003c/code\u003e)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/card_correctness.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eAccept a keyword-only per-card evidence map plus the whole-chapter fallback in \u003ccode\u003erun_correctness_gate\u003c/code\u003e (208-247); resolve per card before dispatch. Relabel the source block in \u003ccode\u003eGATE_INSTRUCTIONS\u003c/code\u003e (~37) and \u003ccode\u003e_build_prompt\u003c/code\u003e (94-105) as an originating excerpt. Correct the module docstring.\u003c/td\u003e\u003ctd\u003estable but thin (2 dated entries, both 2026.06.01)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/models/cards.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003ePlainCard.card_id\u003c/code\u003e (794) is the map key; \u003ccode\u003eensure_card_id\u003c/code\u003e (893-897) fills only falsy ids and does not enforce uniqueness; \u003ccode\u003eCardCorrectnessAssessment.verdict\u003c/code\u003e (1396) is \u003ccode\u003eLiteral[\"pass\",\"fixed\",\"dropped\"]\u003c/code\u003e -- no \"cannot verify\" escape. No change.\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etests/test_card_correctness.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e~11 positional \u003ccode\u003erun_correctness_gate(cards, summary, \"src\", \"m\")\u003c/code\u003e call sites plus \u003ccode\u003e_verdict_by_front\u003c/code\u003e monkeypatching \u003ccode\u003e_assess_card\u003c/code\u003e positionally; add map-hit, fallback-on-miss, audit-ordering, and collision-warning tests.\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/problem_set.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003erun_solution_manual_override\u003c/code\u003e returns \u003ccode\u003etuple[list[PlainCard], ProvenanceLog]\u003c/code\u003e -- the precedent for returning a sidecar alongside cards. Its cards fall back to whole chapter.\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/conf/card_correctness_gate/default.yaml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003eDouble-nested \u003ccode\u003e{enabled: true, model: null, max_workers: 8}\u003c/code\u003e. Deliberately \u003cstrong\u003enot\u003c/strong\u003e extended -- no new key.\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/conf/pipeline/*.yaml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003econtext_radius\u003c/code\u003e is 2 in \u003ccode\u003edefault.yaml\u003c/code\u003e/\u003ccode\u003ebook.yaml\u003c/code\u003e/\u003ccode\u003elarger.yaml\u003c/code\u003e, 1 in \u003ccode\u003estandard.yaml\u003c/code\u003e, \u003cstrong\u003e0 in \u003ccode\u003esmaller.yaml\u003c/code\u003e\u003c/strong\u003e; the call site reads \u003ccode\u003e.get(\"context_radius\", 1)\u003c/code\u003e (pipeline.py 476).\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003enotes/swanki.pipeline.card_correctness.md\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eNew dated section: window scoping, the docstring correction as a deviation record, the prompt relabel rationale.\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003enotes/swanki.pipeline.pipeline.md\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eNew dated section: evidence map lifecycle, pooling-site stamping, the clean-md-singles -\u003e segments corpus swap.\u003c/td\u003e\u003ctd\u003estable\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003ch2 id=\"key-design-decisions\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#key-design-decisions\"\u003e\u003c/a\u003eKey Design Decisions\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eReuse \u003ccode\u003ecombined_content\u003c/code\u003e verbatim; do not narrow to focal-only.\u003c/strong\u003e The whole\npoint is that the judge sees \u003cem\u003eexactly\u003c/em\u003e what the writer saw, which makes the\nchange evidentiary-neutral by construction. Narrow further and an unsupported\ncard becomes ambiguous between \"this is wrong\" and \"you cropped the proof\" --\nand the verdict enum has no way to express that difference, so the ambiguity\nresolves as screening. Verbatim already banks 71.6 of the 93.5 available\npoints; the remaining 22 points cost the invariant. Rejected: focal-only\n(93.5% saving) precisely because it breaks the \"same evidence\" property.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eMap both regular/cloze cards and image cards.\u003c/strong\u003e Gate traffic by subtype\nacross 85 real \u003ccode\u003ecorrectness-assessment.json\u003c/code\u003e audits (3599 cards) is regular\n58.9%, image 36.3%, problem_main 4.8%. Mapping only regular cards caps\nrealized saving near 42%; adding image cards is worth more than any further\nnarrowing of regular cards. Image cards get the page markdown that\n\u003ccode\u003e_generate_image_cards_for_page\u003c/code\u003e already reads (~2-3 KB) -- a tighter window\narrived at by the \u003cem\u003esame\u003c/em\u003e rule (\"record what generation saw\"), not a second\npolicy.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eProblem-set and glossary cards fall back to the whole chapter.\u003c/strong\u003e Problem-set\nis 4.8% of traffic and builds its context inside \u003ccode\u003eproblem_set.py\u003c/code\u003e, never\nsurfacing it to \u003ccode\u003egenerate_outputs\u003c/code\u003e; glossary never reaches\n\u003ccode\u003e_generate_cards_for_segment\u003c/code\u003e at all. Threading evidence out of those units\nmeans new coupling for a rounding error of the saving.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eNo conditional on segment count.\u003c/strong\u003e When a document has fewer segments than\n\u003ccode\u003e2 * context_radius + 1\u003c/code\u003e, the window already \u003cem\u003eis\u003c/em\u003e the whole segment corpus, so\nthe scoped path degrades to the fallback's information content on its own. A\n\u003ccode\u003eif len(segments) \u0026#x3C;= N: use whole chapter\u003c/code\u003e branch would create two code paths\nand make the \"judge sees what the writer saw\" invariant true only sometimes --\nwhich is worse than either path alone.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eAccept the \u003ccode\u003eclean-md-singles/\u003c/code\u003e -\u003e \u003ccode\u003esegments/\u003c/code\u003e corpus swap, and document\nit.\u003c/strong\u003e \u003ccode\u003e_read_source_context\u003c/code\u003e reads every clean page including\nclassifier-rejected front/back matter (TOC, copyright page, index); segments\nare built only from classifier-accepted \u003ccode\u003emain_files\u003c/code\u003e. So the change is not\npurely a cost change -- it is a small, favourable \u003cem\u003eevidence\u003c/em\u003e change: the\nrejected material was never evidence for any card. Named rather than buried,\nbecause \"identical evidence\" is the plan's central claim and this is its one\nhonest exception.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eNo new Hydra config key.\u003c/strong\u003e The escape hatch already exists twice over: the\nper-card fallback (a card with no mapped evidence gets the chapter) and \u003ccode\u003egit revert\u003c/code\u003e. A \u003ccode\u003euse_segment_context: true\u003c/code\u003e boolean would be flipped to true\nimmediately, validated once, and then live forever as dead config.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eCorrect the \u003ccode\u003ecard_correctness.py\u003c/code\u003e module docstring and say so.\u003c/strong\u003e It documents\nthe shipped whole-chapter behaviour as though it were the design. The docstring\nis a record of a deviation, not a constraint; the dated dendron section should\nstate that this change restores documented intent rather than inventing\nbehaviour.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eHandle \u003ccode\u003ecard_id\u003c/code\u003e collisions by non-clobbering insert plus a warning.\u003c/strong\u003e\nCollisions are structurally possible -- \u003ccode\u003ecard_id\u003c/code\u003e is a declared field on\n\u003ccode\u003ePlainCard\u003c/code\u003e inside \u003ccode\u003ecard_gen_agent\u003c/code\u003e's \u003ccode\u003eoutput_type\u003c/code\u003e, so the model can emit\none, and \u003ccode\u003eensure_card_id\u003c/code\u003e only fills falsy values without enforcing\nuniqueness -- but empirically zero duplicates appeared across 3599 cards.\nFirst writer wins, log a warning; a collision degrades one card to\nslightly-wrong-but-still-real evidence, never to a crash. Rejected: adding\nuniqueness enforcement to the model, which changes generation behaviour for a\nnever-observed condition.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eRelabel the source block as an ORIGINATING EXCERPT (required, not\noptional).\u003c/strong\u003e This is calibration protection, not cosmetics. The verdict enum\nhas no \"cannot verify\" and the only fail-open path is an exception returning\n\u003ccode\u003eNone\u003c/code\u003e from \u003ccode\u003e_assess_card\u003c/code\u003e. A card whose supporting fact now sits just outside\nthe window could read to the judge as \"the prompt's premise is false\" --\u003e\n\u003ccode\u003edropped\u003c/code\u003e, which is a hard delete from deck, \u003ccode\u003e.apkg\u003c/code\u003e, and audio. The prompt\nmust state that the block is an excerpt and that \u003cstrong\u003eabsence of supporting text\nin it is never grounds for \u003ccode\u003efixed\u003c/code\u003e or \u003ccode\u003edropped\u003c/code\u003e.\u003c/strong\u003e\u003c/p\u003e\n\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"approach\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#approach\"\u003e\u003c/a\u003eApproach\u003c/h2\u003e\n\u003cp\u003eThe evidence a card was written from is computed during generation and then\nthrown away. The whole change is: stop throwing it away, carry it to the gate\nkeyed by \u003ccode\u003ecard_id\u003c/code\u003e, and have the gate prefer it over the chapter.\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eSurface the evidence at its source.\u003c/strong\u003e \u003ccode\u003e_generate_cards_for_segment\u003c/code\u003e (pipeline.py\n978) builds \u003ccode\u003ecombined_content\u003c/code\u003e at ~1010-1027 and drops it; return both, following\nthe \u003ccode\u003e(cards, sidecar)\u003c/code\u003e precedent of \u003ccode\u003erun_solution_manual_override\u003c/code\u003e. Same for\n\u003ccode\u003e_generate_image_cards_for_page\u003c/code\u003e (~1274), which discards its page markdown.\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eStamp at the pooling sites, keyed by \u003ccode\u003ecard_id\u003c/code\u003e.\u003c/strong\u003e There are exactly two:\npipeline.py:492 (\u003ccode\u003eall_cards.extend(seg_cards)\u003c/code\u003e) and pipeline.py:521\n(\u003ccode\u003eall_cards.extend(page_image_cards)\u003c/code\u003e). Each pooled card gets\n\u003ccode\u003eself._card_evidence.setdefault(card.card_id or \"\", evidence)\u003c/code\u003e into a\n\u003ccode\u003edict[str, str]\u003c/code\u003e held on the \u003ccode\u003ePipeline\u003c/code\u003e instance: \u003ccode\u003esetdefault\u003c/code\u003e is decision 8's\nnon-clobbering insert (pair it with a warning when the key is already present),\n\u003ccode\u003eor \"\"\u003c/code\u003e satisfies \u003ccode\u003emypy --strict\u003c/code\u003e against the \u003ccode\u003eOptional\u003c/code\u003e \u003ccode\u003ecard_id\u003c/code\u003e without\ntouching \u003ccode\u003emodels/cards.py\u003c/code\u003e, and keying by \u003ccode\u003ecard_id\u003c/code\u003e rather than list position is\nload-bearing (gotcha 5).\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eResolve once, then fan out.\u003c/strong\u003e \u003ccode\u003e_apply_correctness_gate\u003c/code\u003e (1959-1993) computes\n\u003ccode\u003eself._read_source_context()\u003c/code\u003e \u003cstrong\u003eexactly once\u003c/strong\u003e -- it already does, and this must\nnot regress into a lazy per-card call, since that re-reads and re-joins up to 46\nmarkdown files per card (kuchel CH05 is 143 KB). It passes that string plus the\nnow read-only map into \u003ccode\u003erun_correctness_gate\u003c/code\u003e as \u003cstrong\u003ekeyword-only\u003c/strong\u003e arguments.\nInside, resolution is one line per card before dispatch --\n\u003ccode\u003eevidence.get(card.card_id) or fallback\u003c/code\u003e -- so the fallback is \u003cstrong\u003eper card\u003c/strong\u003e, not\n\"is the map non-empty\". That matters because \u003ccode\u003egenerate_outputs\u003c/code\u003e is reached from\nfour sites (pipeline.py:346 solution_manual, :370 glossary, :547 full, plus\naudio-only with an empty list), and the first two never call\n\u003ccode\u003e_generate_cards_for_segment\u003c/code\u003e at all, so their maps are legitimately empty.\u003c/p\u003e\n\u003cp\u003e\u003ccode\u003e_assess_card\u003c/code\u003e (108-138) does not change shape: it keeps its four positional\nparameters and receives a per-card string in \u003ccode\u003esource_context\u003c/code\u003e where it used to\nreceive the chapter. Only the \u003cem\u003evalue\u003c/em\u003e changes, not the plumbing (see gotcha 3).\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003ePrompt.\u003c/strong\u003e In \u003ccode\u003eGATE_INSTRUCTIONS\u003c/code\u003e (~37) and \u003ccode\u003e_build_prompt\u003c/code\u003e (94-105), rename\n\u003ccode\u003eSOURCE TEXT\u003c/code\u003e to \u003ccode\u003eORIGINATING EXCERPT\u003c/code\u003e and add decision 9's calibration sentence.\nNothing else moves -- the factual-only, very-high-acceptance framing is what holds\nthe 98.36% pass rate.\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003eNothing is deleted.\u003c/strong\u003e \u003ccode\u003e_read_source_context\u003c/code\u003e, the gate's chokepoint position\n(call at pipeline.py:2065), the audit writer, and the config all stay; with an\nempty map, behaviour is byte-identical to today.\u003c/p\u003e\n\u003ch2 id=\"gotchas\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#gotchas\"\u003e\u003c/a\u003eGotchas\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eOnly pipeline.py:492 has \u003ccode\u003ecombined_content\u003c/code\u003e.\u003c/strong\u003e Image cards (:521) carry one\nclean-md page plus per-image context; problem-set cards (:539) build context\ninside \u003ccode\u003eproblem_set.py\u003c/code\u003e and never surface it. \u003cem\u003eSidestep:\u003c/em\u003e stamp each pooling\nsite with the evidence its own producer returns, and never reuse the last\nsegment's \u003ccode\u003ecombined_content\u003c/code\u003e for a neighbouring extend -- that stamps the\nwrong text.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eTwo of \u003ccode\u003egenerate_outputs\u003c/code\u003e' four callers never segment\u003c/strong\u003e (see Approach), so\nthey reach the gate with an empty map by design. \u003cem\u003eSidestep:\u003c/em\u003e the fallback must\nbe per-card (\u003ccode\u003emap.get(card_id) or fallback\u003c/code\u003e); a guard shaped like \u003ccode\u003eif self._card_evidence: use scoped path\u003c/code\u003e is wrong in the mixed case and only\naccidentally right in the empty case.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eSignature changes break the commit, not just a test.\u003c/strong\u003e Pre-commit runs\n\u003ccode\u003epytest tests/ -x -q\u003c/code\u003e over the whole suite, and \u003ccode\u003etests/test_card_correctness.py\u003c/code\u003e\nhas ~11 positional \u003ccode\u003erun_correctness_gate(cards, summary, \"src\", \"m\")\u003c/code\u003e calls\nplus a \u003ccode\u003e_verdict_by_front\u003c/code\u003e fake bound to \u003ccode\u003e_assess_card\u003c/code\u003e's positional\n\u003ccode\u003e(card, source_context, doc_summary, model_string)\u003c/code\u003e. \u003cem\u003eSidestep:\u003c/em\u003e new\nparameters are keyword-only with defaults; \u003ccode\u003e_assess_card\u003c/code\u003e's first four\npositional parameters keep their order and meaning; the map reaches\n\u003ccode\u003e_apply_correctness_gate\u003c/code\u003e via \u003ccode\u003eself\u003c/code\u003e, not a new positional argument (line\n262/283 stubs it as \u003ccode\u003efake_gate(cs, doc_summary, out)\u003c/code\u003e).\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eThe gate is concurrent -- \u003ccode\u003eThreadPoolExecutor(max_workers=8)\u003c/code\u003e.\u003c/strong\u003e A\nfully-populated, read-only \u003ccode\u003edict[str, str]\u003c/code\u003e is safe under the GIL. It stops\nbeing safe the moment a worker mutates it. \u003cem\u003eSidestep:\u003c/em\u003e populate the map\nentirely during generation; resolve each card's evidence on the \u003cstrong\u003esubmitting\u003c/strong\u003e\nthread before \u003ccode\u003eexecutor.submit\u003c/code\u003e; never call \u003ccode\u003e_read_source_context()\u003c/code\u003e inside a\nworker and never lazily backfill the map from inside \u003ccode\u003e_assess_card\u003c/code\u003e.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003eseg_idx\u003c/code\u003e and list position diverge.\u003c/strong\u003e The biosec \u003ccode\u003econtinue\u003c/code\u003e at\npipeline.py:481-491 drops an entire segment's cards mid-loop. \u003cem\u003eSidestep:\u003c/em\u003e key\nthe map by \u003ccode\u003ecard_id\u003c/code\u003e only. Do not build a parallel list aligned to \u003ccode\u003eall_cards\u003c/code\u003e\nand do not index evidence by segment ordinal downstream.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003e_self_refine_cards\u003c/code\u003e mints new uuids.\u003c/strong\u003e It returns brand-new \u003ccode\u003ePlainCard\u003c/code\u003e\nobjects with new ids, and it runs at pipeline.py:1227/1238/1448/1766 -- all\n\u003cstrong\u003ebefore\u003c/strong\u003e the pooling sites, which is why stamping at pooling is correct\ntoday. \u003cem\u003eSidestep:\u003c/em\u003e this is a latent invariant, so make it visible: a comment\nat the stamp site stating that any move of refinement or dedup to after\npooling silently invalidates every key (symptom: 100% fallback, no error).\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003ePre-commit runs \u003ccode\u003emypy --strict\u003c/code\u003e on \u003ccode\u003e^swanki/\u003c/code\u003e, baseline clean since 60c1da8.\u003c/strong\u003e\n\u003cem\u003eSidestep:\u003c/em\u003e annotate the instance attribute explicitly as \u003ccode\u003edict[str, str]\u003c/code\u003e and\nthe new gate parameter as \u003ccode\u003edict[str, str] | None\u003c/code\u003e. (\u003ccode\u003echeck-frontmatter\u003c/code\u003e also\nruns, so keep the docstring's header block intact while editing it.)\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003econtext_radius\u003c/code\u003e has two defaults and one profile sets it to zero.\u003c/strong\u003e\n\u003ccode\u003eswanki/conf/pipeline/default.yaml\u003c/code\u003e sets 2, but the call site reads\n\u003ccode\u003eprocessing_config.get(\"context_radius\", 1)\u003c/code\u003e (pipeline.py:476). \u003cem\u003eSidestep:\u003c/em\u003e do\nnot write \"radius 2\" as a guarantee anywhere in code comments or notes -- say\n\"the configured radius\". Under \u003ccode\u003esmaller.yaml\u003c/code\u003e (\u003ccode\u003econtext_radius: 0\u003c/code\u003e) the judge\nsees a single ~6k-char segment; that is still invariant-preserving, because\nthe writer also saw only that segment.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eCloze cards need no special handling.\u003c/strong\u003e They interpolate the same\n\u003ccode\u003ecombined_content\u003c/code\u003e and merge before the single return, so they are mapped for\nfree; with \u003ccode\u003ecloze_per_segment: 0\u003c/code\u003e in \u003ccode\u003edefault.yaml\u003c/code\u003e/\u003ccode\u003ebook.yaml\u003c/code\u003e they are\ncorrectness-relevant, not cost-relevant. \u003cem\u003eSidestep:\u003c/em\u003e no separate code path.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003eplan/swanki-corrections-into-source\u003c/code\u003e is in flight in the same files\u003c/strong\u003e --\n\u003ccode\u003epipeline.py\u003c/code\u003e (hunks ~2224/2433/2527) and \u003ccode\u003emodels/cards.py\u003c/code\u003e (~1353). No line\noverlap with the regions here, but \u003ccode\u003epipeline.py\u003c/code\u003e is ~3000 lines, so whichever\nbranch lands second rebases against shifted offsets. \u003cem\u003eSidestep:\u003c/em\u003e rebase onto\n\u003ccode\u003emain\u003c/code\u003e immediately before enqueueing.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eIssue \u003ccode\u003e#21\u003c/code\u003e (cross-run carry context) overlaps conceptually\u003c/strong\u003e -- it injects a\nper-run object into prompts, making \"what the judge sees\" a shared concern.\n\u003cem\u003eSidestep:\u003c/em\u003e follow-on only; when \u003ccode\u003e#21\u003c/code\u003e lands, resolve the evidence map and the\ncarry object at one place in \u003ccode\u003e_apply_correctness_gate\u003c/code\u003e, not via two mechanisms\nthat each think they own the gate's context.\u003c/p\u003e\n\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"verification\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#verification\"\u003e\u003c/a\u003eVerification\u003c/h2\u003e\n\u003cul\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eRegression yardstick (the primary gate on this change).\u003c/strong\u003e Re-run the gate\nafter the change and require a pass rate at or above ~98% with \u003cstrong\u003ezero drops\u003c/strong\u003e.\nThe historical baseline across 85 audits / 3599 cards is 98.36% pass, 1.56%\nfixed, 0.08% assessment_failed, and zero dropped, ever. A first-ever drop is\nthe over-screening signal and blocks the change until the prompt relabel is\nre-tuned.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eValidate on a large segmented document -- alcamo cannot demonstrate this.\u003c/strong\u003e\n\u003ccode\u003ealcamo CH01\u003c/code\u003e has 3-5 segments, so its window \u003cem\u003eis\u003c/em\u003e the whole document and the\nsaving is structurally invisible there. Use\n\u003ccode\u003efeldmannYeastMolecularCell2012_CH05\u003c/code\u003e (48 segments, 269 KB chapter -\u003e ~27 KB\nwindows, ~10x reduction) or \u003ccode\u003ekuchelSchaumOutlineBiochemistry2011_CH05\u003c/code\u003e (25\nsegments, ~5x). This is a hard requirement, not a preference.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eCheap end-to-end diff.\u003c/strong\u003e Re-run the gate over an existing chapter's already\ngenerated cards and diff the verdicts against the \u003ccode\u003ecorrectness-assessment.json\u003c/code\u003e\nalready on disk for that chapter. Expected: near-identical verdicts, dramatic\ninput-token drop. Any verdict that moves from \u003ccode\u003epass\u003c/code\u003e to \u003ccode\u003efixed\u003c/code\u003e/\u003ccode\u003edropped\u003c/code\u003e gets\nread by hand before proceeding.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eUnit tests\u003c/strong\u003e (\u003ccode\u003etests/test_card_correctness.py\u003c/code\u003e):\u003c/p\u003e\n\u003cul\u003e\n\u003cli\u003emap hit routes correctly -- a mapped card is judged against \u003cstrong\u003eits own\u003c/strong\u003e\ncontext, not the chapter (assert on the string \u003ccode\u003e_assess_card\u003c/code\u003e receives);\u003c/li\u003e\n\u003cli\u003eper-card fallback on miss -- a mixed list where only some cards are mapped\nsends the chapter for exactly the unmapped ones;\u003c/li\u003e\n\u003cli\u003ethe audit still has exactly one entry per input card \u003cstrong\u003ein input order\u003c/strong\u003e\nunder concurrency (\u003ccode\u003emax_workers \u003e 1\u003c/code\u003e), unchanged from today's contract;\u003c/li\u003e\n\u003cli\u003ea duplicate \u003ccode\u003ecard_id\u003c/code\u003e logs a warning and keeps the first writer's evidence.\u003c/li\u003e\n\u003c/ul\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eCost confirmation.\u003c/strong\u003e Compare per-run input tokens and USD from the run-cost\ninstrumentation (705d5bb) before and after on the same document. Expect the\ncorpus-measured ~71.6% cut in gate input characters at radius 2 (more at radius\n1 under \u003ccode\u003estandard.yaml\u003c/code\u003e), and near zero where the window is already the document.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003ePost-merge\u003c/strong\u003e: unpause the regeneration campaign only after the large-document\nvalidation and the zero-drop check both pass, so all 31 remaining decks are\nscreened under one regime.\u003c/p\u003e\n\u003c/li\u003e\n\u003c/ul\u003e\n\u003chr\u003e\n\u003cstrong\u003eBacklinks\u003c/strong\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/ntbjx05ean49k0o2wm3ay8a\"\u003eCard_correctness\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq\"\u003ePipeline\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/swk22wk5planservsync27a\"\u003e22\u003c/a\u003e\u003c/li\u003e\n\u003c/ul\u003e","noteIndex":{"id":"nuyfwd7iokzd7m9oax0cdx5","title":"Root-Dendron-Template","desc":"","updated":1679543378981,"created":1661538521294,"custom":{"nav_order":0,"permalink":"/"},"fname":"root","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"51fb8de5791adddbff6196b651d4ec6b","links":[],"anchors":{"project":{"type":"header","text":"Project","value":"project","line":7,"column":0,"depth":2}},"children":["m7o7r4jqe4jdwgsh3ia8sa4","t4vv7jc6woxmu378jp7kik4","y490a2sq340okmcqu0p5gi9","k0qo53e6jvew0mcyv49bu0e","a25b1nv7s477g0gn1mdztac","n0a9omcqav25docfva2ltv1","1wxyg73dmz9ep0he5rkmkm2","f3hqahyojsdtzrvkv3pm2m9","tv500hd91xmt5yjb3xfuzq7","i38m7ffgdp4r9tv6vamoi0k","363f72w27366rti0hb7yx18","zwem9gvmusqemk9v6vj4ua9","4yap54hc5ouc3wbapk9iic1","neq7gh9hophy6k4uyqpx92x","l2kzcocuui6nfgelweiksdw","sw1aati48kium2f25bi12ip","b5x1a7fxnm9d883sj3e5te0","sdp3zgutebrugpqwc6gpv5g"],"parent":null,"data":{},"body":"## Project\n\n- [Project Repository](https://github.com/Mjvolk3/Dendron-Template)\n"},"collectionChildren":null,"customHeadContent":null,"config":{"version":5,"dev":{"enablePreviewV2":true,"enableExportPodV2":true},"commands":{"lookup":{"note":{"selectionMode":"none","confirmVaultOnCreate":true,"leaveTrace":false,"bubbleUpCreateNew":true,"fuzzThreshold":0.2,"vaultSelectionModeOnCreate":"alwaysPrompt"}},"insertNote":{"initialValue":"templates"},"insertNoteLink":{"aliasMode":"none","enableMultiSelect":false},"insertNoteIndex":{"enableMarker":false},"randomNote":{},"copyNoteLink":{"aliasMode":"none"},"templateHierarchy":"template"},"workspace":{"vaults":[{"fsPath":".","name":"Swanki","selfContained":true}],"journal":{"dailyDomain":"daily","name":"journal","dateFormat":"y.MM.dd","addBehavior":"childOfDomain"},"scratch":{"name":"scratch","dateFormat":"y.MM.dd.HHmmss","addBehavior":"asOwnDomain"},"graph":{"zoomSpeed":1,"createStub":false},"enableAutoCreateOnDefinition":false,"enableXVaultWikiLink":true,"enableRemoteVaultInit":true,"workspaceVaultSyncMode":"noCommit","enableAutoFoldFrontmatter":false,"maxPreviewsCached":10,"maxNoteLength":204800,"task":{"name":"","dateFormat":"","addBehavior":"childOfCurrent","statusSymbols":{"":" ","wip":"w","done":"x","assigned":"a","moved":"m","blocked":"b","delegated":"l","dropped":"d","pending":"y"},"prioritySymbols":{"H":"high","M":"medium","L":"low"},"todoIntegration":false,"createTaskSelectionType":"selection2link","taskCompleteStatus":["done","x"]},"enableUserTags":true,"enableHashTags":true,"dendronVersion":"0.95.0","enableEditorDecorations":true,"enableFullHierarchyNoteTitle":false,"enableSmartRefs":false},"preview":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enableMermaid":true,"enablePrettyRefs":true,"enableKatex":true,"automaticallyShowPreview":false,"enableFrontmatterTags":true,"enableHashesForFMTags":false},"publishing":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enablePrettyRefs":false,"enableKatex":true,"copyAssets":true,"siteHierarchies":["root"],"writeStubs":false,"siteRootDir":"docs","seo":{"title":"Dendron","description":"Personal knowledge space"},"github":{"enableEditLink":true,"editLinkText":"Edit this page on GitHub","editBranch":"main","editViewMode":"tree"},"enableSiteLastModified":true,"enableFrontmatterTags":true,"enableHashesForFMTags":false,"enableRandomlyColoredTags":true,"enableTaskNotes":true,"enablePrettyLinks":true,"searchMode":"lookup","assetsPrefix":"/Dendron-Template","siteUrl":"https://mjvolk3.github.io/Dendron-Template/","duplicateNoteBehavior":{"action":"useVault","payload":["notes"]},"theme":"light","giscus":{"id":"comments","repo":"Mjvolk3/Dendron-Template","repoId":"R_kgDOIfijfA","category":"Announcements","categoryId":"DIC_kwDOIjXV184CTACu","mapping":"pathname","theme":"light","strict":"0","reactionsEnabled":"1","emitMetadata":"0","inputPosition":"bottom","lang":"en","loading":"lazyX"},"enableMermaid":true,"siteFaviconPath":"favicon.ico","siteIndex":"root"}}},"__N_SSG":true},"page":"/notes/[id]","query":{"id":"t1ihf6pyq6zgpo9fjmxnvk8"},"buildId":"d6a1jF40T3LwU-LNX4lcF","assetPrefix":"/Dendron-Template","isFallback":false,"gsp":true,"scriptLoader":[]}</script></body></html>

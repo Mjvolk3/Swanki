@@ -1,0 +1,140 @@
+<h1 id="fish-speech-s2-pro-tts-experiment"><a aria-hidden="true" class="anchor-heading icon-link" href="#fish-speech-s2-pro-tts-experiment"></a>Fish Speech S2 Pro TTS Experiment</h1>
+<h2 id="overview"><a aria-hidden="true" class="anchor-heading icon-link" href="#overview"></a>Overview</h2>
+<p>Experiment comparing TTS providers for Swanki audio generation on <code>luoWhenCausalInference2020</code> (2-page causal inference paper, 8 cards).</p>
+<p><strong>Infrastructure:</strong></p>
+<ul>
+<li>Machine: gilahyper (4x NVIDIA RTX 6000 Ada, 48GB each)</li>
+<li>Fish Speech S2 Pro (5B params) running via Docker on Slurm, 1 GPU</li>
+<li>~20GB VRAM resident, single-threaded inference</li>
+<li>Voice: <code>british-prof</code> (cloned from ElevenLabs summary audio)</li>
+</ul>
+<h2 id="run-1-fish-speech-s2-pro-random-voice-no-latex-humanization"><a aria-hidden="true" class="anchor-heading icon-link" href="#run-1-fish-speech-s2-pro-random-voice-no-latex-humanization"></a>Run 1: Fish Speech S2 Pro (random voice, no LaTeX humanization)</h2>
+<ul>
+<li><strong>Date:</strong> 2026-04-03</li>
+<li><strong>Config:</strong> <code>models=fish_speech audio=all</code>, <code>chunk_length=200</code> (default), <code>max_new_tokens=1024</code> (default)</li>
+<li><strong>Voice:</strong> random (no reference_id)</li>
+<li><strong>LaTeX humanization:</strong> not yet added</li>
+<li><strong>Output:</strong> <code>luoWhenCausalInference2020-fish_0/</code></li>
+<li><strong>Status:</strong> Completed (no timing captured -- first exploratory run)</li>
+</ul>
+<h2 id="run-2-fish-speech-s2-pro-british-prof-voice-with-latex-humanization--prosody-tags"><a aria-hidden="true" class="anchor-heading icon-link" href="#run-2-fish-speech-s2-pro-british-prof-voice-with-latex-humanization--prosody-tags"></a>Run 2: Fish Speech S2 Pro (british-prof voice, with LaTeX humanization + prosody tags)</h2>
+<ul>
+<li><strong>Date:</strong> 2026-04-03</li>
+<li><strong>Config:</strong> <code>models=fish_speech audio=all</code>, <code>chunk_length=200</code>, <code>max_new_tokens=1024</code></li>
+<li><strong>Voice:</strong> <code>british-prof</code> (registered reference)</li>
+<li><strong>LaTeX humanization:</strong> two-pass (dedicated LLM pass before transcript)</li>
+<li><strong>Prosody tags:</strong> Fish Speech inline <code>[pause]</code>, <code>[emphasis]</code>, <code>[excited]</code> in lecture prompt</li>
+<li><strong>Critic fix:</strong> not yet applied (critic flagged prosody tags as meta-commentary)</li>
+<li><strong>Output:</strong> <code>luoWhenCausalInference2020-fish_3/</code></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Stage</th><th>Start</th><th>End</th><th>Duration</th></tr></thead><tbody><tr><td>PDF + markdown + images + cards</td><td>03:03</td><td>03:07</td><td>~4 min</td></tr><tr><td>Card audio (8 cards, 16 TTS calls)</td><td>03:07</td><td>03:49</td><td>~42 min</td></tr><tr><td>Summary audio (8 TTS chunks)</td><td>03:49</td><td>04:19</td><td>~30 min</td></tr><tr><td>Reading audio (5 TTS chunks)</td><td>04:19</td><td>04:34</td><td>~15 min</td></tr><tr><td>Lecture (generate + 3x critique + 4 TTS chunks)</td><td>04:34</td><td>04:47</td><td>~13 min</td></tr><tr><td><strong>Total</strong></td><td><strong>03:03</strong></td><td><strong>04:47</strong></td><td><strong>~1h 44m</strong></td></tr></tbody></table>
+<p><strong>Observations:</strong></p>
+<ul>
+<li>TTS is the bottleneck: ~100 min of 104 min total</li>
+<li>Each TTS chunk takes ~2-5 min (Fish Speech inference on RTX 6000)</li>
+<li>GPU utilization spikes during inference, drops to 0% between requests (no batching/pipelining)</li>
+<li>Critic flagged <code>[pause]</code>/<code>[emphasis]</code> tags as meta-commentary (3 of 5 final issues)</li>
+<li>LaTeX humanization working well: "h of W equals zero", "X sub j", etc.</li>
+</ul>
+<h2 id="run-3-fish-speech-s2-pro-chunk_length500-max_new_tokens2048-critic-fix"><a aria-hidden="true" class="anchor-heading icon-link" href="#run-3-fish-speech-s2-pro-chunk_length500-max_new_tokens2048-critic-fix"></a>Run 3: Fish Speech S2 Pro (chunk_length=500, max_new_tokens=2048, critic fix)</h2>
+<ul>
+<li><strong>Date:</strong> 2026-04-03 (pending)</li>
+<li><strong>Config:</strong> <code>models=fish_speech audio=all</code>, <code>chunk_length=500</code>, <code>max_new_tokens=2048</code></li>
+<li><strong>Changes since Run 2:</strong>
+<ul>
+<li>Increased <code>chunk_length</code> 200 -> 500 (fewer internal iterations per TTS call)</li>
+<li>Increased <code>max_new_tokens</code> 1024 -> 2048 (longer utterances per call)</li>
+<li>Critic prompt now accepts Fish Speech prosody tags as valid</li>
+</ul>
+</li>
+<li><strong>Output:</strong> TBD</li>
+<li><strong>Hypothesis:</strong> Larger chunks should reduce per-call overhead and total time</li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Stage</th><th>Start</th><th>End</th><th>Duration</th></tr></thead><tbody><tr><td>...</td><td></td><td></td><td></td></tr><tr><td><strong>Total</strong></td><td></td><td></td><td></td></tr></tbody></table>
+<h2 id="elevenlabs-baseline-for-comparison"><a aria-hidden="true" class="anchor-heading icon-link" href="#elevenlabs-baseline-for-comparison"></a>ElevenLabs Baseline (for comparison)</h2>
+<p>No ElevenLabs run on this paper from gilahyper (no prior data). Historical reference from M1 Mac runs: ElevenLabs typically completes a 2-page paper in ~10-15 min (API latency ~1-3s per chunk). Cost: ~$0.50-1.00 per paper depending on audio types.</p>
+<h2 id="gpu-utilization-analysis"><a aria-hidden="true" class="anchor-heading icon-link" href="#gpu-utilization-analysis"></a>GPU Utilization Analysis</h2>
+<p>Fish Speech inference is <strong>single-threaded, single-request</strong>:</p>
+<ul>
+<li>LLAMA worker pulls one request from FIFO queue, processes it, then waits</li>
+<li>No dynamic batching, no request pipelining</li>
+<li>0% GPU between requests is expected</li>
+<li><code>--workers N</code> spawns separate processes (each loads full model ~20GB)</li>
+<li>With 48GB GPU: could fit <code>--workers 2</code> (~40GB) but adds complexity</li>
+</ul>
+<p><strong>Potential speedups (not yet implemented):</strong></p>
+<ol>
+<li>Concurrent HTTP requests from Swanki (asyncio/threading) to keep queue fed</li>
+<li>Larger Swanki text chunks (currently 3000-4500 chars, model supports 32K context)</li>
+<li><code>--compile</code> flag for torch.compile optimization (one-time warmup cost)</li>
+</ol>

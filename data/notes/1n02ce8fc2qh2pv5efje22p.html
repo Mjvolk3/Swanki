@@ -1,0 +1,34 @@
+<h1 id="chapter-index"><a aria-hidden="true" class="anchor-heading icon-link" href="#chapter-index"></a>Chapter Index</h1>
+<h2 id="20260426---initial-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---initial-implementation"></a>2026.04.26 - Initial implementation</h2>
+<p>Foundation extractor that pairs with solution-manual mode's reference resolver. Walks per-page cleaned markdown and emits a strongly-typed <code>ChapterIndex</code> containing:</p>
+<ul>
+<li><code>NumberedEquation</code> — pulled by two patterns: trailing-paren form (<code>$$...$$ (1.2)</code>) and in-block tag form (<code>\tag{1.2}</code> inside a <code>$$...$$</code> block). Equations without an ID are not indexed (cross-references are by ID only).</li>
+<li><code>NumberedFigure</code> — direct dotted-form regex on <code>![alt](url)\n+ Fig N.M:</code> blocks. Does NOT reuse <code>swanki.utils.content.extract_figure_captions</code> because that helper's <code>\d+[a-z]?</code> pattern only matches single-segment numbers, not the dotted <code>1.4</code> form Schaum's and Bishop use.</li>
+<li><code>NumberedTheorem</code> — anchored regex matching <code>Theorem|Lemma|Proposition|Definition|Corollary</code> + dotted ID.</li>
+</ul>
+<p>Persisted to <code>&#x3C;output_dir>/chapter-index.yaml</code> for downstream solution-manual runs to consume via <code>solution_manual.chapter_indexes</code> config (cross-chapter resolution from prior runs).</p>
+<p>In v1 the chapter-index emission only runs in <code>mode=full</code>. <code>mode=solution_manual</code> builds an in-memory index from the current run's content but does not persist it (the override path treats the entire input as problem-set content with no separate "chapter content" to index).</p>
+<h2 id="20261125---number-display-equations-from-the-pdf-text-layer"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261125---number-display-equations-from-the-pdf-text-layer"></a>2026.11.25 - Number display equations from the PDF text layer</h2>
+<p><code>build_chapter_index</code> found zero equations on every MinerU run: MinerU keeps
+each display equation but drops its <code>(N.M)</code> label, and the index only knew the
+Mathpix forms (<code>$$..$$ (N.M)</code> and <code>\tag{N.M}</code>). On Bishop CH02 that left all 42
+equation numbers cited by the exercises unresolved.</p>
+<p><code>layout_equations(middle_json, pdf_path)</code> recovers the labels. MinerU's
+<code>*_middle.json</code> has a bounding box for every <code>interline_equation</code> block, and
+<code>pdftotext -bbox</code> gives every <code>(N.M)</code> word with its position. A word is a label
+when it sits to the right of the block's right edge and inside its vertical
+extent; the same <code>(N.M)</code> cited in prose fails one of the two. MinerU merges
+stacked equations into one block, so a block can carry several labels and each
+maps to the whole block. <code>build_chapter_index</code> takes the two paths as optional
+arguments and adds whatever the markdown did not already number.</p>
+<p>Checked on the 2026-05-24 CH02 OCR: 130 of 130 equations numbered, all 42
+cited ones resolved. Tests in <code>tests/test_chapter_index_layout.py</code>.</p>
+<h2 id="20261130---layout_equations-reads-the-mineru-4-middle-json"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261130---layout_equations-reads-the-mineru-4-middle-json"></a>2026.11.30 - layout_equations reads the MinerU 4 middle JSON</h2>
+<p>The middle JSON changed shape: <code>pages[].blocks[]</code> instead of <code>pdf_info[].para_blocks[]</code>, display equations typed <code>equation</code> with the LaTeX in <code>content</code>, and boxes given as fractions of the page instead of page units. <code>layout_equations</code> scales each box by the page size <code>pdftotext -bbox</code> reports, so labels and boxes are both in points.</p>
+<p>MinerU 4 reads most <code>(N.M)</code> labels into the LaTeX itself as <code>\tag{N.M}</code>, which the markdown pass already understands, and it stretches the equation box over the label. The old test, label left edge at or beyond the box's right edge, therefore matched nothing: 0 of 130 on Bishop CH02. A label now counts when it starts in the last quarter of the box's width or beyond it, inside the vertical extent. A citation in running prose sits further left.</p>
+<p>On CH02 the markdown pass numbers 129 equations from <code>\tag</code> alone. The layout pass adds 2.21, which MinerU merged with 2.22 into one block under a single tag. Result: the same 130 ids as the 2.7.6 index.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/fdrhn9xj7mabuv9r5olalvz">Problem Set Pipeline</a></li>
+</ul>

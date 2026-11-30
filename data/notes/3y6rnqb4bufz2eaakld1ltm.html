@@ -1,0 +1,3 @@
+<h1 id="figure_extractor"><a aria-hidden="true" class="anchor-heading icon-link" href="#figure_extractor"></a>Figure_extractor</h1>
+<h2 id="20260317---add-figure-extraction-and-cropping-from-pdfs"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260317---add-figure-extraction-and-cropping-from-pdfs"></a>2026.03.17 - Add figure extraction and cropping from PDFs</h2>
+<p>Extracts figures from PDF pages using <code>pdftoppm</code> (poppler) at 300 DPI and optionally crops sub-panels using PIL. In practice, Mathpix CDN URLs with server-side cropping proved more reliable for initial extraction, with local PIL cropping from downloaded composites for sub-panel isolation (e.g., splitting Fig 2 into panels a-f).</p>

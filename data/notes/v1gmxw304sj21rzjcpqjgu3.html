@@ -1,0 +1,12 @@
+<h1 id="text-layer"><a aria-hidden="true" class="anchor-heading icon-link" href="#text-layer"></a>Text Layer</h1>
+<h2 id="20261127---backfill-prose-the-layout-ocr-left-out"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---backfill-prose-the-layout-ocr-left-out"></a>2026.11.27 - Backfill prose the layout OCR left out</h2>
+<p>MinerU sometimes loses a region outright. On <code>thornburgBringingGeneticallyMinimal2026</code> panels (F) to (H) of the Figure 5 legend were in no block at all, so no later stage could read them, and the listener flagged the passage as cut off. <code>backfill_from_text_layer</code> reads each page with <code>pdftotext</code>, keeps sentences that read as prose (<code>is_prose</code>: 8 to 70 words, mostly alphabetic, enough function words, few capitalised words, no reference entry or publisher boilerplate), and inserts any sentence whose word 4-grams are almost absent from the whole OCR markdown (coverage at most 0.15) after the block holding the sentence that precedes it in the PDF (coverage at least 0.6).</p>
+<p>Lines that recur on three or more pages are treated as running heads and removed first. The prose filter exists because the text layer also holds text drawn inside figures and licence lines, which the first trial pulled into the reading. What was added is logged per page in <code>ocr-backfill.json</code>. Controlled by <code>ocr.text_layer_backfill</code> (default true); a scanned PDF has no text layer and is left untouched.</p>
+<p>Measured with a text-layer versus markdown sentence comparison: <code>sunPredictingDynamicCellular2024</code> went from 8.2% of PDF sentences missing to 1.8% with this and the caption-tail change in <a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/mris3k8bcjrgd14ndreo3pb">Figures</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

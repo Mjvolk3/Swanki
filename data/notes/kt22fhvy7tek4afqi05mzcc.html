@@ -1,0 +1,15 @@
+<h1 id="publish_regen_to_abs"><a aria-hidden="true" class="anchor-heading icon-link" href="#publish_regen_to_abs"></a>Publish_regen_to_abs</h1>
+<h2 id="20260422---publish-already-generated-versioned-audio-via-the-zoteroabs-path"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260422---publish-already-generated-versioned-audio-via-the-zoteroabs-path"></a>2026.04.22 - Publish already-generated versioned audio via the Zotero→ABS path</h2>
+<p>Bridge script for the case where a <code>regen_lecture.sh</code> has produced versioned output (e.g. <code>{citekey}-lecture-audio_v6.mp3</code>) but the canonical <code>{prefix}-lecture-audio.mp3</code> filename that <code>sync_to_zotero</code> expects was never updated. Instead of re-running generation, this copies the versioned file into the canonical name, uploads to Zotero as a new timestamped attachment, then runs <code>abs_refresh.sh</code> so Audiobookshelf pulls the newest zip.</p>
+<ul>
+<li>Hardcoded JOBS table for thornburg (v2) and zvyagin (v6); simple to extend for new papers.</li>
+<li>Patches <code>pyzotero._client.DEFAULT_TIMEOUT = 180</code> before importing <code>sync_to_zotero</code> because the 30 s default was timing out on search.</li>
+<li>Treats Zotero as the source of truth per the user's workflow — new versions become new attachments with full history preserved on the Zotero item; <code>swanki_abs_sync.py</code> then pulls only the latest per item.</li>
+<li>Obsolete path (earlier version of this script wrote directly into <code>Swanki_ABS/</code> with <code>cp -v</code>, bypassing Zotero) was replaced once the user confirmed "Zotero then project to proper lib on server" as the intended flow.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

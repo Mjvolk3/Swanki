@@ -1,0 +1,19 @@
+<h1 id="test_audio_lecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_audio_lecture"></a>Test_audio_lecture</h1>
+<h2 id="20260311---add-11-tests-for-step-4-lecture-transcript-refactor"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260311---add-11-tests-for-step-4-lecture-transcript-refactor"></a>2026.03.11 - Add 11 tests for Step 4 lecture transcript refactor</h2>
+<p>Added tests covering all new functionality from Step 4 of the major refactor sequence (<a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>):</p>
+<ul>
+<li><code>test_chunk_by_headers_unnumbered</code> / <code>test_chunk_by_headers_mixed</code> — verify broadened header regex handles <code>## Methods</code> style and mixed numbered/unnumbered headers.</li>
+<li><code>test_generate_and_validate_chunk_no_budget</code> — confirm chunk generation works without the removed budget params, using mocked OpenAI and instructor clients.</li>
+<li><code>test_refine_transcript_length_enforcement</code> — verify ratio-based length feedback injection when transcript exceeds 70% of source words.</li>
+<li><code>test_build_si_index_extended_data_figs</code> / <code>_supplementary_figs</code> / <code>_methods</code> / <code>_empty</code> — exercise SI marker parsing for Extended Data Figures, Supplementary Figures, Table S, Methods headers, and empty input.</li>
+<li><code>test_extract_relevant_si_finds_reference</code> / <code>_no_references</code> / <code>_fuzzy_match</code> — test per-section SI reference lookup including fuzzy normalization of "Fig." vs "Figure".</li>
+</ul>
+<h2 id="20260312---update-mocks-for-pydantic-ai-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---update-mocks-for-pydantic-ai-migration"></a>2026.03.12 - Update mocks for pydantic-ai migration</h2>
+<p>Updated test mocks from patching <code>instructor</code>/<code>OpenAI</code> clients to patching <code>swanki.audio.lecture.lecture_critic_agent.run_sync</code> and <code>swanki.audio.lecture.text_agent.run_sync</code>. Mock return values now use pydantic-ai <code>RunResult</code>-style objects with <code>.output</code> attribute.</p>
+<h2 id="20260514---lecturetranscriptfeedback-validator-coverage"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---lecturetranscriptfeedback-validator-coverage"></a>2026.05.14 - LectureTranscriptFeedback validator coverage</h2>
+<p>Four tests for the <code>@model_validator(mode="after")</code> that flips <code>done=False</code> when bridge/repeated-phrase issues are populated. The default-construction test (<code>test_lecture_feedback_default_done_passes_through</code>) is the regression guard for existing call sites that construct with the original four kwargs — the new fields are defaulted so nothing breaks. The three flip tests cover the validator firing on <code>repeated_phrases</code> non-empty, <code>bridge_quality=False</code>, and the Pydantic 2 <code>model_validate(model.model_dump() | {...})</code> round-trip pattern that callers must use (because <code>model_copy(update=...)</code> does NOT re-run validators).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

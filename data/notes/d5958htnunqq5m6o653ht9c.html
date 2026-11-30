@@ -1,0 +1,301 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>Plan 0</h1>
+<p>Lecture Transcript Refactor</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Two problems with lecture generation in <code>swanki/audio/lecture.py</code>:</p>
+<p><strong>Problem 1 — SI as continuous stream</strong>: When SI is stitched to the main paper PDF, the lecture generator treats it as one continuous document. This causes mid-lecture false conclusions ("time to summarize...") when the main paper ends, followed by an awkward restart when SI begins. Papers reference SI in their body ("Extended Data Fig. 6", "see Methods in SI"), and these reference points are where SI detail should be woven into the lecture — not as a separate block at the end.</p>
+<p>Example: <code>ahlmann-eltzeDeeplearningbasedGenePerturbation2025</code> — main paper is 4 pages, SI is 13 pages. Currently all 17 pages are fed as a single stream.</p>
+<p><strong>Problem 2 — Length control is broken</strong>: Per-section word budgets fight against good lecture writing. Papers with many small sections produce absurdly long lectures because the LLM has a minimum output floor (~400-500 words) per section regardless of budget.</p>
+<p>Evidence:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Paper</th><th>Pages</th><th>Source words</th><th>Lecture words</th><th>Ratio</th></tr></thead><tbody><tr><td>tazza (8pp, no SI)</td><td>8</td><td>6,707</td><td>5,928</td><td><strong>88%</strong></td></tr><tr><td>espinel-rios (14pp, no SI)</td><td>14</td><td>10,419</td><td>5,130</td><td>49%</td></tr><tr><td>avsec (26pp, 12+14 SI)</td><td>26</td><td>11,354</td><td>3,110</td><td>27%</td></tr></tbody></table>
+<p>tazza has 13 numbered sections → per-section budget of ~258 words → LLM generates ~450 words minimum per section → 13 × 450 = 5,850 words (88%). The cumulative length check (line 577) only logs a warning without adjusting behavior.</p>
+<p><strong>Pipeline reality</strong>: The pipeline processes ONE stitched PDF (<code>_combine.pdf</code> or <code>_clean.pdf</code>). It splits into <code>page-1.pdf</code> → <code>page-N.pdf</code>, converts each to markdown, cleans them, then passes the list of <code>cleaned_files</code> to <code>generate_lecture_audio()</code>. There are no separate main/SI files at pipeline time — just one ordered list of page-level markdown files.</p>
+<h2 id="approach-split--contextual-si-enrichment"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach-split--contextual-si-enrichment"></a>Approach: Split + Contextual SI Enrichment</h2>
+<p>At lecture generation time, use <code>si_start_page</code> metadata to split the markdown file list into main paper pages vs SI pages. Generate the lecture from main paper content only. Pass full SI content as reference material so the LLM can pull from it when the main text references SI figures, methods, or tables. Constrain output proportion: ≥50% main paper, ≤50% embedded SI enrichment.</p>
+<h2 id="changes"><a aria-hidden="true" class="anchor-heading icon-link" href="#changes"></a>Changes</h2>
+<h3 id="1-track-si-boundary--write-key_metajson"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-track-si-boundary--write-key_metajson"></a>1. Track SI boundary — write <code>{key}_meta.json</code></h3>
+<p><strong>File:</strong> <code>scripts/zotero_paper_import.py</code> (lines 73-83, 267-316)</p>
+<ul>
+<li>
+<p>Add <code>si_start_page: int | None = None</code> to <code>PrepareResult</code></p>
+</li>
+<li>
+<p>In <code>clean_pdf()</code>, after computing <code>kept_pages</code> from main ranges (line 287), set <code>si_start_page = kept_pages</code> when <code>si_pdf</code> is present</p>
+</li>
+<li>
+<p>Write <code>{citation_key}_meta.json</code> alongside the stitched PDF:</p>
+<pre class="language-json"><code class="language-json"><span class="token punctuation">{</span><span class="token property">"si_start_page"</span><span class="token operator">:</span> <span class="token number">4</span><span class="token punctuation">}</span>
+</code></pre>
+</li>
+<li>
+<p><strong>Manual path</strong>: User creates the one-line JSON by hand (document this, no tooling needed)</p>
+</li>
+</ul>
+<h3 id="2-read-_metajson-in-pipeline-pass-to-lecture-generation"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-read-_metajson-in-pipeline-pass-to-lecture-generation"></a>2. Read <code>_meta.json</code> in pipeline, pass to lecture generation</h3>
+<p><strong>File:</strong> <code>swanki/pipeline/pipeline.py</code></p>
+<ul>
+<li><code>citation_key</code> is already passed as a parameter to <code>process_full()</code> (line 153) and available throughout — use it to look up <code>{citation_key}_meta.json</code> in <code>pdf_path.parent</code></li>
+<li>Read <code>si_start_page</code> from it (if present, else None)</li>
+<li>Pass to <code>generate_lecture_audio()</code> at line 2327 as a new kwarg</li>
+</ul>
+<h3 id="3-split-markdown-file-list-in-generate_lecture_audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-split-markdown-file-list-in-generate_lecture_audio"></a>3. Split markdown file list in <code>generate_lecture_audio()</code></h3>
+<p><strong>File:</strong> <code>swanki/audio/lecture.py</code> (line 359)</p>
+<ul>
+<li>Add <code>si_start_page: int | None = None</code> parameter</li>
+<li>When set, split the single <code>markdown_files</code> list:
+<ul>
+<li><code>main_files = markdown_files[:si_start_page]</code> — pages from the paper itself</li>
+<li><code>si_files = markdown_files[si_start_page:]</code> — supplementary pages</li>
+</ul>
+</li>
+<li>Build <code>main_content</code> from <code>main_files</code> with image summaries (existing embedding logic, lines 394-425)</li>
+<li>Build <code>si_content</code> from <code>si_files</code> with remaining image summaries</li>
+<li><strong>Chunk only <code>main_content</code></strong> via <code>chunk_by_headers()</code> — lecture structure follows the paper</li>
+<li><strong>Global length target</strong> based on <code>main_content</code> length only (not main+SI) — see step 7</li>
+<li>When <code>si_start_page</code> is None: behave exactly as today (graceful degradation)</li>
+</ul>
+<h3 id="4-build-si-index--extract-relevant-snippets-per-section"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-build-si-index--extract-relevant-snippets-per-section"></a>4. Build SI index + extract relevant snippets per section</h3>
+<p><strong>File:</strong> <code>swanki/audio/lecture.py</code> — new function <code>build_si_index()</code></p>
+<p>Parse SI content into named segments using patterns like:</p>
+<ul>
+<li><code>Extended Data Fig. \d+</code> → content until next figure marker</li>
+<li><code>Supplementary Fig. \d+</code> → content until next figure marker</li>
+<li><code>Supplementary Table \d+</code> → content until next table marker</li>
+<li><code>Figure S\d+</code> → content until next figure marker</li>
+<li><code>## Methods</code>, <code>## Data</code>, etc. → content until next section header</li>
+</ul>
+<p>Returns: <code>dict[str, str]</code> mapping item names to their content (caption, image summary, surrounding text).</p>
+<p><strong>File:</strong> <code>swanki/audio/lecture.py</code> — new function <code>extract_relevant_si()</code></p>
+<p>For each main paper section chunk:</p>
+<ol>
+<li>Scan for SI reference patterns in the text (e.g., <code>(Extended Data Fig. 6)</code>, <code>Supplementary Fig. 12</code>)</li>
+<li>Look up matched keys in the SI index</li>
+<li>For each matched item, include the item content <strong>plus a context radius</strong> — surrounding text from the SI that gives the item more meaning (e.g., the paragraph before/after a figure caption, nearby methods context). Use a configurable <code>si_context_chars</code> (default ~500 chars before and after the matched segment)</li>
+<li>Return the referenced SI snippets with context, concatenated</li>
+</ol>
+<p><strong>File:</strong> <code>swanki/audio/lecture.py</code> — <code>generate_and_validate_chunk()</code> (line 184)</p>
+<ul>
+<li>
+<p>Add <code>si_reference_content: str | None = None</code> parameter</p>
+</li>
+<li>
+<p>When present, append to the user message:</p>
+<pre><code>--- REFERENCED SUPPLEMENTARY MATERIAL ---
+The main text references the following supplementary items.
+Briefly weave their content into your explanation at the reference points.
+
+Example: if the text says "(Extended Data Fig. 6)", use the content below
+to enrich: "the authors show that the predicted expression..."
+
+Do NOT treat these as separate sections.
+{si_reference_content}
+</code></pre>
+</li>
+</ul>
+<p><strong>Calling pattern in <code>generate_lecture_audio()</code>:</strong></p>
+<pre class="language-python"><code class="language-python">si_index <span class="token operator">=</span> build_si_index<span class="token punctuation">(</span>si_content<span class="token punctuation">)</span>  <span class="token comment"># once</span>
+<span class="token comment"># per section:</span>
+relevant_si <span class="token operator">=</span> extract_relevant_si<span class="token punctuation">(</span>section_content<span class="token punctuation">,</span> si_index<span class="token punctuation">)</span>
+generate_and_validate_chunk<span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">,</span> si_reference_content<span class="token operator">=</span>relevant_si<span class="token punctuation">)</span>
+</code></pre>
+<p>This avoids reprocessing the entire SI for every section — only the referenced items are passed.</p>
+<h3 id="5-output-proportion-constraint--heavily-enforce-at-critique-stage"><a aria-hidden="true" class="anchor-heading icon-link" href="#5-output-proportion-constraint--heavily-enforce-at-critique-stage"></a>5. Output proportion constraint — heavily enforce at critique stage</h3>
+<p><strong>File:</strong> <code>swanki/audio/lecture.py</code></p>
+<ul>
+<li>
+<p>In the per-section validation (<code>generate_and_validate_chunk</code>), add a <strong>mandatory</strong> check to the critique prompt:</p>
+<pre><code>SI BALANCE CHECK (CRITICAL):
+The lecture MUST be primarily about the main paper content.
+At least 50% of the transcript must cover the main paper's own findings,
+arguments, and narrative. At most 50% should be SI-derived enrichment.
+
+If the section spends MORE time on SI/Extended Data details than the
+paper's own points, set done=False with feedback:
+"SI content dominates this section — reduce SI detail and focus on
+the main paper's argument."
+
+SI enrichment should be brief (1-3 sentences per reference), not
+exhaustive. The paper's narrative drives the lecture.
+</code></pre>
+</li>
+<li>
+<p>Add <code>si_balance</code> as a field on <code>LectureTranscriptFeedback</code> to track this explicitly</p>
+</li>
+<li>
+<p>If SI balance fails, the section is regenerated with stricter guidance</p>
+</li>
+</ul>
+<h3 id="6-si-handling-instructions-in-system-prompt"><a aria-hidden="true" class="anchor-heading icon-link" href="#6-si-handling-instructions-in-system-prompt"></a>6. SI-handling instructions in system prompt</h3>
+<p><strong>File:</strong> <code>.swanki_config/prompts/default.yaml</code> — add under <code>audio:</code></p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">lecture_si_instructions</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token punctuation">-</span>
+  <span class="token key atrule">SUPPLEMENTARY INFORMATION HANDLING</span><span class="token punctuation">:</span>
+  The input contains main paper content plus supplementary reference material.
+  <span class="token punctuation">-</span> Structure your lecture around the MAIN PAPER only
+  <span class="token punctuation">-</span> When the paper references SI (e.g.<span class="token punctuation">,</span> <span class="token string">"Extended Data Fig. 6"</span><span class="token punctuation">,</span> <span class="token string">"see Methods"</span><span class="token punctuation">,</span>
+    "Supplementary Table S1")<span class="token punctuation">,</span> briefly weave in the relevant SI detail at that
+    point — use the figure caption<span class="token punctuation">,</span> image summary<span class="token punctuation">,</span> or surrounding context
+  <span class="token punctuation">-</span> Do NOT give SI its own section or say "moving on to supplementary info"
+  <span class="token punctuation">-</span> <span class="token key atrule">SI methods</span><span class="token punctuation">:</span> mention briefly when explaining how a study was done
+  <span class="token punctuation">-</span> Keep SI enrichment ≤50% of the transcript — it supplements<span class="token punctuation">,</span> not replaces
+  <span class="token punctuation">-</span> The lecture should flow as one coherent narrative about the paper's findings
+</code></pre>
+<p><strong>File:</strong> <code>swanki/audio/lecture.py</code> — append to system prompt when <code>si_start_page</code> is set</p>
+<h3 id="open-question-chunk_by_headers-regex-brittleness"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-question-chunk_by_headers-regex-brittleness"></a>Open question: <code>chunk_by_headers()</code> regex brittleness</h3>
+<p>The current <code>chunk_by_headers()</code> regex (<code>^(#+)\s+([0-9.]+)</code>) only matches numbered headers like <code>## 1.2 Methods</code>. Many papers use unnumbered headers (<code>## Methods</code>, <code>## Data</code>). This means most content may end up in a single giant chunk.</p>
+<p><strong>Options</strong> (for follow-up or this PR):</p>
+<ul>
+<li>a) Broaden regex to also match unnumbered <code>## Headers</code></li>
+<li>b) LLM-based TOC generation — one call to outline the document structure, then chunk by that outline</li>
+<li>c) Leave as-is — for short main papers (4 pages), single-pass mode kicks in anyway</li>
+</ul>
+<p>Recommend (a) as a minimal fix in this PR, with (b) as a future enhancement.</p>
+<h3 id="7-length-control-refactor--replace-per-section-budgets-with-global-target--full-transcript-enforcement"><a aria-hidden="true" class="anchor-heading icon-link" href="#7-length-control-refactor--replace-per-section-budgets-with-global-target--full-transcript-enforcement"></a>7. Length control refactor — replace per-section budgets with global target + full-transcript enforcement</h3>
+<p><strong>File:</strong> <code>swanki/audio/lecture.py</code></p>
+<p><strong>Current broken approach</strong> (lines 512-583):</p>
+<ul>
+<li>Computes per-section word budgets proportional to section size</li>
+<li>Per-section critique enforces section-level budget (lines 225-246)</li>
+<li>Cumulative check (line 577) only logs a warning</li>
+<li>Result: papers with many small sections blow up because each section has a ~400-500 word minimum floor</li>
+</ul>
+<p><strong>New approach</strong>:</p>
+<ol>
+<li>
+<p><strong>Remove per-section word budgets entirely</strong> — don't pass <code>section_budget_words</code> / <code>section_max_words</code> to <code>generate_and_validate_chunk()</code></p>
+</li>
+<li>
+<p><strong>Set a global target as guidance in the system prompt</strong>, not per-section enforcement:</p>
+<pre><code>TARGET LENGTH: Aim for roughly 40-60% of the source manuscript length.
+Some sections will need more space (rich concepts, analogies) and some
+less (straightforward results). Let the content drive the length.
+</code></pre>
+</li>
+<li>
+<p><strong>Enforce at the full-transcript refinement stage</strong> (the <code>_refine_transcript()</code> loop that runs after all sections are generated):</p>
+<ul>
+<li>Compute <code>transcript_words / source_words</code> ratio</li>
+<li>If ratio > 0.7 (too long), add explicit length reduction feedback and regenerate</li>
+<li>If ratio &#x3C; 0.3 (too short), flag as potentially under-developed</li>
+</ul>
+</li>
+<li>
+<p><strong>Remove the per-section LENGTH CHECK from the critique prompt</strong> (lines 225-241) — keep all other quality checks (LaTeX, citations, lists, tone)</p>
+</li>
+<li>
+<p><strong>Keep the cumulative tracking</strong> for logging/visibility, but remove the warning-only behavior — instead, if cumulative words exceed tolerance after generating all sections, trigger the full-transcript refinement with length-specific feedback</p>
+</li>
+</ol>
+<p><strong>Why this is better</strong>:</p>
+<ul>
+<li>Sections can breathe — a concept that needs a rich analogy gets more space</li>
+<li>Short sections that are straightforward don't get inflated to meet minimum conversational length</li>
+<li>Length is enforced where it matters: the final transcript as a whole</li>
+<li>The LLM can make trade-offs across the lecture (compress methods, expand key findings)</li>
+</ul>
+<h2 id="known-issues--edge-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#known-issues--edge-cases"></a>Known Issues &#x26; Edge Cases</h2>
+<h3 id="cut-files--si-boundary-manual-path"><a aria-hidden="true" class="anchor-heading icon-link" href="#cut-files--si-boundary-manual-path"></a>Cut files ≠ SI boundary (manual path)</h3>
+<p>Examined <code>waldburgerActiveLearningEnables2025</code>: <code>_cut0</code> (9 pp, main text) + <code>_cut1</code> (6 pp) where <code>_cut1</code> contains BOTH main figures (Fig 1-5, pages 10-14) AND supplementary figures (Fig S1, page 15). The actual SI boundary is page 15, not page 10. <strong>The plan handles this correctly</strong> — the manual path requires the user to specify the correct <code>si_start_page</code> in <code>_meta.json</code>, not derive it from cut file page counts. Must document this clearly.</p>
+<h3 id="si-content-can-be-large--solved-by-indexed-extraction"><a aria-hidden="true" class="anchor-heading icon-link" href="#si-content-can-be-large--solved-by-indexed-extraction"></a>SI content can be large — solved by indexed extraction</h3>
+<p><code>avsecAdvancingRegulatoryVariant2026</code>: 14 pages of Extended Data/SI. The SI index + extraction approach (step 4) avoids reprocessing all 14 pages per section — only the specific referenced items are passed to each call.</p>
+<h3 id="image-summary-ordering-is-naturally-correct"><a aria-hidden="true" class="anchor-heading icon-link" href="#image-summary-ordering-is-naturally-correct"></a>Image summary ordering is naturally correct</h3>
+<p>The current image embedding code (lecture.py lines 398-425) iterates <code>image_idx</code> sequentially across files. When we split <code>markdown_files</code> into main then SI, processing main files first naturally assigns the right image summaries to each group because <code>image_idx</code> carries forward.</p>
+<h3 id="existing-papers-lack-_metajson"><a aria-hidden="true" class="anchor-heading icon-link" href="#existing-papers-lack-_metajson"></a>Existing papers lack <code>_meta.json</code></h3>
+<p>All current Swanki_Data papers have no <code>_meta.json</code>. The system degrades gracefully (<code>si_start_page = None</code> → today's behavior). Users can retroactively create <code>_meta.json</code> for existing papers to enable SI-aware re-generation.</p>
+<h3 id="proportion-constraint-is-soft-guidance"><a aria-hidden="true" class="anchor-heading icon-link" href="#proportion-constraint-is-soft-guidance"></a>Proportion constraint is soft guidance</h3>
+<p>The "≥50% main, ≤50% SI" rule is enforced via the critique prompt, not programmatically. The critique model may not perfectly distinguish main vs SI content in the output. This is acceptable — we want soft guidance, not strict enforcement.</p>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li>Run on a paper with SI (e.g., <code>ahlmann-eltze...</code>) — verify no false mid-lecture conclusions</li>
+<li>Check that "Extended Data Fig. X" references get brief enrichment from SI content</li>
+<li>Run on a paper without SI — verify identical behavior (regression)</li>
+<li>Check transcript proportion: ≥50% covers main paper findings</li>
+</ol>
+<h2 id="sequencing-note-see-plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#sequencing-note-see-plan-0"></a>Sequencing Note (see <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>)</h2>
+<p>This is <strong>step 4</strong> of the major refactor sequence.</p>
+<h3 id="adjustments-from-original-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#adjustments-from-original-plan"></a>Adjustments from original plan</h3>
+<ul>
+<li>All <code>.swanki_config/</code> references become <code>swanki/conf/</code> (config refactor completed in step 2)</li>
+<li>The <code>si_start_page</code> passthrough in <code>pipeline.py:process_full()</code> must account for the <code>mode=audio_only</code> branch (step 1) — lecture generation runs in both modes, so the passthrough must be outside the mode guard</li>
+<li>LLM calls in <code>lecture.py</code> still use instructor/OpenAI patterns (pydanticAI migration is step 5) — write new functions (<code>build_si_index</code>, <code>extract_relevant_si</code>) with the current call patterns</li>
+<li>New functions in <code>lecture.py</code> will be migrated to pydanticAI agents in step 5</li>
+</ul>
+<h3 id="quality-gates-for-this-step"><a aria-hidden="true" class="anchor-heading icon-link" href="#quality-gates-for-this-step"></a>Quality gates for this step</h3>
+<ul>
+<li>All new/modified code must pass <code>mypy --strict</code> on touched files</li>
+<li>Google-style docstrings on <code>build_si_index()</code>, <code>extract_relevant_si()</code>, and modified functions</li>
+<li>Frontmatter updated via <code>/update-py-notes</code> for touched <code>.py</code> files</li>
+<li>Unit tests for <code>build_si_index()</code> (regex parsing of SI content)</li>
+<li>Unit tests for <code>extract_relevant_si()</code> (reference pattern matching)</li>
+<li>Unit tests for length control changes (ratio computation, threshold behavior)</li>
+<li>Sphinx docs updated for new <code>si_start_page</code> config/metadata</li>
+<li><code>ruff check</code> and <code>ruff format</code> pass</li>
+</ul>
+<h2 id="key-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-files"></a>Key Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File</th><th>Change</th></tr></thead><tbody><tr><td><code>scripts/zotero_paper_import.py</code></td><td><code>PrepareResult.si_start_page</code>, write <code>_meta.json</code></td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>Read <code>_meta.json</code>, pass <code>si_start_page</code> to lecture gen</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>SI splitting + index, length control refactor, proportion constraint</td></tr><tr><td><code>swanki/models/cards.py</code></td><td>Add <code>si_balance</code> field to <code>LectureTranscriptFeedback</code></td></tr><tr><td><code>swanki/conf/prompts/default.yaml</code></td><td><code>lecture_si_instructions</code> prompt, updated length guidance</td></tr></tbody></table>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

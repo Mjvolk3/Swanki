@@ -1,0 +1,31 @@
+<h1 id="abs_clean_stale_chapters"><a aria-hidden="true" class="anchor-heading icon-link" href="#abs_clean_stale_chapters"></a>Abs_clean_stale_chapters</h1>
+<h2 id="20260422---initial-version"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260422---initial-version"></a>2026.04.22 - Initial version</h2>
+<p>ABS's library scan updates a book's <code>audioFiles</code> when the folder contents change, but leaves the <code>chapters</code> JSON untouched. For a Swanki paper that is re-uploaded with a newer <code>{timestamp}-{hash}</code> filename, the scan produces one current audio file alongside stale chapter entries pointing at the old (now-deleted) filenames — Prologue then shows phantom chapters. The cron pipeline had no way to recover; deleting files with <code>rm</code> did not fix it.</p>
+<p>This script is the cleanup. After each refresh cycle it:</p>
+<ul>
+<li>Queries the ABS SQLite DB for every book whose <code>chapters</code> is non-empty.</li>
+<li>Computes the set of current audio-file stems (filename without extension) from the book's <code>audioFiles</code> JSON.</li>
+<li>Compares each chapter <code>title</code> against that set. ABS names chapter titles after file stems, so a stem no longer present in <code>audioFiles</code> is a definitive signal that the chapter is stale.</li>
+<li>POSTs <code>{"chapters": []}</code> to <code>/api/items/:id/chapters</code> for each stale book. Using the API (not a direct SQLite write) ensures ABS's in-memory state updates atomically — no server restart required.</li>
+</ul>
+<p>The subset check is tolerant of books with multiple intentional tracks: as long as every chapter title matches a current file stem, nothing is cleared. It triggers only when at least one chapter references a filename that no longer exists on disk.</p>
+<h2 id="20260430---allow-prefix-match-for-cleaned-chapter-titles"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260430---allow-prefix-match-for-cleaned-chapter-titles"></a>2026.04.30 - Allow prefix-match for cleaned chapter titles</h2>
+<p>Manually-set chapter titles like <code>hammingArtDoingScience2020_01_orientation</code> (where the swanki <code>-{type}-&#x3C;ts>-&#x3C;hash></code> suffix has been stripped for readability in audiobook clients) were being clobbered on every cron cycle. The strict <code>chapter_titles.issubset(current_stems)</code> check did not consider that the underlying file is named <code>hammingArtDoingScience2020_01_orientation-lecture-20260428T1135-ff0567a</code> with the suffix appended — so the cleaned title fails the equality test and the whole chapters array gets cleared.</p>
+<p>Replaced the subset check with a per-title <code>_valid</code> predicate that accepts either:</p>
+<ul>
+<li>exact stem match (legacy filename-derived titles), <strong>or</strong></li>
+<li>prefix-followed-by-<code>-</code> match (so <code>&#x3C;title>-&#x3C;anything></code> matches a current stem).</li>
+</ul>
+<p>Either form keeps the chapter alive. The "followed by <code>-</code>" anchor is important: bare prefix would also match unrelated keys (e.g. <code>hammingArtDoingScience2020_01</code> matching <code>hammingArtDoingScience2020_01_orientation</code>), which the suffix delimiter prevents.</p>
+<p>Net effect: human-readable chapter titles survive cron cycles; the script still wipes truly stale chapter arrays where titles point at deleted files.</p>
+<h2 id="20260609---absorbed-into-swankiabschapterspy-script-deleted"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---absorbed-into-swankiabschapterspy-script-deleted"></a>2026.06.09 - Absorbed into swanki/abs/chapters.py; script deleted</h2>
+<p>Merged with the retitle pass into <a href="/Dendron-Template/notes/46f4r51t6nhtefjiadck0qp">Chapters</a>
+(<a href="/Dendron-Template/notes/igujo963toc5s6pt8a0q454">9</a>). The exact-or-prefix stale rule and
+the API-write requirement documented here carry over unchanged; the new
+per-item <code>fix_item_chapters</code> extends the same rules to the targeted refresh.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/46f4r51t6nhtefjiadck0qp">Chapters</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

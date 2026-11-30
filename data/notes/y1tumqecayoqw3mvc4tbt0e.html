@@ -1,0 +1,331 @@
+<h1 id="19"><a aria-hidden="true" class="anchor-heading icon-link" href="#19"></a>19</h1>
+<p>Plan: Transition OCR to MinerU (Dual-Path with Mathpix)</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Swanki's OCR layer is currently Mathpix-only. The live path is <code>Pipeline.convert_to_markdown()</code> (<code>swanki/pipeline/pipeline.py:594-659</code>), which splits the PDF into per-page PDFs (<code>pdf-singles/page-N.pdf</code>) and shells out <code>mpx convert</code> once per page via <code>os.system</code>, producing <code>md-singles/page-N.md</code>. Mathpix is a paid cloud service (<code>$0.01-0.05</code>/page) and emits inconsistent markdown (CDN image URLs vs LaTeX <code>\includegraphics</code> blocks -- see <code>swanki/processing/markdown_cleaner.py</code> 2026-01-17 note), which forces downstream cleanup branching and audio-layer scrubbing (<code>swanki/audio/_common.py</code> LATEX prompt, <code>swanki/audio/reading.py</code> "mathpix link" ban).</p>
+<p>We want to add MinerU as a second, GPU-local, zero-cost OCR backend while keeping Mathpix available, because Mathpix remains superior for handwriting (relevant to Bishop-style handwritten worked-solution PDFs in solution-manual mode). MinerU emits local relative image paths (no CDN), which removes a class of downstream artifacts. The sibling project iBioFoundry-AI already runs MinerU 2.x in production; its <code>ibiofoundry_ai/tools/_ocr_backend.py</code> and <code>ibiofoundry_ai/_runners/run_mineru.py</code> are the reference implementation we adapt here.</p>
+<p>No related GitHub issues exist; all prior planning lives in <code>notes/plan.open-source-pipeline-mineru-ocr-gemma-4-llm.2026.04.15.md</code> (broader Mathpix+OpenAI replacement; its <code>magic_pdf</code> API references are STALE -- MinerU 2.x uses <code>from mineru.cli.common import do_parse</code>). This plan supersedes that note's OCR section, scoped to OCR-only and dual-path.</p>
+<h2 id="operator-directives-from-2026-05-21"><a aria-hidden="true" class="anchor-heading icon-link" href="#operator-directives-from-2026-05-21"></a>Operator Directives (from 2026-05-21)</h2>
+<ol>
+<li><strong>OCR fresh every time.</strong> Do NOT port iBioFoundry-AI's <code>md_is_fresh</code> idempotency short-circuit (<code>_ocr_backend.py:204</code>). The MinerU path re-OCRs on every run until MinerU output proves stable and consistent. Matches current Mathpix behavior.</li>
+<li><strong>Free one GPU for MinerU.</strong> gilahyper has 4x RTX 6000 Ada; all four are pinned by Fish Speech docker containers (<code>device=0..3</code> -> ports <code>8080..8083</code>). Stop the <code>device=3</code>/<code>8083</code> container and pin MinerU to GPU 3 via <code>CUDA_VISIBLE_DEVICES=3</code>. Swanki's Fish discovery (<code>swanki/audio/_common.py:593</code>) must stop assuming 4 servers.</li>
+<li><strong>Track the dependency in pyproject + env.</strong> MinerU 2.x supports Python 3.13 on Linux, but <code>mineru[pipeline]</code> drags torch+torchvision+paddleocr (multi-GB). Swanki publishes to PyPI (<code>upload_to_pypi = true</code>), so MinerU MUST NOT enter core <code>dependencies</code>. It goes in an isolated <code>swanki-mineru</code> conda env (Python 3.11, mirroring iBioFoundry-AI) invoked via subprocess, plus an optional-dependencies marker for discoverability.</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><strong>Dual-path via a <code>models.ocr.provider</code> switch</strong>, mirroring the existing TTS provider switch (<code>pipeline.py:1999-2057</code>, which branches <code>if tts_provider == "fish_speech"</code>). No Protocol/factory machinery -- Swanki's convention is string-branch dispatch on a config key. A new <code>ocr:</code> subtree is added to <code>swanki/conf/models/*.yaml</code> alongside <code>llm:</code> and <code>tts:</code>. Default <code>provider: mathpix</code> so existing behavior is preserved; MinerU is opt-in.</p>
+<p><strong>Isolated env + subprocess for MinerU.</strong> MinerU runs under <code>~/opt/miniconda3/envs/swanki-mineru/bin/python</code> (Python 3.11, torch&#x3C;2.11). Swanki (Python 3.13) invokes it through a thin stdlib-only runner <code>scripts/run_mineru_swanki.py</code> (adapted from iBioFoundry-AI's <code>run_mineru.py</code>). The subprocess boundary cleanly solves three problems at once: CUDA-runtime isolation, GPU pinning (<code>CUDA_VISIBLE_DEVICES=3</code>), and the HF_HOME-before-import ordering gotcha (MinerU reads the HF cache path at import time).</p>
+<p><strong>Preserve the <code>md-singles/page-N.md</code> contract.</strong> Page-level markdown is load-bearing downstream (section_classifier page labels, segmenter page-offset map, problem_set partitioner, per-page image-card placement at <code>pipeline.py:382-393</code>). MinerU emits ONE flat <code>&#x3C;stem>.md</code> plus <code>&#x3C;stem>_content_list.json</code> (block-level reading order, each block carrying a <code>page_idx</code>). The MinerU path OCRs the whole original PDF once (one model load, fast) then splits the output into <code>md-singles/page-N.md</code> by grouping <code>content_list.json</code> blocks on <code>page_idx</code>. This keeps every downstream consumer unchanged.</p>
+<p><strong>Why whole-PDF, not per-page, for MinerU.</strong> Feeding the already-split <code>pdf-singles/page-N.pdf</code> to MinerU one-at-a-time would reload the model per page (seconds each) -- prohibitively slow. Mathpix per-page is cheap because it is a network call; MinerU per-page is not. So the MinerU branch ignores the <code>pages</code> argument and consumes the original PDF.</p>
+<h2 id="file-specifications"><a aria-hidden="true" class="anchor-heading icon-link" href="#file-specifications"></a>File Specifications</h2>
+<p>Implementation order respects dependencies: runner script -> ocr package -> pipeline wiring -> config -> deps/env -> GPU helper -> tests.</p>
+<h3 id="scriptsrun_mineru_swankipy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#scriptsrun_mineru_swankipy-new"></a><code>scripts/run_mineru_swanki.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Stdlib-only MinerU worker, run under the <code>swanki-mineru</code> conda env. Adapted from <code>/home/michaelvolk/Documents/projects/iBioFoundry-AI/ibiofoundry_ai/_runners/run_mineru.py</code>. Lives outside the <code>swanki</code> package so it imports cleanly under Python 3.11 without pulling swanki (Python 3.13) deps.
+<strong>Depends on:</strong> only stdlib (<code>argparse</code>, <code>os</code>, <code>shutil</code>, <code>sys</code>, <code>json</code>, <code>pathlib</code>) + MinerU (deferred import).</p>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>_parse_args() -> argparse.Namespace</code> -- args: <code>--pdf-path</code> (required Path), <code>--out-dir</code> (required Path), <code>--backend</code> (default <code>pipeline</code>, choices <code>pipeline|vlm-auto-engine|hybrid-auto-engine</code>), <code>--lang</code> (default <code>en</code>), <code>--method</code> (default <code>auto</code>, choices <code>auto|txt|ocr</code>).</li>
+<li><code>_ensure_hf_home() -> None</code> -- if <code>HF_HOME</code> set, mkdir and return; else derive from <code>SWANKI_DATA</code> env (<code>$SWANKI_DATA/models/mineru/hf_cache</code>); if neither, print error to stderr and <code>sys.exit(4)</code>. (iBioFoundry-AI keys off <code>DATA_ROOT</code>; Swanki uses <code>SWANKI_DATA</code>.)</li>
+<li><code>_find_first(root, name) -> Path | None</code> -- <code>root.rglob(name)</code> first match.</li>
+<li><code>main() -> int</code> -- resolve pdf-path/out-dir; if PDF missing return 2; mkdir out-dir; <code>_ensure_hf_home()</code>; <strong>then</strong> <code>from mineru.cli.common import do_parse</code> (deferred, after HF_HOME); run <code>do_parse(output_dir=str(scratch), pdf_file_names=[stem], pdf_bytes_list=[pdf_bytes], p_lang_list=[lang], backend=backend, parse_method=method)</code>; locate <code>{stem}.md</code> under scratch; if none return 3; flatten <code>{stem}.md</code>, <code>{stem}_content_list.json</code>, <code>{stem}_middle.json</code>, <code>images/</code> -> <code>out-dir/{stem}.md</code>, <code>out-dir/{stem}_content_list.json</code>, <code>out-dir/{stem}_middle.json</code>, <code>out-dir/{stem}_images/</code>; rmtree scratch; print <code>OK:</code> and return 0.</li>
+</ul>
+<p><strong>Skeleton:</strong> clone <code>run_mineru.py:35-171</code> verbatim with two changes: (a) <code>_ensure_hf_home</code> reads <code>SWANKI_DATA</code> not <code>DATA_ROOT</code>; (b) drop the slurm-marker docstring references. Keep the deferred <code># noqa: E402, I001, PLC0415</code> import comment explaining the HF_HOME ordering.</p>
+<p><strong>Exit-code contract (consumed by <code>swanki/ocr/mineru.py</code>):</strong> 0 ok, 2 PDF missing, 3 no md produced, 4 HF_HOME underivable.</p>
+<h3 id="swankiocr__init__py-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiocr__init__py-new"></a><code>swanki/ocr/__init__.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> OCR provider dispatch. Single public entry the pipeline calls.
+<strong>Depends on:</strong> <code>swanki.ocr.mathpix</code>, <code>swanki.ocr.mineru</code>.</p>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>convert_to_markdown(provider: str, *, pages: list[Path], pdf_path: Path, output_base: Path, ocr_config: dict) -> list[Path]</code>
+<ul>
+<li><code>if provider == "mathpix": return convert_pages_mathpix(pages, output_base)</code></li>
+<li><code>if provider == "mineru": return convert_pdf_mineru(pdf_path, output_base, ocr_config)</code></li>
+<li>else <code>raise ValueError(f"Unknown OCR provider {provider!r}; use 'mathpix' or 'mineru'")</code></li>
+</ul>
+</li>
+</ul>
+<p><strong>Skeleton:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token triple-quoted-string string">"""
+swanki/ocr/__init__.py
+[[swanki.ocr]]
+&#x3C;https://github.com/Mjvolk3/Swanki/tree/main/swanki/ocr/__init__.py>
+Test file: tests/test_ocr_dispatch.py
+
+OCR provider dispatch (mathpix | mineru) returning per-page markdown paths.
+"""</span>
+<span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>ocr<span class="token punctuation">.</span>mathpix <span class="token keyword">import</span> convert_pages_mathpix
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>ocr<span class="token punctuation">.</span>mineru <span class="token keyword">import</span> convert_pdf_mineru
+
+__all__ <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string">"convert_to_markdown"</span><span class="token punctuation">,</span> <span class="token string">"convert_pages_mathpix"</span><span class="token punctuation">,</span> <span class="token string">"convert_pdf_mineru"</span><span class="token punctuation">]</span>
+
+<span class="token keyword">def</span> <span class="token function">convert_to_markdown</span><span class="token punctuation">(</span>provider<span class="token punctuation">,</span> <span class="token operator">*</span><span class="token punctuation">,</span> pages<span class="token punctuation">,</span> pdf_path<span class="token punctuation">,</span> output_base<span class="token punctuation">,</span> ocr_config<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">if</span> provider <span class="token operator">==</span> <span class="token string">"mathpix"</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> convert_pages_mathpix<span class="token punctuation">(</span>pages<span class="token punctuation">,</span> output_base<span class="token punctuation">)</span>
+    <span class="token keyword">if</span> provider <span class="token operator">==</span> <span class="token string">"mineru"</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> convert_pdf_mineru<span class="token punctuation">(</span>pdf_path<span class="token punctuation">,</span> output_base<span class="token punctuation">,</span> ocr_config<span class="token punctuation">)</span>
+    <span class="token keyword">raise</span> ValueError<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Unknown OCR provider </span><span class="token interpolation"><span class="token punctuation">{</span>provider<span class="token conversion-option punctuation">!r</span><span class="token punctuation">}</span></span><span class="token string">; use 'mathpix' or 'mineru'"</span></span><span class="token punctuation">)</span>
+</code></pre>
+<h3 id="swankiocrmathpixpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiocrmathpixpy-new"></a><code>swanki/ocr/mathpix.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Mathpix per-page OCR, extracted verbatim from <code>pipeline.py:620-659</code>.
+<strong>Depends on:</strong> stdlib <code>subprocess</code>; <code>_natural_sort_key</code> -- <strong>import from <code>swanki.processing.markdown_cleaner</code></strong> (its true definition site), NOT from <code>swanki.pipeline.pipeline</code> (which only re-imports it at line 54). Importing from <code>pipeline.py</code> would load the heavy pipeline module and create a circular import, because <code>pipeline.convert_to_markdown</code> does <code>from ..ocr import ...</code>. (Critic finding 1.)</p>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>convert_pages_mathpix(pages: list[Path], output_base: Path) -> list[Path]</code>
+<ul>
+<li>mkdir <code>output_base / "md-singles"</code>.</li>
+<li>for each <code>page_pdf</code>: <code>md_path = md_singles_dir / (page_pdf.stem + ".md")</code>; run <code>proc = subprocess.run(["script", "-qc", f"mpx convert '{page_pdf}' '{md_path}'", "/dev/null"], capture_output=True, text=True, timeout=300)</code>. (Upgrade from current <code>os.system</code>: the <code>script -qc</code> pseudo-TTY wrap matches CLAUDE.md's documented Mathpix TTY requirement and iBioFoundry-AI <code>_ocr_backend.py:108</code>, and lets us capture stderr.)</li>
+<li><strong>Success check uses <code>proc.returncode == 0</code> (a real exit code), NOT <code>os.system</code>'s shift-encoded return.</strong> Keep on success when <code>proc.returncode == 0 and md_path.exists() and md_path.stat().st_size > 0</code>; on failure log <code>proc.stderr[-500:]</code> and continue.</li>
+<li><code>raise RuntimeError("Failed to convert any PDF pages to markdown.")</code> if none.</li>
+<li><code>return sorted(markdown_files, key=_natural_sort_key)</code>.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Edge case:</strong> behavior must be byte-for-byte equivalent to the current loop so existing pipelines are unaffected when <code>provider=mathpix</code>.</p>
+<h3 id="swankiocrminerupy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiocrminerupy-new"></a><code>swanki/ocr/mineru.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Run the MinerU subprocess on the whole PDF, then split flat output into <code>md-singles/page-N.md</code>.
+<strong>Depends on:</strong> stdlib <code>subprocess</code>, <code>os</code>, <code>json</code>, <code>shutil</code>, <code>logging</code>, <code>pathlib</code>, <code>typing.Any</code>; <code>PyPDF2</code> (already a core dep, for authoritative page count); <code>_natural_sort_key</code> from <strong><code>swanki.processing.markdown_cleaner</code></strong> (same circular-import fix as mathpix.py).</p>
+<p><strong>Functions:</strong></p>
+<ul>
+<li>
+<p><code>convert_pdf_mineru(pdf_path: Path | None, output_base: Path, ocr_config: dict[str, Any]) -> list[Path]</code>
+0. <strong>Guard (Critic finding / edge case 8):</strong> <code>if pdf_path is None: raise RuntimeError("MinerU OCR requires the source PDF path; process_full did not set source_pdf_path.")</code></p>
+<ol>
+<li><code>raw_dir = output_base / "mineru-raw"</code>; if it exists <code>shutil.rmtree</code> it (Directive 1: never reuse stale OCR), then mkdir.</li>
+<li>Build env: copy <code>os.environ</code>, set <code>CUDA_VISIBLE_DEVICES = str(ocr_config.get("cuda_visible_devices", "3"))</code>, <code>HF_HOME = &#x3C;resolved hf_home></code> (see step 2a), <code>MINERU_MODEL_SOURCE = "huggingface"</code>, <code>MINERU_DEVICE_MODE = ocr_config.get("device_mode", "cuda")</code>.
+2a. <strong>Lazy HF_HOME resolution (Critic finding 3 / 4):</strong> do NOT read an <code>${oc.env:...}</code>-interpolated yaml value. Resolve here: <code>hf_home = ocr_config.get("hf_home") or (os.getenv("SWANKI_DATA", "") + "/models/mineru/hf_cache")</code>; expand <code>~</code>/vars; if it resolves empty, <code>raise RuntimeError("Set SWANKI_DATA or models.ocr.hf_home for MinerU")</code>. This keeps the SWANKI_DATA dependency on the MinerU path only, never on the default Mathpix path.</li>
+<li><code>python_bin = os.path.expanduser(ocr_config.get("python_bin", "~/opt/miniconda3/envs/swanki-mineru/bin/python"))</code>; <code>runner = str(Path(__file__).resolve().parents[2] / ocr_config.get("runner", "scripts/run_mineru_swanki.py"))</code> (parents[2] = repo root: <code>swanki/ocr/mineru.py</code> -> <code>swanki/ocr</code> -> <code>swanki</code> -> root; correct in worktrees too).</li>
+<li><code>cmd = [python_bin, runner, "--pdf-path", str(pdf_path), "--out-dir", str(raw_dir), "--backend", ocr_config.get("backend", "pipeline"), "--lang", ocr_config.get("lang", "en"), "--method", ocr_config.get("method", "auto")]</code>.</li>
+<li><code>proc = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=ocr_config.get("timeout", 3600))</code>; <code>if proc.returncode != 0: raise RuntimeError(f"MinerU failed (exit {proc.returncode}): {proc.stderr[-2000:]}")</code>.</li>
+<li><code>stem = pdf_path.stem</code>; <code>content_list = raw_dir / f"{stem}_content_list.json"</code>.</li>
+<li><code>num_pages = len(PdfReader(str(pdf_path)).pages)</code> -- authoritative page count for empty-page backfill (step in splitter).</li>
+<li><code>page_files = split_content_list_to_pages(content_list, raw_dir, output_base, num_pages)</code>.</li>
+<li><code>return sorted(page_files, key=_natural_sort_key)</code>.</li>
+</ol>
+</li>
+<li>
+<p><code>split_content_list_to_pages(content_list_path: Path, raw_dir: Path, output_base: Path, num_pages: int) -> list[Path]</code></p>
+<ul>
+<li><code>md_singles_dir = output_base / "md-singles"</code>; <code>images_dir = output_base / "images"</code>; mkdir both. <strong>Images go to <code>output_base/images/</code> NOT <code>md-singles/</code> (Critic finding: completeness).</strong> <code>image_processor.py:209-215</code> resolves local image refs against <code>clean_md_singles_dir.parent/url</code> and <code>output_base/url</code>; with the ref written as <code>images/&#x3C;name></code> and the file at <code>output_base/images/&#x3C;name></code>, candidate <code>output_base/url</code> matches.</li>
+<li><code>blocks = json.loads(content_list_path.read_text())</code> -- a flat list, each block carries <code>type</code> and <code>page_idx</code> (0-based int). <strong>Documented MinerU 2.x pipeline-backend schema</strong> (from opendatalab.github.io/MinerU output_files reference, confirmed 2026-05-21):
+<ul>
+<li><code>text</code> -- fields <code>text</code>, optional <code>text_level</code> (present ONLY on headings: 1, 2, ...), <code>page_idx</code>. There is NO separate <code>"title"</code> type in the pipeline backend; headings are <code>type:"text"</code> + <code>text_level</code>.</li>
+<li><code>equation</code> -- fields <code>text</code> (already <code>$$...$$</code>), <code>text_format</code>, <code>img_path</code>, <code>page_idx</code>.</li>
+<li><code>image</code> -- fields <code>img_path</code>, <code>image_caption</code> (a LIST), <code>image_footnote</code>, <code>page_idx</code>. (Note: <code>image_caption</code>, not <code>img_caption</code>.)</li>
+<li><code>table</code> -- fields <code>img_path</code>, <code>table_caption</code> (list), <code>table_footnote</code>, <code>table_body</code> (HTML), <code>page_idx</code>.</li>
+<li>Noise types to SKIP: <code>header</code>, <code>footer</code>, <code>page_number</code>, <code>page_footnote</code>, <code>aside_text</code> (running heads / pagination -- not card content).</li>
+</ul>
+</li>
+<li>group blocks by <code>page_idx</code>; for each page render markdown in list order:
+<ul>
+<li><code>text</code> with <code>text_level</code> -> <code>"#" * int(block["text_level"]) + " " + block["text"]</code></li>
+<li><code>text</code> without <code>text_level</code> -> <code>block["text"]</code></li>
+<li><code>equation</code> -> <code>block["text"]</code></li>
+<li><code>image</code> -> copy <code>raw_dir / block["img_path"]</code> to <code>images_dir / Path(block["img_path"]).name</code>, emit <code>![](images/&#x3C;name>)</code> (optionally append <code>image_caption</code> joined)</li>
+<li><code>table</code> -> emit <code>table_body</code> (HTML passes through; the LLM card stage handles it), optionally prefixed by joined <code>table_caption</code></li>
+<li>skip noise types listed above</li>
+</ul>
+</li>
+<li><strong>Capture a real <code>content_list.json</code> during implementation to confirm the schema</strong> (run MinerU once on a sample PDF after env setup), but the documented schema above is sufficient to author the splitter and a hand-built unit fixture without blocking on the live run.</li>
+<li><strong>Empty-page backfill (Critic finding: page-index invariant is load-bearing).</strong> Emit <code>md_singles_dir / f"page-{n}.md"</code> for EVERY <code>n</code> in <code>1..num_pages</code>, writing an empty (or image-only) file for pages with no blocks. <code>section_classifier.py</code> indexes <code>clean_md_files[page_idx]</code> and <code>pipeline.py:383</code> aligns <code>image_summaries[page_idx]</code> positionally, so the per-page file count MUST equal <code>split_pdf</code>'s page count, contiguous, natural-sortable. A missing page desyncs every later page.</li>
+<li>return list of all written page paths.</li>
+</ul>
+</li>
+</ul>
+<p><strong>Skeleton:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> typing <span class="token keyword">import</span> Any
+<span class="token keyword">from</span> PyPDF2 <span class="token keyword">import</span> PdfReader
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>processing<span class="token punctuation">.</span>markdown_cleaner import_natural_sort_key
+
+<span class="token keyword">def</span> <span class="token function">convert_pdf_mineru</span><span class="token punctuation">(</span>pdf_path<span class="token punctuation">,</span> output_base<span class="token punctuation">,</span> ocr_config<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">if</span> pdf_path <span class="token keyword">is</span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        <span class="token keyword">raise</span> RuntimeError<span class="token punctuation">(</span><span class="token string">"MinerU OCR requires source_pdf_path (unset on resume)."</span><span class="token punctuation">)</span>
+    raw_dir <span class="token operator">=</span> output_base <span class="token operator">/</span> <span class="token string">"mineru-raw"</span>
+    <span class="token keyword">if</span> raw_dir<span class="token punctuation">.</span>exists<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        shutil<span class="token punctuation">.</span>rmtree<span class="token punctuation">(</span>raw_dir<span class="token punctuation">)</span>          <span class="token comment"># Directive 1: never reuse stale OCR</span>
+    raw_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>parents<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+    hf_home <span class="token operator">=</span> ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"hf_home"</span><span class="token punctuation">)</span> <span class="token keyword">or</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>os<span class="token punctuation">.</span>getenv<span class="token punctuation">(</span><span class="token string">'SWANKI_DATA'</span><span class="token punctuation">,</span> <span class="token string">''</span><span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">/models/mineru/hf_cache"</span></span>
+    hf_home <span class="token operator">=</span> os<span class="token punctuation">.</span>path<span class="token punctuation">.</span>expandvars<span class="token punctuation">(</span>os<span class="token punctuation">.</span>path<span class="token punctuation">.</span>expanduser<span class="token punctuation">(</span>hf_home<span class="token punctuation">)</span><span class="token punctuation">)</span>
+    <span class="token keyword">if</span> <span class="token keyword">not</span> os<span class="token punctuation">.</span>getenv<span class="token punctuation">(</span><span class="token string">"SWANKI_DATA"</span><span class="token punctuation">)</span> <span class="token keyword">and</span> <span class="token keyword">not</span> ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"hf_home"</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token keyword">raise</span> RuntimeError<span class="token punctuation">(</span><span class="token string">"Set SWANKI_DATA or models.ocr.hf_home for MinerU"</span><span class="token punctuation">)</span>
+    env <span class="token operator">=</span> os<span class="token punctuation">.</span>environ<span class="token punctuation">.</span>copy<span class="token punctuation">(</span><span class="token punctuation">)</span>
+    env<span class="token punctuation">.</span>update<span class="token punctuation">(</span><span class="token punctuation">{</span>
+        <span class="token string">"CUDA_VISIBLE_DEVICES"</span><span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">(</span>ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"cuda_visible_devices"</span><span class="token punctuation">,</span> <span class="token string">"3"</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+        <span class="token string">"HF_HOME"</span><span class="token punctuation">:</span> hf_home<span class="token punctuation">,</span>
+        <span class="token string">"MINERU_MODEL_SOURCE"</span><span class="token punctuation">:</span> <span class="token string">"huggingface"</span><span class="token punctuation">,</span>
+        <span class="token string">"MINERU_DEVICE_MODE"</span><span class="token punctuation">:</span> ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"device_mode"</span><span class="token punctuation">,</span> <span class="token string">"cuda"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    <span class="token punctuation">}</span><span class="token punctuation">)</span>
+    python_bin <span class="token operator">=</span> os<span class="token punctuation">.</span>path<span class="token punctuation">.</span>expanduser<span class="token punctuation">(</span>ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"python_bin"</span><span class="token punctuation">,</span> <span class="token string">"~/opt/miniconda3/envs/swanki-mineru/bin/python"</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    runner <span class="token operator">=</span> <span class="token builtin">str</span><span class="token punctuation">(</span>Path<span class="token punctuation">(</span>__file__<span class="token punctuation">)</span><span class="token punctuation">.</span>resolve<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">.</span>parents<span class="token punctuation">[</span><span class="token number">2</span><span class="token punctuation">]</span> <span class="token operator">/</span> ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"runner"</span><span class="token punctuation">,</span> <span class="token string">"scripts/run_mineru_swanki.py"</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    cmd <span class="token operator">=</span> <span class="token punctuation">[</span>python_bin<span class="token punctuation">,</span> runner<span class="token punctuation">,</span> <span class="token string">"--pdf-path"</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">(</span>pdf_path<span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token string">"--out-dir"</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">(</span>raw_dir<span class="token punctuation">)</span><span class="token punctuation">,</span>
+           <span class="token string">"--backend"</span><span class="token punctuation">,</span> ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"backend"</span><span class="token punctuation">,</span> <span class="token string">"pipeline"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+           <span class="token string">"--lang"</span><span class="token punctuation">,</span> ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"lang"</span><span class="token punctuation">,</span> <span class="token string">"en"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+           <span class="token string">"--method"</span><span class="token punctuation">,</span> ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"method"</span><span class="token punctuation">,</span> <span class="token string">"auto"</span><span class="token punctuation">)</span><span class="token punctuation">]</span>
+    proc <span class="token operator">=</span> subprocess<span class="token punctuation">.</span>run<span class="token punctuation">(</span>cmd<span class="token punctuation">,</span> env<span class="token operator">=</span>env<span class="token punctuation">,</span> capture_output<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> text<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span>
+                          timeout<span class="token operator">=</span>ocr_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"timeout"</span><span class="token punctuation">,</span> <span class="token number">3600</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    <span class="token keyword">if</span> proc<span class="token punctuation">.</span>returncode <span class="token operator">!=</span> <span class="token number">0</span><span class="token punctuation">:</span>
+        <span class="token keyword">raise</span> RuntimeError<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"MinerU failed (exit </span><span class="token interpolation"><span class="token punctuation">{</span>proc<span class="token punctuation">.</span>returncode<span class="token punctuation">}</span></span><span class="token string">): </span><span class="token interpolation"><span class="token punctuation">{</span>proc<span class="token punctuation">.</span>stderr<span class="token punctuation">[</span><span class="token operator">-</span><span class="token number">2000</span><span class="token punctuation">:</span><span class="token format-spec">]</span><span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+    stem <span class="token operator">=</span> pdf_path<span class="token punctuation">.</span>stem
+    num_pages <span class="token operator">=</span> <span class="token builtin">len</span><span class="token punctuation">(</span>PdfReader<span class="token punctuation">(</span><span class="token builtin">str</span><span class="token punctuation">(</span>pdf_path<span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">.</span>pages<span class="token punctuation">)</span>
+    pages <span class="token operator">=</span> split_content_list_to_pages<span class="token punctuation">(</span>
+        raw_dir <span class="token operator">/</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>stem<span class="token punctuation">}</span></span><span class="token string">_content_list.json"</span></span><span class="token punctuation">,</span> raw_dir<span class="token punctuation">,</span> output_base<span class="token punctuation">,</span> num_pages<span class="token punctuation">)</span>
+    <span class="token keyword">return</span> <span class="token builtin">sorted</span><span class="token punctuation">(</span>pages<span class="token punctuation">,</span> key<span class="token operator">=</span>_natural_sort_key<span class="token punctuation">)</span>
+</code></pre>
+<h3 id="swankipipelinepipelinepy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankipipelinepipelinepy-modify"></a><code>swanki/pipeline/pipeline.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> <code>process_full()</code> (line 153) calls <code>self.convert_to_markdown(pages)</code> at line 254. <code>convert_to_markdown()</code> (594-659) is the Mathpix per-page loop. TTS provider switch at 1999-2057 is the dispatch template. Fish discovery imported at 2098-2102.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li><strong>Store source PDF.</strong> In <code>process_full</code>, after <code>self.output_base</code> is set and before the split (~line 248), add <code>self.source_pdf_path = pdf_path</code>. The MinerU branch needs the original PDF (the <code>pages</code> arg is per-page splits it ignores).</li>
+<li><strong>Rewrite <code>convert_to_markdown</code> body (620-659) to dispatch:</strong>
+<ul>
+<li><code>ocr_cfg = self.config.get("models", {}).get("models", {}).get("ocr", {})</code> -- the doubled <code>models</code> key is correct (Hydra group nesting; confirmed at <code>pipeline.py:1995</code>).</li>
+<li><strong><code>self.config</code> is already a plain dict here</strong>, not a DictConfig: <code>swanki/__main__.py:30</code> does <code>OmegaConf.to_container(cfg, resolve=True)</code> before <code>Pipeline(config)</code>. So <code>ocr_cfg</code> is a plain dict and needs no conversion. (The TTS <code>_sub</code> helper at 2008-2018 only keeps a defensive <code>isinstance(node, DictConfig)</code> check that falls through for dicts -- harmless to mirror, but not required here.)</li>
+<li><code>provider = ocr_cfg.get("provider", "mathpix")</code></li>
+<li><code>from ..ocr import convert_to_markdown as _ocr_convert</code> (deferred import inside the method -- avoids the cycle on the pipeline side)</li>
+<li><code>return _ocr_convert(provider, pages=pages, pdf_path=getattr(self, "source_pdf_path", None), output_base=self.output_base, ocr_config=ocr_cfg)</code></li>
+<li>keep the method docstring but update "Uses Mathpix" -> "Dispatches to the configured OCR provider (mathpix | mineru)".</li>
+</ul>
+</li>
+<li><strong>Do NOT change</strong> the <code>process_full</code> call site at 254 (signature unchanged).</li>
+</ol>
+<h3 id="swankiaudio_commonpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudio_commonpy-modify"></a><code>swanki/audio/_common.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> <code>_FISH_SPEECH_PORTS = [8080, 8081, 8082, 8083]</code> (line 593). Discovery (604-638) probes each port, skips dead ones via try/except, caches, re-probes only while <code>len(healthy) &#x3C; len(_FISH_SPEECH_PORTS)</code>.</p>
+<p><strong>Changes (Directive 2):</strong></p>
+<ol>
+<li>Make the port list env-overridable so freeing GPU 3 doesn't cause perpetual re-probing of a permanently-dead 8083:
+<code>_FISH_SPEECH_PORTS = [int(p) for p in os.getenv("SWANKI_FISH_PORTS", "8080,8081,8082").split(",")]</code>
+Default drops 8083 (GPU 3 reserved for MinerU). Confirm <code>os</code> is imported in this module (add if missing).</li>
+<li>No other change needed -- discovery already tolerates missing ports.</li>
+</ol>
+<h3 id="swankiconfmodelsdefaultyaml-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiconfmodelsdefaultyaml-modify"></a><code>swanki/conf/models/default.yaml</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> <code>models: {llm, tts}</code>. <strong>Change:</strong> add sibling <code>ocr</code> block:</p>
+<pre class="language-yaml"><code class="language-yaml">  <span class="token key atrule">ocr</span><span class="token punctuation">:</span>
+    <span class="token key atrule">provider</span><span class="token punctuation">:</span> mathpix          <span class="token comment"># mathpix | mineru</span>
+    <span class="token comment"># --- mineru-only knobs (ignored when provider=mathpix) ---</span>
+    <span class="token key atrule">python_bin</span><span class="token punctuation">:</span> ~/opt/miniconda3/envs/swanki<span class="token punctuation">-</span>mineru/bin/python
+    <span class="token key atrule">runner</span><span class="token punctuation">:</span> scripts/run_mineru_swanki.py
+    <span class="token key atrule">cuda_visible_devices</span><span class="token punctuation">:</span> <span class="token string">"3"</span>  <span class="token comment"># GPU freed from Fish (Directive 2)</span>
+    <span class="token comment"># hf_home omitted on purpose: mineru.py resolves it lazily from</span>
+    <span class="token comment"># $SWANKI_DATA/models/mineru/hf_cache. Do NOT use ${oc.env:SWANKI_DATA}</span>
+    <span class="token comment"># here -- it would force SWANKI_DATA at compose time even on the Mathpix</span>
+    <span class="token comment"># default path (Critic finding 3/4). Set hf_home explicitly only to override.</span>
+    <span class="token key atrule">device_mode</span><span class="token punctuation">:</span> cuda
+    <span class="token key atrule">backend</span><span class="token punctuation">:</span> pipeline          <span class="token comment"># pipeline | vlm-auto-engine | hybrid-auto-engine</span>
+    <span class="token key atrule">lang</span><span class="token punctuation">:</span> en
+    <span class="token key atrule">method</span><span class="token punctuation">:</span> auto               <span class="token comment"># auto | txt | ocr</span>
+    <span class="token key atrule">timeout</span><span class="token punctuation">:</span> <span class="token number">3600</span>
+</code></pre>
+<h3 id="swankiconfmodelsfish_speechyaml-and-fish_speech_audreybechtelhammingyaml-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiconfmodelsfish_speechyaml-and-fish_speech_audreybechtelhammingyaml-modify"></a><code>swanki/conf/models/fish_speech.yaml</code> and <code>fish_speech_{audrey,bechtel,hamming}.yaml</code> (MODIFY)</h3>
+<p><strong>Change:</strong> add the same <code>ocr:</code> block as <code>default.yaml</code> to <code>fish_speech.yaml</code> (the gilahyper default). The three per-paper variants inherit via Hydra group merge from their base -- verify whether they <code>defaults:</code>-include <code>fish_speech</code> or are standalone; if standalone, add the <code>ocr:</code> block to each. Keep <code>provider: mathpix</code> default everywhere (opt into MinerU per-run with <code>models.ocr.provider=mineru</code>).</p>
+<h3 id="pyprojecttoml-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#pyprojecttoml-modify"></a><code>pyproject.toml</code> (MODIFY)</h3>
+<p><strong>Change:</strong> add to <code>[project.optional-dependencies]</code> (Directive 3, marker only -- real install is the conda env):</p>
+<pre class="language-toml"><code class="language-toml"><span class="token key property">mineru</span> <span class="token punctuation">=</span> <span class="token punctuation">[</span><span class="token string">"mineru[pipeline]>=2.0.0,&#x3C;3"</span><span class="token punctuation">,</span> <span class="token string">"torch&#x3C;2.11"</span><span class="token punctuation">,</span> <span class="token string">"torchvision&#x3C;0.26"</span><span class="token punctuation">,</span> <span class="token string">"huggingface_hub>=0.23"</span><span class="token punctuation">]</span>
+</code></pre>
+<p>Add a comment that this extra is documentation/discoverability; production install uses the isolated <code>swanki-mineru</code> conda env (see <code>env/swanki-mineru-requirements.txt</code>). Do NOT add to core <code>dependencies</code> (PyPI bloat).</p>
+<h3 id="envswanki-mineru-requirementstxt-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#envswanki-mineru-requirementstxt-new"></a><code>env/swanki-mineru-requirements.txt</code> (NEW)</h3>
+<p><strong>Purpose:</strong> isolated MinerU env, cloned from <code>iBioFoundry-AI/env/ibfai-mineru-requirements.txt</code>.</p>
+<pre><code>
+# env/swanki-mineru-requirements.txt
+
+# Isolated MinerU 2.x OCR env. MinerU bundles its own torch CUDA runtime +
+
+# torch-based PaddleOCR fork; keep it out of the swanki (3.13) env.
+
+# Create: mamba create -n swanki-mineru python=3.11 &#x26;&#x26; pip install -r env/swanki-mineru-requirements.txt
+
+# Runner: scripts/run_mineru_swanki.py
+
+mineru[pipeline]>=2.0.0,&#x3C;3
+torch&#x3C;2.11
+torchvision&#x3C;0.26
+huggingface_hub>=0.23
+</code></pre>
+<h3 id="scriptssetup-mineru-envsh-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#scriptssetup-mineru-envsh-new"></a><code>scripts/setup-mineru-env.sh</code> (NEW)</h3>
+<p><strong>Purpose:</strong> one-shot env creation + first-run model warmup. Idempotent.
+<strong>Contents:</strong> <code>set -euo pipefail</code>; create <code>swanki-mineru</code> conda env at python 3.11 if absent; <code>pip install -r env/swanki-mineru-requirements.txt</code>; mkdir <code>$SWANKI_DATA/models/mineru/hf_cache</code>; print next-steps (run <code>scripts/free-gpu-for-mineru.sh</code>, then a test invocation). Models download lazily on first <code>do_parse</code>.</p>
+<h3 id="scriptsfree-gpu-for-minerush-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#scriptsfree-gpu-for-minerush-new"></a><code>scripts/free-gpu-for-mineru.sh</code> (NEW)</h3>
+<p><strong>Purpose:</strong> stop the Fish container on <code>device=3</code>/<code>8083</code> to free GPU 3 (Directive 2), with a restart counterpart.
+<strong>Contents:</strong> find the docker container publishing <code>8083</code> (<code>docker ps --filter publish=8083 -q</code>), <code>docker stop</code> it; echo that GPU 3 is now free for MinerU and that <code>SWANKI_FISH_PORTS</code> already excludes 8083. Provide a commented restart command (the original <code>docker run ... --gpus device=3 ... -p 8083:8080 ...</code> line from the running process table). <strong>Do NOT auto-run on import</strong> -- this is an explicit operator action.</p>
+<h3 id="teststest_ocr_dispatchpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_ocr_dispatchpy-new"></a><code>tests/test_ocr_dispatch.py</code> (NEW)</h3>
+<p><strong>Test cases:</strong></p>
+<ul>
+<li><code>test_dispatch_mathpix_routes_to_mathpix</code> -- monkeypatch <code>swanki.ocr.convert_pages_mathpix</code> to a sentinel; assert <code>convert_to_markdown("mathpix", ...)</code> calls it with <code>pages</code>/<code>output_base</code>.</li>
+<li><code>test_dispatch_mineru_routes_to_mineru</code> -- monkeypatch <code>convert_pdf_mineru</code>; assert called with <code>pdf_path</code>/<code>ocr_config</code>.</li>
+<li><code>test_dispatch_unknown_provider_raises</code> -- <code>pytest.raises(ValueError)</code> for <code>provider="paddle"</code>.</li>
+</ul>
+<h3 id="teststest_ocr_mineru_splitpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_ocr_mineru_splitpy-new"></a><code>tests/test_ocr_mineru_split.py</code> (NEW)</h3>
+<p><strong>Test cases:</strong></p>
+<ul>
+<li><code>test_split_groups_blocks_by_page</code> -- given a fixture <code>content_list.json</code> with blocks across <code>page_idx</code> 0/1/2, assert three <code>page-1.md</code>/<code>page-2.md</code>/<code>page-3.md</code> written, content partitioned correctly.</li>
+<li><code>test_split_renders_headings_and_equations</code> -- <code>text_level</code> -> <code>##</code>, equation block preserved.</li>
+<li><code>test_split_copies_images_and_rewrites_path</code> -- image block's <code>img_path</code> file is copied into <code>md-singles/</code> and the emitted <code>![](...)</code> points at the copied name.</li>
+<li>Fixture: <code>tests/fixtures/mineru/sample_content_list.json</code> -- hand-build from the documented schema in the <code>split_content_list_to_pages</code> spec (text+<code>text_level</code> heading, plain text, equation, image with <code>img_path</code>, table with <code>table_body</code>, plus a <code>header</code>/<code>page_number</code> noise block to assert it's skipped, and a page with zero content blocks to assert empty-page backfill). Confirm against a real MinerU run during implementation and reconcile if any field differs.</li>
+</ul>
+<h3 id="teststest_ocr_mathpixpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_ocr_mathpixpy-new"></a><code>tests/test_ocr_mathpix.py</code> (NEW)</h3>
+<p><strong>Test cases:</strong></p>
+<ul>
+<li><code>test_mathpix_skips_failed_pages</code> -- monkeypatch <code>subprocess.run</code> to fail for <code>page-2.pdf</code>, succeed others; assert it's omitted and others returned sorted.</li>
+<li><code>test_mathpix_raises_when_all_fail</code> -- all fail -> <code>RuntimeError</code>.</li>
+<li><code>test_mathpix_natural_sort</code> -- <code>page-10.md</code> sorts after <code>page-2.md</code>.</li>
+</ul>
+<h3 id="notesswankiocrmd-notesswankiocrmathpixmd-notesswankiocrminerumd-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#notesswankiocrmd-notesswankiocrmathpixmd-notesswankiocrminerumd-new"></a><code>notes/swanki.ocr.md</code>, <code>notes/swanki.ocr.mathpix.md</code>, <code>notes/swanki.ocr.mineru.md</code> (NEW)</h3>
+<p><strong>Purpose:</strong> CLAUDE.md mandates a paired dendron module note per source file ("Finding Rationale for Changes"). Create one per new <code>swanki/ocr/*.py</code>. An autonomous run should produce these via <code>/update-src-notes</code> after the code lands (the skill auto-generates dated sections), not hand-write them. The runner script <code>scripts/run_mineru_swanki.py</code> follows the bash/script note convention if <code>/update-src-notes</code> covers <code>scripts/</code>.</p>
+<h2 id="conventions-apply-to-every-new-file"><a aria-hidden="true" class="anchor-heading icon-link" href="#conventions-apply-to-every-new-file"></a>Conventions (apply to every new file)</h2>
+<ul>
+<li><strong>Frontmatter docstring (ruff + CLAUDE.md).</strong> Each new <code>.py</code> opens with the single frontmatter docstring block: module path, <code>[[dotted.module]]</code>, GitHub URL, <code>Test file: tests/...</code>, then a one-line description. No separate module docstring. Example header is shown in the <code>swanki/ocr/__init__.py</code> skeleton above; replicate the shape for <code>mathpix.py</code>, <code>mineru.py</code>, and the runner.</li>
+<li><strong>mypy strict (<code>pyproject.toml:123</code>, py3.13).</strong> Fully annotate every signature: <code>provider: str</code>, <code>pages: list[Path]</code>, <code>pdf_path: Path | None</code>, <code>output_base: Path</code>, <code>ocr_config: dict[str, Any]</code>, <code>-> list[Path]</code>. No bare <code>dict</code>/<code>list</code> generics. <code>mineru</code> itself is imported only inside <code>scripts/run_mineru_swanki.py</code>, which lives OUTSIDE the <code>swanki*</code> package scan (<code>[tool.setuptools.packages.find] include = ["swanki*", "hydra_plugins*"]</code>), so mypy never sees the <code>mineru</code> import and no <code>ignore_missing_imports</code> override is needed.</li>
+<li><strong>No try/except padding (CLAUDE.md "fail fast").</strong> The Mathpix per-page warn-and-continue is the one existing exception (preserve it). Elsewhere let errors raise.</li>
+<li><strong><code>swanki.ocr</code> is auto-packaged</strong> by the existing <code>packages.find</code> glob <code>swanki*</code> -- no pyproject change needed for the new package.</li>
+<li><strong>markdown_cleaner is MinerU-safe; do NOT "fix" it.</strong> <code>markdown_cleaner.py</code> substitutions target Mathpix LaTeX (<code>\section{}</code>-><code>##</code>, <code>\(\)</code>-><code>$$</code>, <code>\begin{figure}\includegraphics{}</code>-><code>![]()</code>). MinerU emits standard GFM, so these no-op cleanly and pass MinerU markdown through unchanged. The only cleaner-adjacent concern is image-path resolution, already handled by writing images to <code>output_base/images/</code>.</li>
+</ul>
+<h2 id="edge-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#edge-cases"></a>Edge Cases</h2>
+<ol>
+<li><strong>content_list.json schema (documented).</strong> MinerU 2.x does NOT emit <code>&#x3C;!-- Page N --></code> markers in the <code>.md</code> (the 04-15 plan's assumption is wrong). The authoritative page signal is <code>page_idx</code> per block in <code>content_list.json</code>. The exact pipeline-backend schema is documented and reproduced in the <code>split_content_list_to_pages</code> spec above (text/equation/image/table fields + noise types to skip), so the splitter and a hand-built unit fixture can be authored without a live run. Still capture a real <code>content_list.json</code> during implementation as a confirmation fixture (run MinerU once after env setup); if any field name differs from the documented schema, reconcile then.</li>
+<li><strong>Pages with no text blocks</strong> (pure-figure pages) must still emit a <code>page-N.md</code> (possibly image-only) so the page index sequence has no gaps -- downstream page->segment mapping assumes contiguous pages.</li>
+<li><strong>MinerU image paths</strong> are relative to the raw output dir. They must be copied into <code>md-singles/</code> so <code>ImageProcessor</code> (resolution candidates at <code>image_processor.py:209-215</code>) finds them; otherwise image cards break.</li>
+<li><strong>First run downloads ~6-10 GB</strong> of HF models; the subprocess timeout (default 3600s) must accommodate cold start. <code>scripts/setup-mineru-env.sh</code> should optionally warm the cache.</li>
+<li><strong>GPU 3 must actually be free.</strong> If <code>free-gpu-for-mineru.sh</code> wasn't run, MinerU on a Fish-occupied GPU 3 OOMs or contends. The runner logs the visible device; document the operator step.</li>
+<li><strong><code>MINERU_DEVICE_MODE=cuda</code> is mandatory</strong> -- MinerU silently runs CPU (~30s/page) without it.</li>
+<li><strong>Mathpix path must be untouched</strong> when <code>provider=mathpix</code> (default). Parity test (<code>test_ocr_mathpix.py</code>) guards this.</li>
+<li><strong><code>source_pdf_path</code> on resume.</strong> If the pipeline is ever resumed mid-run without re-calling <code>process_full</code>, <code>self.source_pdf_path</code> may be unset; the MinerU branch should <code>raise</code> a clear error if it's <code>None</code>.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li>Unit tests: <code>~/opt/miniconda3/envs/swanki/bin/python -m pytest tests/test_ocr_dispatch.py tests/test_ocr_mineru_split.py tests/test_ocr_mathpix.py -xvs</code></li>
+<li>Type check: <code>mypy swanki/ocr/__init__.py swanki/ocr/mathpix.py swanki/ocr/mineru.py</code></li>
+<li>Lint: <code>ruff check swanki/ocr/ scripts/run_mineru_swanki.py</code></li>
+<li>Mathpix regression: run an existing paper with default config; confirm <code>md-singles/page-N.md</code> identical to a pre-change run.</li>
+<li>MinerU end-to-end (manual, on gilahyper): <code>bash scripts/setup-mineru-env.sh</code>; <code>bash scripts/free-gpu-for-mineru.sh</code>; run a paper with <code>models.ocr.provider=mineru</code>; confirm <code>md-singles/page-N.md</code> produced, images present, cards generate, Fish audio still works on the 3 remaining servers.</li>
+</ol>
+<h2 id="execution"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution"></a>Execution</h2>
+<p>To implement, start a new Claude Code session in a worktree:</p>
+<pre><code>/read-codebase pipeline ocr audio
+</code></pre>
+<p>Then:</p>
+<pre><code>Implement the plan at notes/plan.transition-ocr-to-mineru-dual-path.2026.05.19.md. Read the plan first. Implement file specs in the stated order (runner -> ocr package -> pipeline wiring -> config -> deps/env -> GPU helper -> tests). For Edge Case 1, run MinerU on a real PDF first to capture the true content_list.json schema before writing the splitter. Run verification after each file. Commit with /update-notes -> /stage -> /commit after each logical unit.
+</code></pre>
+<h2 id="critic-review"><a aria-hidden="true" class="anchor-heading icon-link" href="#critic-review"></a>Critic Review</h2>
+<p>A critic agent reviewed the draft against the live codebase. Findings and resolutions:</p>
+<ol>
+<li><strong><code>_natural_sort_key</code> import source was wrong (circular-import risk).</strong> The helper is defined in <code>swanki/processing/markdown_cleaner.py</code>; <code>pipeline.py:54</code> only re-imports it. Importing from <code>swanki.pipeline.pipeline</code> would load the heavy pipeline module and cycle against <code>pipeline -> ..ocr</code>. <strong>RESOLVED:</strong> both <code>mathpix.py</code> and <code>mineru.py</code> specs now import from <code>swanki.processing.markdown_cleaner</code>.</li>
+<li><strong>MinerU image placement bug.</strong> <code>image_processor.py:209-215</code> resolves local refs against <code>output_base/url</code> and <code>clean_md_singles_dir.parent/url</code>, not <code>md-singles/</code>. <strong>RESOLVED:</strong> splitter now writes images to <code>output_base/images/</code> and emits <code>![](images/&#x3C;name>)</code>.</li>
+<li><strong><code>${oc.env:SWANKI_DATA}</code> would break even the Mathpix default path</strong> if <code>.env</code> isn't sourced at compose time (resolution happens in <code>__main__.py:30</code> before <code>load_dotenv</code>). <strong>RESOLVED:</strong> dropped the yaml interpolation; <code>hf_home</code> resolves lazily inside <code>mineru.py</code> from <code>os.getenv("SWANKI_DATA")</code>, isolating the dependency to the MinerU path.</li>
+<li><strong><code>self.config</code> is a plain dict, not DictConfig</strong> (per <code>__main__.py:30</code>). <strong>RESOLVED:</strong> pipeline spec corrected -- no OmegaConf conversion needed.</li>
+<li><strong>Page-index invariant is load-bearing.</strong> <code>section_classifier.py</code> and <code>pipeline.py:383</code> index per-page lists positionally. <strong>RESOLVED:</strong> splitter now backfills an empty <code>page-N.md</code> for every page in <code>1..num_pages</code> (count from <code>PyPDF2.PdfReader</code>), guaranteeing contiguity.</li>
+<li><strong><code>pdf_path is None</code> on resume.</strong> <strong>RESOLVED:</strong> added an explicit guard at the top of <code>convert_pdf_mineru</code>.</li>
+<li><strong><code>os.system</code> -> <code>subprocess.run</code> exit-code semantics.</strong> <strong>RESOLVED:</strong> mathpix spec checks <code>proc.returncode == 0</code>, not the shifted <code>os.system</code> code.</li>
+<li><strong>Missing dendron module notes + frontmatter/mypy/ruff conventions.</strong> <strong>RESOLVED:</strong> added a Conventions section and a notes spec (<code>/update-src-notes</code> after code lands).</li>
+<li><strong>Fixture sequencing.</strong> <strong>RESOLVED:</strong> capture the real <code>content_list.json</code> fixture before authoring the splitter and its tests.</li>
+</ol>
+<p>Verified-correct as drafted (no change needed): doubled <code>models.models</code> key access; line ranges (<code>convert_to_markdown</code> 620-659, TTS switch 1992-2059); <code>_FISH_SPEECH_PORTS</code> at <code>_common.py:593</code> with <code>os</code> not yet imported (add it); all 5 model yamls are standalone (each needs its own <code>ocr:</code> block); no Hydra structured-config/schema to update; <code>[project.optional-dependencies]</code> already exists; <code>Path(__file__).resolve().parents[2]</code> correctly resolves repo root from <code>swanki/ocr/mineru.py</code> (worktree-safe).</p>
+<p><strong>Specification quality after fixes:</strong> GREEN -- runner, <code>ocr/__init__.py</code>, pipeline MODIFY, <code>_common.py</code> MODIFY, pyproject, env/scripts. GREEN (was YELLOW/RED) -- <code>mathpix.py</code>, <code>mineru.py</code>, model yamls, tests, now that the corrections above are folded in. The one residual unknown is MinerU's exact <code>content_list.json</code> schema, deliberately deferred to an empirical capture step (Edge Case 1) rather than guessed.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scripts0runmineru0001">run_mineru_swanki</a></li>
+<li><a href="/Dendron-Template/notes/ocr0swanki0pkg0001">ocr</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mathpix0mod0001">mathpix</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

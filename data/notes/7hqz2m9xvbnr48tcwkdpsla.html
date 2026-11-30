@@ -1,0 +1,93 @@
+<h1 id="pricing"><a aria-hidden="true" class="anchor-heading icon-link" href="#pricing"></a>Pricing</h1>
+<h2 id="20260811---prices-live-in-one-table-with-a-stated-source"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260811---prices-live-in-one-table-with-a-stated-source"></a>2026.08.11 - Prices live in one table with a stated source</h2>
+<p>Token counts alone could not answer the question that prompted this work ("was
+the record spend the model or the volume?"), because the answer turns on a 25x
+price gap between models in the <em>same</em> family.</p>
+<p>Published rates, USD per 1M tokens
+(<a href="https://developers.openai.com/api/docs/pricing">https://developers.openai.com/api/docs/pricing</a>, fetched 2026-08-11):</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>model</th><th>input</th><th>cached</th><th>output</th></tr></thead><tbody><tr><td>gpt-5.6-sol</td><td>5.00</td><td>0.50</td><td>30.00</td></tr><tr><td>gpt-5.6-terra</td><td>2.00</td><td>0.20</td><td>12.00</td></tr><tr><td>gpt-5.6-luna</td><td>0.20</td><td>0.02</td><td>1.20</td></tr><tr><td>gpt-5.5</td><td>5.00</td><td>0.50</td><td>30.00</td></tr><tr><td>gpt-5.4-mini</td><td>0.75</td><td>0.075</td><td>4.50</td></tr><tr><td>gpt-5.4-nano</td><td>0.20</td><td>0.02</td><td>1.25</td></tr></tbody></table>
+<p><strong><code>gpt-5.6-luna</code> is 25x cheaper than <code>gpt-5.6-sol</code> on both input and output</strong>,
+same family and same <code>openai-responses</code> provider. That makes the utility tier a
+model swap within a family rather than a cross-family downgrade -- a much
+smaller behavioural risk than the split originally assumed.</p>
+<p>Two billing facts the arithmetic must respect, both easy to get wrong:</p>
+<ul>
+<li><strong><code>input_tokens</code> already includes the cached portion.</strong> The cached tokens are
+billed at the cached rate and only the remainder at the full input rate;
+adding them double-charges.</li>
+<li><strong><code>output_tokens</code> already includes reasoning tokens.</strong> Reasoning is therefore
+never billed as a separate line -- it is already inside the output figure at
+the output rate, which is precisely why reasoning on a $30/1M model is
+expensive.</li>
+</ul>
+<p><strong>An unpriced model reports <code>None</code>, never a guess</strong>, and the rollups count
+<code>unpriced_calls</code> so a missing entry is visible rather than silently reading as
+zero. Prices move out of band; <code>merge_overrides</code> lets a run correct a stale
+entry from config without a code change.</p>
+<p>See <a href="/Dendron-Template/notes/9pq4x7m2vbnr5tzc8wkdhaj">Usage_ledger</a>.</p>
+<h2 id="20261125---gpt-62-sol-becomes-the-generation-model"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261125---gpt-62-sol-becomes-the-generation-model"></a>2026.11.25 - gpt-6.2-sol becomes the generation model</h2>
+<p>All seven <code>swanki/conf/models/*.yaml</code> generation tiers moved from <code>gpt-5.6-sol</code>
+($5.00/$30.00 per 1M) to <code>gpt-6.2-sol</code> ($2.00/$10.00, cached input $0.10), and
+<code>PRICES</code> gained <code>gpt-6.2-sol</code> and <code>gpt-6.1-sol</code> rows (source:
+developers.openai.com pricing page, 2026-11-25). The trigger was the end of
+<code>gpt-5.6-sol</code> promotional pricing on 2026-11-30. The utility tier stays on
+<code>gpt-5.6-luna</code>: <code>gpt-6-luna</code> is listed by the API but had no published price row,
+and an unpriced model would turn the ledger's utility cost into <code>None</code>.</p>
+<p><code>gpt-6.2-sol</code> rejects the <code>temperature</code> parameter with a 400 (<code>gpt-5.6-sol</code>
+accepted it). The three call sites that passed <code>temperature: 0.3</code> -- image
+description (<a href="/Dendron-Template/notes/j7t0d21ffi1dlhw8xb8g0u6">Image_processor</a>), table summary
+(<a href="/Dendron-Template/notes/tp31tablefigaudio053101">Table_processor</a>) and the image-leak rewrite
+(<a href="/Dendron-Template/notes/8kq3m7x2vnr5wp9tzc4bdha">Image_leak_gate</a>) -- no longer send it. The
+<code>models.llm.temperature</code> config key is not read by any LLM call.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

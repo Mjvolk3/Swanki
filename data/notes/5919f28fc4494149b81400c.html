@@ -1,0 +1,228 @@
+<h1 id="lecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#lecture"></a>Lecture</h1>
+<h2 id="20260310---educational-lecture-generation-with-semantic-chunking-and-self-refinement"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260310---educational-lecture-generation-with-semantic-chunking-and-self-refinement"></a>2026.03.10 - Educational lecture generation with semantic chunking and self-refinement</h2>
+<p>Extracted from monolithic audio module. Implements <code>chunk_by_headers</code> for semantic section splitting, <code>generate_and_validate_chunk</code> with per-section LLM critique, and an iterative refinement loop (<code>_refine_transcript</code>) targeting 50% of source length. Uses <code>instructor</code> for structured <code>LectureTranscriptFeedback</code> responses.</p>
+<h2 id="20260311---lecture-transcript-refactor-step-4"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260311---lecture-transcript-refactor-step-4"></a>2026.03.11 - Lecture transcript refactor (Step 4)</h2>
+<p>Major overhaul addressing two problems: false mid-lecture conclusions when SI pages follow the main paper, and broken per-section word budgets causing excessively long lectures. Part of (<a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>).</p>
+<ul>
+<li><strong>Length control refactor</strong>: Removed <code>section_budget_words</code> / <code>section_max_words</code> params from <code>generate_and_validate_chunk()</code>. Critique prompt now checks quality only (LaTeX, citations, lists, tone). Length enforcement moved to <code>_refine_transcript()</code> via source-word ratio — injects length-reduction feedback when ratio > 0.7, logs warning when &#x3C; 0.3. System prompt target changed to "40-60% of source manuscript length".</li>
+<li><strong>Broadened <code>chunk_by_headers()</code></strong>: Now matches unnumbered headers (<code>## Methods</code>, <code>## Results</code>) in addition to numbered (<code>## 1.0 Introduction</code>). Uses two regex patterns tried in order: numbered first, unnumbered fallback. Requires h2+ to avoid matching h1 titles.</li>
+<li><strong>SI splitting</strong>: <code>generate_lecture_audio()</code> accepts <code>si_start_page</code> to split <code>markdown_files</code> into main and SI. Main content is chunked; SI is indexed separately.</li>
+<li><strong>SI indexing</strong>: New <code>build_si_index()</code> parses SI content at markers (Extended Data Fig, Supplementary Fig, Table S, Methods headers) into a <code>dict[str, str]</code>. New <code>extract_relevant_si()</code> scans each main section for SI references and returns matched snippets with fuzzy key normalization.</li>
+<li><strong>SI enrichment</strong>: Per-section SI snippets passed to <code>generate_and_validate_chunk()</code> via <code>si_reference_content</code> param, appended to user message. Single-pass path passes truncated SI directly. SI instructions appended to system prompt.</li>
+<li><strong>SI balance constraint</strong>: When SI content is provided, critique prompt includes an SI BALANCE CHECK requiring at least 50% main paper coverage.</li>
+</ul>
+<h2 id="20260312---migrate-from-instructoropenai-to-pydantic-ai-agents"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---migrate-from-instructoropenai-to-pydantic-ai-agents"></a>2026.03.12 - Migrate from instructor/OpenAI to pydantic-ai agents</h2>
+<p>Replaced dual-client pattern (<code>instructor.from_openai()</code> + <code>instructor.patch()</code>) with <code>lecture_critic_agent</code> and shared <code>text_agent</code> from <code>swanki.llm.agents</code>. Removed <code>openai_client</code> and <code>instructor_client</code> parameters from all functions. Three structured call sites now use <code>lecture_critic_agent.run_sync()</code> for critique and <code>text_agent.run_sync()</code> for generation/refinement. Critique-regenerate loop preserved identically. Part of Step 5 (<a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>).</p>
+<h2 id="20260313---lecture-structure-enforcement-analogy-rule-section-aware-assembly-bookends-acronyms"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260313---lecture-structure-enforcement-analogy-rule-section-aware-assembly-bookends-acronyms"></a>2026.03.13 - Lecture structure enforcement, analogy rule, section-aware assembly, bookends, acronyms</h2>
+<p>Addresses quality issues identified from listening to merzbacher paper lecture: meandering structure, over-analogizing, no section pauses, no bookend announcements.</p>
+<ul>
+<li><strong>Structure enforcement</strong>: System prompt now mandates labeled sections (Introduction, 2-4 Results/Discussion, Conclusion and Future Directions) separated by <code>---SECTION_BREAK---</code> markers</li>
+<li><strong>Analogy rule</strong>: New rule 7 -- "Use analogies to illuminate, not replace. Every analogy must be followed by the precise technical statement"</li>
+<li><strong>Section-aware assembly</strong>: Replaced flat <code>combine_audio</code> with <code>combine_audio_with_section_pauses</code> for real silence between lecture sections</li>
+<li><strong>Bookends</strong>: Generates lecture-specific bookends ("Today's lecture is posted as: ..." / "And with that we conclude: ...") via new <code>paper_title</code> parameter</li>
+<li><strong>Acronyms</strong>: <code>extract_acronyms()</code> scans source content and injects definitions into the system prompt</li>
+</ul>
+<h2 id="20260315---great-courses-style-overhaul-methodssi-classification-length-caps-prosody-improvements"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260315---great-courses-style-overhaul-methodssi-classification-length-caps-prosody-improvements"></a>2026.03.15 - Great Courses style overhaul, methods/SI classification, length caps, prosody improvements</h2>
+<p>Major lecture quality pass driven by listening to thornburg (39 min, repetitive methods sections) and docter (lecture longer than reading). Four areas of change.</p>
+<ul>
+<li><strong>System prompt rewrite</strong>: Replaced generic educator prompt with Great Courses-style instructions. Influences: Sagan, Feynman, Lane. Mandatory opening roadmap ("Today we'll cover three things..."), spoken section transitions (no markdown headers), author-faithful tone (modest, never overselling), ban on meta-commentary ("in the text, an image shows", "for audio purposes"). Length target tightened from 40-60% to 25-35% of source.</li>
+<li><strong>Methods/SI section classification</strong>: New <code>_PREAMBLE_HEADERS</code> and <code>_METHODS_SI_HEADERS</code> regex patterns. After <code>chunk_by_headers()</code>, sections are classified into main (drives lecture structure) vs methods/SI (enrichment only). Uses positional cascade: once a methods header (e.g., "KEY RESOURCES TABLE") is seen, all subsequent sections are methods/SI. Methods/SI content is indexed via <code>build_si_index()</code> and passed to main sections as enrichment context through the existing <code>extract_relevant_si()</code> pipeline. For thornburg: 67 sections reduced to 12 main + 55 enrichment.</li>
+<li><strong>Hard length cap</strong>: <code>_refine_transcript()</code> now truncates at <code>min(source_words, 4500)</code> after refinement, finding the last sentence boundary. Prevents lectures from exceeding ~30 minutes regardless of refinement loop outcome.</li>
+<li><strong>Prosody</strong>: Paragraph-only TTS chunking via <code>chunk_text_paragraphs()</code> (4500 char max, never mid-sentence). 3-second section pauses (up from 2s). SSML <code>&#x3C;break></code> tags injected via <code>add_tts_pauses()</code>. Premium <code>eleven_multilingual_v2</code> model for lecture TTS; all other audio types use cheaper <code>eleven_flash_v2_5</code>.</li>
+</ul>
+<h2 id="20260403---fish-speech-prosody-tags-and-tts_kwargs-passthrough"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260403---fish-speech-prosody-tags-and-tts_kwargs-passthrough"></a>2026.04.03 - Fish Speech prosody tags and tts_kwargs passthrough</h2>
+<p>Added Fish Speech inline prosody tag support for lecture audio generation, producing more expressive and natural-sounding lectures when using the self-hosted TTS provider.</p>
+<ul>
+<li><strong>Prosody tag instructions</strong>: When <code>provider=fish_speech</code>, appends <code>_FISH_SPEECH_TAG_INSTRUCTIONS</code> to the lecture system prompt. Instructs the LLM to insert <code>[pause]</code>, <code>[short pause]</code>, <code>[emphasis]</code>, <code>[excited]</code>, and <code>[inhale]</code> tags sparingly (1-3 per section) for natural pacing and emphasis. ElevenLabs path is unchanged.</li>
+<li><strong>Provider-aware pauses</strong>: <code>add_tts_pauses()</code> call now passes the provider so post-processing uses <code>[pause]</code> tags instead of SSML <code>&#x3C;break></code> for Fish Speech.</li>
+<li><strong>tts_kwargs passthrough</strong>: <code>generate_lecture_audio()</code>, bookend calls, and all <code>text_to_speech()</code> calls forward <code>**tts_kwargs</code>.</li>
+<li><strong>Critic accepts Fish Speech tags</strong>: <code>_CRITIQUE_PROMPT_FISH_SPEECH</code> variant adds an exception so <code>[pause]</code>, <code>[emphasis]</code>, etc. are not flagged as meta-commentary. Threaded through <code>_refine_transcript()</code> via <code>critique_prompt</code> parameter.</li>
+<li><strong>Paragraph-only chunking for Fish Speech</strong>: Uses <code>chunk_text_paragraphs()</code> with 2000 char max (vs 4500 for ElevenLabs) to avoid mid-sentence truncation. Longer section pauses (4s vs 3s).</li>
+</ul>
+<h2 id="20260415---parallel-chunk-dispatch-across-fish-speech-servers"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260415---parallel-chunk-dispatch-across-fish-speech-servers"></a>2026.04.15 - Parallel chunk dispatch across Fish Speech servers</h2>
+<p>Lecture audio now collects every chunk across every section into a single job list before TTS, then dispatches the whole batch through <code>tts_chunks_parallel()</code> for Fish Speech (or sequentially for ElevenLabs). Eliminates the per-section serial bottleneck so a multi-server setup actually saturates all GPUs for a single lecture.</p>
+<ul>
+<li>Job list is <code>(section_idx, text, chunk_path)</code> so chunks can be regrouped back into per-section lists after parallel TTS for the existing <code>combine_audio_with_section_pauses()</code> path.</li>
+<li>ElevenLabs path stays sequential with the original <code>time.sleep(1)</code> rate-limiter.</li>
+</ul>
+<h2 id="20260416---lecture-chunks-retained-in-lecture_chunks-with-manifest"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260416---lecture-chunks-retained-in-lecture_chunks-with-manifest"></a>2026.04.16 - Lecture chunks retained in <code>lecture_chunks/</code> with manifest</h2>
+<p>Lecture audio chunks now live under <code>lecture_chunks/</code> next to the final MP3 instead of at the parent path, and they are no longer deleted after combination. A <code>chunk_manifest.json</code> records every chunk's section, text, and filename plus the bookend filenames, enabling surgical re-TTS of one bad chunk followed by <code>restitch_from_chunks()</code> to rebuild the lecture without regenerating everything.</p>
+<ul>
+<li><code>append_chunk_pause(text, provider)</code> is applied to every chunk before TTS dispatch so direct concatenation (no crossfade) sounds seamless. Provider-aware: Fish Speech gets <code>[long pause]</code>, ElevenLabs gets <code>&#x3C;break time="1.0s" /></code>.</li>
+<li>Bookend audio is also written into <code>lecture_chunks/</code>, keeping all per-lecture audio assets co-located for restitch.</li>
+<li><code>combine_audio_with_section_pauses()</code> is now invoked with <code>chunk_crossfade_ms=0</code> explicitly. The cleanup <code>unlink()</code> block is gone.</li>
+</ul>
+<h2 id="20260417---educational-context-preambles-symmetric-length-bounds-and-model-required"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260417---educational-context-preambles-symmetric-length-bounds-and-model-required"></a>2026.04.17 - Educational-context preambles, symmetric length bounds, and model required</h2>
+<p>Two problems surfaced when regenerating the zvyagin (SARS-CoV-2 GenSLMs) lecture: (1) OpenAI's safety filter blocked <code>gpt-5.2</code> on biosecurity-adjacent content — the full-doc critique got 400s and fell back to weak chunked critique, letting the lecture stay at 48% of source well above the 25-35% target; (2) when the filter did NOT fire, the length loop overshot the other way and trimmed to 7% of source because the refinement was cut-only with no symmetric expand branch. Both are addressed here; <code>gpt-5.4</code> also behaves better on this content and is the practical fix for (1).</p>
+<ul>
+<li><strong>Educational-context preamble</strong>: Prepended to <code>_DEFAULT_LECTURE_SYSTEM_PROMPT</code>, <code>_REFINEMENT_TEMPLATE</code>, <code>_CRITIQUE_PROMPT</code>, and the inline section-level critique inside <code>generate_and_validate_chunk</code>. Text frames the lecture as a "peer-reviewed educational summary of already-published methods — no novel technical uplift, no operational instructions, no capability synthesis beyond what the paper itself provides". Helped safety-filter false-positives clear on 5.4 (still not enough for 5.2 on genomics content; model upgrade is the real fix).</li>
+<li><strong>Symmetric length refinement</strong>: <code>_refine_transcript</code> now forces <code>critique_feedback.done = False</code> when the ratio is outside <code>[0.20, 0.45]</code>, keeping the loop alive. Injects <code>LENGTH: EXPAND</code> feedback when ratio &#x3C; 20% (mirror of the existing <code>LENGTH: CUT</code> at > 45%). Stops the asymmetric cut-only behavior that drove v2 to 7% of source.</li>
+<li><strong><code>model: str</code> required</strong>: <code>critique_transcript_chunks</code> and <code>generate_lecture_audio</code> no longer default to <code>openai:gpt-5-mini</code>. Matches card/reading/summary — config LLM must be passed explicitly; <code>ValueError</code> if left <code>None</code>.</li>
+</ul>
+<h2 id="20260422---word-count-budget-chunk-aware-refinement-duplicate-opener-guard"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260422---word-count-budget-chunk-aware-refinement-duplicate-opener-guard"></a>2026.04.22 - Word-count budget, chunk-aware refinement, duplicate-opener guard</h2>
+<p>The ratio-of-source budget was producing too-short lectures for small papers (merzbacher 8 min, tazza 9 min) and too-long ones for dense books (would exceed 30 min cap). Switched to an absolute word-count band centered on 30% of source, with explicit floor and ceiling. Independently, the refine loop was regenerating full lectures when a tail chunk got <code>LENGTH: EXPAND</code> feedback — the model took the full system prompt's "OPENING → BODY → CLOSING" structure literally and appended a second intro + roadmap, guillotined at the hard cap. Fixed at two layers: tightened prompts so refinement cannot add new openings, and a post-refine <code>_strip_duplicate_openers()</code> guard catches any that slip through.</p>
+<h3 id="word-count-budget"><a aria-hidden="true" class="anchor-heading icon-link" href="#word-count-budget"></a>Word-count budget</h3>
+<ul>
+<li>New module constants: <code>PLANNING_WPM = 130</code> (measured <a href="mailto:fish_speech@1.1x">fish_speech@1.1x</a> rate), <code>LECTURE_SOURCE_RATIO = 0.30</code>, <code>LECTURE_WORD_FLOOR = 1500</code> (~11.5 min), <code>LECTURE_WORD_CAP = 3900</code> (30 min hard cap).</li>
+<li><code>_compute_lecture_target_words(source_words)</code> returns <code>(target, floor, ceiling)</code> where target = <code>clamp(source * 0.30, 1500, 3900)</code> and the band is <code>[0.85·target, 1.15·target]</code> clamped to the same limits.</li>
+<li><code>_DEFAULT_LECTURE_SYSTEM_PROMPT</code> LENGTH rule rewritten with <code>${target_floor}</code>, <code>${target_ceiling}</code>, <code>${target_words}</code> Template placeholders; injected via <code>Template(system_instructions).safe_substitute(...)</code> at call time.</li>
+<li><code>_refine_transcript</code> length checks switched from ratio bands (<code>0.20-0.45</code>) to absolute word-count bands. Same shape: force <code>done = False</code> and inject <code>LENGTH: EXPAND</code>/<code>CUT</code> feedback when outside band.</li>
+<li>Hard truncation at the end of the refine loop now caps at <code>LECTURE_WORD_CAP</code> regardless of source word count (was <code>min(source_words, 4500)</code>).</li>
+</ul>
+<h3 id="chunk-aware-refinement"><a aria-hidden="true" class="anchor-heading icon-link" href="#chunk-aware-refinement"></a>Chunk-aware refinement</h3>
+<ul>
+<li>New <code>_REFINE_SYSTEM_PROMPT</code>: explicit "you are editing a chunk of an existing lecture; do NOT add new intros/roadmaps/closings". Used as <code>instructions</code> for refinement calls instead of <code>full_system_prompt</code> (which mandated the full lecture arc).</li>
+<li><code>_REFINEMENT_TEMPLATE</code> reworded: headline says "revise ONLY the chunk below", adds a HARD CONSTRAINTS block listing forbidden additions (opening hook, roadmap, closing summary, paper topic framing), and the closing instruction says "PROVIDE THE REVISED CHUNK (same scope, same position in the lecture)" instead of "PROVIDE THE COMPLETE REVISED TRANSCRIPT".</li>
+<li><code>_CRITIQUE_PROMPT</code> LENGTH item (#3) simplified — code enforces the band now, critic focuses on style/substance.</li>
+</ul>
+<h3 id="duplicate-opener-guard"><a aria-hidden="true" class="anchor-heading icon-link" href="#duplicate-opener-guard"></a>Duplicate-opener guard</h3>
+<ul>
+<li>New <code>_strip_duplicate_openers(transcript)</code> helper, invoked right after <code>_refine_transcript</code> returns. Scans for multiple occurrences of <code>"Today we'll cover"</code> (both straight and smart apostrophe variants).</li>
+<li>Two modes: if the second occurrence is followed by a <code>---SECTION_BREAK---</code> and substantial content (>100 words) after it, excise just the restart block (last-period-before-duplicate to end-of-trailing-break), preserving downstream body sections. Otherwise the restart runs to end-of-transcript → truncate at the last sentence boundary before the duplicate.</li>
+<li>Discovered because thornburg v2 and zvyagin v6 both produced transcripts ending with a second opening hook + roadmap + body; bookmark from Prologue pinpointed "At the conclusion it's talking about what we are going to do as if back to the introduction". Transcripts for both papers were hand-fixed and re-TTS'd via <code>scripts/retts_cleaned_transcripts.py</code>.</li>
+</ul>
+<h2 id="20260426---safety-refusal-retry-fish-tag-whitelist-deterministic-chunk-gaps"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---safety-refusal-retry-fish-tag-whitelist-deterministic-chunk-gaps"></a>2026.04.26 - Safety-refusal retry, Fish-tag whitelist, deterministic chunk gaps</h2>
+<p>OpenAI's biology-content safety filter was rejecting whole sections (genomic LMs adjacent to viral surveillance), leaving silent gaps in the lecture. The Fish-tag policy in the critic was also too strict: it flagged every bracketed token, blocking the LLM from emitting expressive prosody markers a great-courses professor would use. Three changes:</p>
+<ul>
+<li>New module-level <code>_gen_with_safety_retry(...)</code> wraps each <code>text_agent.run_sync</code> with up to two reprompts that prepend an explicit educational-context preamble. Used in both <code>_validate_lecture_section</code> and the single-shot transcript generator. On non-safety errors it short-circuits and logs as before.</li>
+<li><code>combine_audio_with_section_pauses</code> is invoked with <code>chunk_tail_trim_ms=100</code> and <code>chunk_pause_ms=300</code> for Fish (else 0). Replaces the prior approach of letting Fish render a <code>[long pause]</code> tag at chunk ends — that produced the sigh/breath artifacts users were bookmarking.</li>
+<li>Critique rule 8 rewritten to whitelist a curated professorial tag vocabulary — <code>[pause]</code>, <code>[short pause]</code>, <code>[long pause]</code> (section boundaries only), <code>[emphasis]</code>, <code>[excited]</code>, <code>[delight]</code>, <code>[gasp]</code>, <code>[laughing tone]</code>, <code>[chuckle]</code>, <code>[amused]</code>, <code>[thoughtful]</code>, <code>[curious]</code>, <code>[serious]</code>, <code>[sincere]</code> — and explicitly forbid breath/throat-noise tags (<code>[inhale]</code>, <code>[exhale]</code>, <code>[sigh]</code>, <code>[clearing throat]</code>, <code>[tsk]</code>, <code>[panting]</code>, <code>[moaning]</code>) plus out-of-register emotion tags (<code>[whisper]</code>, <code>[shouting]</code>, <code>[sad]</code>, <code>[angry]</code>, <code>[anxious]</code>, etc.).</li>
+</ul>
+<p>Companion change in <code>swanki/conf/prompts/default.yaml</code> rule 12 mirrors the whitelist on the generator side and tells the model to use semantic tags sparingly (≤10 per chapter), with the deterministic injector handling structural pauses. New rule 13 enforces faithfulness to the source paper's emphasis (no extrapolating into tangential public-health framing when the paper is methods/compute).</p>
+<h2 id="20260430---boundary-fix-bundle-and-first-person-book-voice-critic-patches"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260430---boundary-fix-bundle-and-first-person-book-voice-critic-patches"></a>2026.04.30 - Boundary-fix bundle and first-person book voice critic patches</h2>
+<p>Hamming-book listener feedback drove three sets of changes targeting the same audio path. Pacing and prosody are now distinct knobs from the writer prompt, and the critic+refine loop no longer strips the author-voice phrasing the writer was asked to produce.</p>
+<h3 id="pacing-knobs-and-concatenation-overhauls"><a aria-hidden="true" class="anchor-heading icon-link" href="#pacing-knobs-and-concatenation-overhauls"></a>Pacing knobs and concatenation overhauls</h3>
+<p>Listener bookmarks on v3-v4 of the Hamming lectures: "pacing too fast", "sentences crash into each other", "loud volume jumps between chunks", "sigh artifact at chunk transitions", "cuts off mid-sentence". Mapped each complaint to a structural cause in <code>combine_audio_with_section_pauses</code>:</p>
+<ul>
+<li><code>chunk_pause_ms</code> 300 -> 700 ms — listeners report the 300 ms inter-chunk gap was perceptually nothing once their attention was engaged. 700 ms gives the lecturer voice room to breathe.</li>
+<li><code>lecture_pause</code> (section_pause_ms) 4000 -> 5000 ms — same direction, between sections rather than chunks.</li>
+<li><code>chunk_tail_trim_ms</code> 100 -> 250 ms blind cut <strong>then</strong> -> silence-aware trim with progressively bigger post-speech buffer (150 -> 350 ms over v8/v9 iterations). The 350 ms buffer ensures we never clip the trailing decay of a fricative or diphthong even when Fish renders speech right up to chunk-end. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264#20260430---silence-aware-trim-gain-match-and-crossfade-co-existence">_common</a>.</li>
+<li><code>chunk_crossfade_ms</code> 0 -> 50 ms passed through to combine. Was hardcoded zero; now wired through so the inter-chunk silence + leading audio of the next chunk crossfade smoothly instead of cutting hard. Pairs with the silence-buffer change.</li>
+<li><code>gain_match_target_dbfs=-25.0</code> for Fish — empirical chunk amplitude drift was ~2.5 dB across consecutive chunks (verified with <code>volumedetect</code>), and bookend mp3s landed 4-6 dB hotter than chunks. Pure constant-gain shift per chunk, no compression — preserves intra-chunk dynamics (Hamming's expressive emphasis stays loud relative to surrounding speech).</li>
+</ul>
+<h3 id="critic-and-refiner-now-whitelist-first-person-voice"><a aria-hidden="true" class="anchor-heading icon-link" href="#critic-and-refiner-now-whitelist-first-person-voice"></a>Critic and refiner now whitelist first-person voice</h3>
+<p>The book voice writer prompt asks for first-person Hamming framing ("I think", "in my view", "we will see"), but the v2 lectures came back with zero "I" markers. Root cause: <code>_CRITIQUE_PROMPT</code> (line 1216) flagged "in our discussion" / "as we noted" / "as mentioned earlier" as forbidden meta-commentary, and <code>_REFINEMENT_TEMPLATE</code> (line 1295) instructed the refiner to "remove ALL meta-commentary" lumped together with format/medium phrases. The writer produced first-person; the refiner stripped it.</p>
+<p>Patched both prompts plus the local in-function <code>critique_prompt</code> (line 355):</p>
+<ul>
+<li>Added a "DO NOT FLAG" preamble listing first-person speaker framings as <strong>intentional author-voice</strong> that must be preserved.</li>
+<li>Removed conversational lecturer phrases ("in our discussion", "as we noted", "as mentioned earlier") from the meta-commentary blocklist. Kept truly format-pointing phrases ("In the text, an image shows", "for audio purposes").</li>
+<li>Refiner's revision instruction 5 explicitly says "DO NOT remove first-person speaker framings — those are INTENTIONAL author-voice and must be preserved verbatim".</li>
+<li>Critic check 2 reframed: "Parenthetical author-year citations" (still bad) <strong>but</strong> "DO keep collaborator names referenced naturally, like 'Shannon and I'" (now good).</li>
+</ul>
+<p>After this, ch01 v3 came back with 36 "I" markers and 6 "my", reading recognizably as Hamming. Subsequent iterations iterated on <strong>structure</strong> (the boundary-fix bundle above) rather than voice.</p>
+<h3 id="companion-changes"><a aria-hidden="true" class="anchor-heading icon-link" href="#companion-changes"></a>Companion changes</h3>
+<p><code>swanki/conf/prompts/book_voice.yaml</code> is a sibling config selectable via <code>prompts=book_voice +author="&#x3C;name>"</code> — copies the full default.yaml schema (Hydra config groups don't merge) and overrides only <code>prompts.audio.lecture_system</code> to put the writer in first-person author voice. Hydra's <code>${author}</code> interpolation injects the speaker's name. The book_voice prompt also lifts <code>[long pause]</code> from "section boundaries only" to rhetorical turns, raises the semantic tag cap from ~10 to ~15-20 per chapter, and adds rules for storytelling connectives ("and then", "now here is the part I want you to see") and against splicing distinct source claims into one sentence.</p>
+<h2 id="20260514---yaml-driven-chunkingpostprocessor-knobs--new-critic-dimensions"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---yaml-driven-chunkingpostprocessor-knobs--new-critic-dimensions"></a>2026.05.14 - YAML-driven chunking/postprocessor knobs + new critic dimensions</h2>
+<p>The hardcoded <code>chunk_text_paragraphs(max_chars=2000 if is_fish else 4500)</code> and the inline boundary-fix knobs (<code>chunk_pause_ms=700</code>, <code>chunk_tail_trim_ms=250</code>, <code>chunk_crossfade_ms=50</code>, <code>gain_match_target_dbfs=-25.0</code>, <code>lecture_pause=5000</code>) are now read from <code>tts_kwargs["chunking"]</code> and <code>tts_kwargs["postprocessor"]</code> sub-trees. The dicts arrive via <code>swanki/pipeline/pipeline.py</code> (which reads them from <code>models.tts.chunking</code> and <code>models.tts.postprocessor</code> in the YAML) — the previous in-line defaults match the prior values exactly so this is a no-op when the sub-trees are absent. With the new <code>fish_speech*.yaml</code> shipping <code>chunking.max_chars=700</code>, fish-speech lectures now chunk at ~2-3 sentences instead of paragraph-greedy 2000 chars, which is the Theme-4 fix for monotone droning at chunk tails.</p>
+<p>The post-refine pre-TTS scrubber pipeline is wired between <code>_strip_duplicate_openers</code> (existing) and <code>add_tts_pauses</code> (existing). Order is: <code>clean_markdown_for_tts</code> -> <code>strip_chapter_filename_slug</code> -> (fish-only, conditional on <code>preprocessor.acronym_letter_by_letter</code>) <code>expand_acronyms_for_tts</code> -> <code>apply_pronunciation_overrides</code> -> (fish-only, conditional on <code>preprocessor.strip_forbidden_tags</code>) <code>strip_forbidden_fish_tags</code> -> <code>add_tts_pauses</code>. The conditional gates are read from <code>tts_kwargs["preprocessor"]</code>; the elevenlabs path skips the fish-specific scrubbers automatically.</p>
+<p><code>_CRITIQUE_PROMPT</code> gains three new numbered checks (12 INTER-SECTION BRIDGES — Theme 12, 13 REPEATED PHRASES — Theme 5, 14 SOURCE-TEXT CHRONOLOGY — Theme 10) and the prompt now asks the critic to populate <code>bridge_quality: bool</code> and <code>repeated_phrases: list[str]</code> on <code>LectureTranscriptFeedback</code>. The "DO NOT FLAG first-person framings" preamble carries through so book voice still survives the new dimensions.</p>
+<p><code>_refine_transcript</code> runs <code>detect_repeated_phrases(current_transcript, n=5, threshold=3)</code> after each LLM critique returns. Detected phrases are merged into <code>critique_feedback.repeated_phrases</code> via <code>LectureTranscriptFeedback.model_validate(model.model_dump() | {...})</code> — <code>model_copy(update=...)</code> does NOT re-run validators in Pydantic 2, so the explicit dump/validate cycle is required to fire the validator that flips <code>done=False</code>. The next refine iteration injects an explicit phrase list ("REPEATED PHRASES (Theme 5): vary or remove these multi-word phrases that occur 3+ times -- ...") into the refiner's feedback so it knows exactly what to vary.</p>
+<h2 id="20260524---_gen_with_safety_retry-becomes-a-thin-wrapper-over-the-shared-helper"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260524---_gen_with_safety_retry-becomes-a-thin-wrapper-over-the-shared-helper"></a>2026.05.24 - <code>_gen_with_safety_retry</code> becomes a thin wrapper over the shared helper</h2>
+<p>The biosec-refusal retry pattern (originally introduced here per 2026.04.26)
+is now shared via <a href="/Dendron-Template/notes/skyzo28yjvb7aey5uo69c0p">Safety</a> so the same <code>EDU_CONTEXT_PREAMBLE</code> and
+<code>SAFETY_REFUSAL_MARKERS</code> apply uniformly across lecture, card generation,
+self-refine feedback, and self-refine output paths. Local
+<code>_SAFETY_REFUSAL_MARKERS</code> / <code>_EDU_CONTEXT_PREAMBLE</code> constants removed (one
+source of truth); the lecture-side <code>_gen_with_safety_retry</code> keeps its
+"return empty string on terminal failure" contract by wrapping the shared
+helper in a try/except that converts safety exceptions back into the empty
+sentinel its callers downstream expect (e.g., section-drop logic). No
+behavior change for existing lecture flows; the move enables structured-output
+agents to use the same retry pattern (see <a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a>
+2026.05.24).</p>
+<h2 id="20260529---wired-verbalize_bit_strings-into-the-scrubber-chain"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260529---wired-verbalize_bit_strings-into-the-scrubber-chain"></a>2026.05.29 - Wired <code>verbalize_bit_strings</code> into the scrubber chain</h2>
+<p>Added the provider-agnostic, default-on bit-string verbalizer step (binary
+codewords -> hyphenated digit-words) immediately after acronym expansion and
+before pronunciation overrides. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (2026.05.29) for
+the function, regex, gating, and rationale. Plan:
+<a href="/Dendron-Template/notes/rz2nv62o4zk4epm59yztqxm">29</a>.</p>
+<h2 id="20260530---forward--persist-asymmetric-bookend-pauses"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260530---forward--persist-asymmetric-bookend-pauses"></a>2026.05.30 - Forward + persist asymmetric bookend pauses</h2>
+<p>Reads <code>bookend_start/end/trailing_pause_ms</code> from <code>post_cfg</code> (fish defaults
+300/2000/1500; elevenlabs keeps the prior 500/500/0), forwards them to
+<code>combine_audio_with_section_pauses</code>, and records them in the manifest
+postprocessor so restitch reproduces them. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>
+(2026.05.30). Plan: <a href="/Dendron-Template/notes/ip5337u5e3jsdysuznzxl79">30</a>.</p>
+<h2 id="20260531---retire-_embed_images-prose-figurestables-ride-landmarks"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260531---retire-_embed_images-prose-figurestables-ride-landmarks"></a>2026.05.31 - Retire <code>_embed_images</code> prose; figures/tables ride landmarks</h2>
+<p><code>_embed_images</code> previously rewrote <code>![alt](url)</code> into "Looking at {alt}, we can see {summary}" prose from the multi-sentence image summaries. That conflicts with the new deterministic <code>Figure:</code>/<code>Table:</code> landmarks (now injected upstream in <a href="/Dendron-Template/notes/0x9jdz6ovrum6bdr8rxgpx7">Markdown_cleaner</a>), and tables had no path at all (deleted). <code>_embed_images</code> now just concatenates page content: the landmark carries the figure caption-or-summary, and the leftover empty-alt <code>![](url)</code> is dropped by <code>clean_markdown_for_tts</code> downstream. The <code>image_summaries</code> argument is retained for signature stability but no longer embedded. This makes lecture and reading consistent for figures/tables. NOTE: the lecture path still REFORMULATES prose narratively (per-section regen + refine loop), so its landmarks are not byte-for-byte deterministic the way reading's are -- the reading path is the deterministic guarantee. Plan: <a href="/Dendron-Template/notes/6h3qqlh4dvtxn5enq9jsx7yj">Reading Table Figure Landmarks</a>.</p>
+<h2 id="20260606---wire-balanced-chunker--onset-fade-through-the-lecture-path"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---wire-balanced-chunker--onset-fade-through-the-lecture-path"></a>2026.06.06 - Wire balanced chunker + onset fade through the lecture path</h2>
+<p>Resolves three new fish knobs from <code>tts_kwargs</code> and forwards them. From the
+<code>chunking</code> sub-tree: <code>soft_max_chars</code> (None if absent -> legacy greedy, so
+non-fish is byte-identical) and <code>min_sentences_per_chunk</code> (default 1), both
+passed to <code>chunk_text_paragraphs</code>; <code>max_chars</code> drops 700->650 (now the hard cap,
+with <code>soft_max_chars=500</code> the balancing target). From the <code>postprocessor</code>
+sub-tree: <code>chunk_onset_fade_ms</code> (default 0), forwarded to
+<code>combine_audio_with_section_pauses</code> and recorded in the manifest postprocessor
+block so surgical restitches reproduce it. Only the fish configs ship these
+keys, so elevenlabs/non-fish resolve to legacy/off and their output is
+unchanged. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (2026.06.06) for the chunker algorithm,
+the boundary-typing rule, and the Hamming CH01-10 A/B (mean 515->423, stdev
+146->95, single-sentence 13->1). Plan:
+<a href="/Dendron-Template/notes/9509rs1ch96ll5r998b2cg9">06</a>.</p>
+<h2 id="20260606---bit-string-scrubber-opt-in-lecture-call-site"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---bit-string-scrubber-opt-in-lecture-call-site"></a>2026.06.06 - Bit-string scrubber opt-in (lecture call site)</h2>
+<p>Flipped the lecture call-site <code>verbalize_bit_strings</code> default (<code>:839</code>) to <code>False</code> (opt-in),
+part of demoting the context-blind scrubber that mangled 0/1-only decimals. The lecture
+codeword prompt rule (rule 17) lives in <code>swanki/conf/prompts/default.yaml</code> and
+<code>book_voice.yaml</code> — both had their <code>(e.g. 0, 10, ...)</code> example trimmed (and book_voice,
+which had no rule, gained the scoped one). Rationale + CH10 evidence in
+<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (same date) and <a href="/Dendron-Template/notes/ed7rb0xje9hn0j0vkio63nk">06</a>.</p>
+<h2 id="20260720---refine-loop-no-longer-eats-the-lectures-opening-and-closing"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260720---refine-loop-no-longer-eats-the-lectures-opening-and-closing"></a>2026.07.20 - Refine loop no longer eats the lecture's opening and closing</h2>
+<p>The jakobson (genome-to-proteome) lecture opened on a dangling connective —
+"With that background in place, the central puzzle is…" with no background ever
+given — and ended mid-way through a methods quality-control paragraph. An ABS
+bookmark at 0:24 (2026-07-19) flagged the opening; the saved critique had
+already flagged the missing conclusion and nobody could fix it, because the
+refiner was structurally forbidden from producing one.</p>
+<p>Root cause is one bug with two symptoms. <code>_refine_transcript</code> token-chunks the
+transcript at 8000 tokens and hands every chunk the same framing:
+<code>_REFINE_SYSTEM_PROMPT</code> ("the chunk you receive is one fragment of a larger
+piece that already has its own opening, roadmap, and closing") plus
+<code>_REFINEMENT_TEMPLATE</code>'s HARD CONSTRAINTS ("DO NOT add a new opening hook…DO NOT
+add a new closing summary"). For an interior chunk that is correct. For the
+FIRST chunk — which owns the opening — and the LAST — which owns the closing —
+it is a lie, and jakobson's 26.5k-char transcript was a <strong>single</strong> refine chunk,
+i.e. the whole lecture told it was an interior fragment. The transcript was over
+the word band, so <code>LENGTH: CUT</code> was injected too; the model cut exactly the
+material it had just been told belonged to someone else. The final transcript
+contains zero <code>Today we'll cover</code> roadmap markers despite the system prompt
+mandating one.</p>
+<ul>
+<li>New <code>_refine_position_prompts(is_first, is_last)</code> returns the system prompt
+and the HARD CONSTRAINTS block for a chunk's position. Edge chunks get
+<code>_REFINE_SYSTEM_PROMPT_EDGE</code> ("those are load-bearing structure…must survive
+your edit intact"); interior chunks keep the prior
+<code>_REFINE_SYSTEM_PROMPT_INTERIOR</code> verbatim, so interior behavior is unchanged.
+The first chunk is told the opening hook + roadmap are REQUIRED and must not
+be replaced by a mid-thought connective; the last is told to keep or
+strengthen the concluding synthesis and never end on an incidental detail.
+The "you are a fragment" line is dropped when one chunk is both first and last.</li>
+<li><code>_REFINEMENT_TEMPLATE</code> takes a <code>$position_constraints</code> placeholder in place of
+the old fixed block. Revision instruction 8 now says to cut body material,
+never the opening or closing. New instruction 10 asks for blank-line paragraph
+breaks — jakobson's transcript came back as one unbroken 26,515-char line,
+which starves the fish <code>paragraph_priority</code> chunker of boundaries.</li>
+<li>The hard word cap no longer guillotines the ending. <code>_truncate_preserving_closing</code>
+cuts the body at a sentence boundary and re-attaches the last ~160 words
+(snapped forward to a sentence boundary), so an over-cap lecture still lands on
+its conclusion. jakobson landed at 3898w against <code>LECTURE_WORD_CAP = 3900</code> —
+the old keep-the-first-3900-words truncation is what removed the conclusion.</li>
+</ul>
+<p>Note the second jakobson bookmark ("a lot of the numbers being read off are
+botched, especially the larger numbers", 2026-07-09 20:02) predates the surgical
+numeral->words <code>edit_chunk</code> pass run at 21:05 the same evening (chunks 3/5/10/12)
+and is already addressed; only <code>200</code> and <code>66</code> remain as numerals in that
+lecture's chunk manifest.</p>
+<h2 id="20261117---drop-chunks-with-nothing-to-speak"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261117---drop-chunks-with-nothing-to-speak"></a>2026.11.17 - Drop chunks with nothing to speak</h2>
+<p>After <code>append_chunk_pause</code>, a chunk that was only a pause tag is empty. S2-Pro
+hallucinated noise on it; Drama 3 rejects it with HTTP 400, which killed a
+one-hour run on its 72nd reading chunk. Jobs whose text is empty once bracket
+tags are stripped are now filtered out before TTS (<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/skyzo28yjvb7aey5uo69c0p">Safety</a></li>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+<li><a href="/Dendron-Template/notes/ctvyty0ac2uwuefo2r5qtf9">16</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+<li><a href="/Dendron-Template/notes/0oyvzrrhyn7gldfv2y805jn">21</a></li>
+</ul>

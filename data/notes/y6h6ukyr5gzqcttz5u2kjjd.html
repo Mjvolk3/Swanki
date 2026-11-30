@@ -1,0 +1,17 @@
+<h1 id="denoise"><a aria-hidden="true" class="anchor-heading icon-link" href="#denoise"></a>Denoise</h1>
+<h2 id="20260430---deepfilternet-wrapper-for-archival-voice-clone-references"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260430---deepfilternet-wrapper-for-archival-voice-clone-references"></a>2026.04.30 - DeepFilterNet wrapper for archival voice-clone references</h2>
+<p>Thin wrapper around DeepFilterNet3. Voice clips pulled from old YouTube uploads carry tape hiss, room tone, and broadband noise that Fish Speech otherwise picks up as part of the speaker identity — a noisy reference produces a noisy clone. DFN3 cleans those without flattening the prosody we actually want to keep (breath patterns, pitch inflection).</p>
+<p>Bypasses <code>df.io.load_audio</code> / <code>df.io.save_audio</code> because DFN 0.5.6 imports paths removed in modern torchaudio (<code>torchaudio.backend.common.AudioMetaData</code>, <code>torchaudio.info</code>). Instead we:</p>
+<ol>
+<li>Stub <code>torchaudio.backend.common.AudioMetaData</code> via <code>sys.modules</code> so <code>df</code>'s import chain resolves.</li>
+<li>Read the input wav with <code>soundfile</code>, build a torch tensor, optionally resample with <code>torchaudio.functional.resample</code> to DFN's target sample rate.</li>
+<li>Call <code>enhance(model, df_state, audio_t)</code> directly — that's the only DFN entry point we need.</li>
+<li>Write the cleaned tensor back via <code>soundfile.write</code> as <code>PCM_16</code>.</li>
+</ol>
+<p>The shim approach is more robust than pinning <code>torchaudio&#x3C;2.0</code> because DFN itself doesn't require the removed APIs at the inference layer; only its convenience I/O wrappers did. Returns a small dict (<code>{"method": "deepfilternet", "model": "DeepFilterNet3"}</code>) suitable for stamping into a <code>VoiceClip.denoising</code> block so downstream code can tell which clips have been processed.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/pvtjpb6zcxbntiorir0mmu3">Clone_voice_from_youtube</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

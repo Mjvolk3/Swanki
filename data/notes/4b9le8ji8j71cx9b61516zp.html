@@ -1,0 +1,90 @@
+<h1 id="01"><a aria-hidden="true" class="anchor-heading icon-link" href="#01"></a>01</h1>
+<h2 id="problem"><a aria-hidden="true" class="anchor-heading icon-link" href="#problem"></a>Problem</h2>
+<p><code>_BACK_MATTER = re.compile(r"\b(Index|Glossary|Bibliography|References)\b", re.IGNORECASE)</code> (<code>swanki/pipeline/section_classifier.py:62-64</code>) matches those words ANYWHERE in prose. On Hamming ch04 it matched "index" in "index registers" (page-4, mid-chapter), flipped the page to <code>back_matter</code> at confidence 1.0, and because <code>current_kind</code> is sticky (<code>_heading_classify</code> loop, no reset until a new anchor), pages 4-8 all inherited <code>back_matter</code>. Result: 6 of 9 pages dropped from <code>main_content</code> -> only 2 segments -> 4 cards (old ch04 had 14). <code>filter_files_by_kind("main_content")</code> (<code>pipeline.py:373</code>) feeds card-gen + audio; <code>back_matter</code>/<code>front_matter</code> pages are silently DROPPED. ch04 is the ONLY chapter hit; the other 9 are 100% main_content.</p>
+<p>Card count = <code>num_segments * (cards_per_segment + cloze_per_segment) + images*cards_per_image</code> (<code>estimate_card_count</code>, <code>pipeline.py:1839</code>); segments come only from <code>main_content</code> pages. So the low count is upstream page-classification loss, not chunking.</p>
+<h2 id="root-cause-analysis-3-scouts-confirmed"><a aria-hidden="true" class="anchor-heading icon-link" href="#root-cause-analysis-3-scouts-confirmed"></a>Root-cause analysis (3 scouts confirmed)</h2>
+<ul>
+<li>Trigger is the only defect. The cascade itself is CORRECT and load-bearing: real multi-page back-matter (paper References span the last 2-3 pages; Alcamo answer keys span ~12 pages) relies on stickiness, and <code>_pair_answer_keys</code> (<code>section_classifier.py:221-259</code>) re-classifies multi-page <code>back_matter</code> answer blocks -> <code>review_exercises</code>. So DO NOT de-stickify (would split legitimate runs / break answer-key pairing).</li>
+<li>The loop already exposes <code>i</code> and <code>len(texts)</code> -> positional guard is trivial. <code>front_matter</code> already has a positional guard (<code>i &#x3C; 5</code>, line ~171); <code>back_matter</code> has none.</li>
+<li>Real back-matter in this corpus is always a promoted markdown heading: <code>## References</code>, <code># Bibliography</code>, <code>## REFERENCES</code>, <code>## Bibliography and Notes</code>. Sampled 12 docs in <code>/scratch/.../Swanki_Data</code>: References/Bibliography land in the last ~20% of pages (>=80th percentile) in 11/12; the 1 mid-doc hit was prose ("original references" in a table footnote) -> exactly what anchoring kills.</li>
+<li><code>confidence</code> is informational only (sole consumer: LLM-fallback trigger when overall &#x3C; <code>section_classifier_min_confidence</code>, default 0.7). Not used in routing.</li>
+<li>Glossary mode does NOT call <code>classify_sections</code> (zero impact). solution_manual relies on <code>back_matter</code> + cascade + <code>_pair_answer_keys</code> (must stay intact).</li>
+</ul>
+<h2 id="fix-layered-trigger-only"><a aria-hidden="true" class="anchor-heading icon-link" href="#fix-layered-trigger-only"></a>Fix (layered, trigger-only)</h2>
+<p>Edit <code>swanki/pipeline/section_classifier.py</code>.</p>
+<ol>
+<li>
+<p>Anchor <code>_BACK_MATTER</code> to a markdown heading (kills prose matches):</p>
+<pre class="language-python"><code class="language-python">_BACK_MATTER <span class="token operator">=</span> re<span class="token punctuation">.</span><span class="token builtin">compile</span><span class="token punctuation">(</span>
+    <span class="token string">r"^#{1,6}\s+(Index|Glossary|Bibliography|References)\b"</span><span class="token punctuation">,</span>
+    re<span class="token punctuation">.</span>IGNORECASE <span class="token operator">|</span> re<span class="token punctuation">.</span>MULTILINE<span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+</code></pre>
+<p>Rejects "index registers", "original references" (not heading-anchored). Catches "## References", "# Bibliography", "## Bibliography and Notes". A real un-promoted back-matter line now falls to main_content (benign: a few extra cards) instead of dropping content (malignant) — and the LLM fallback still covers it.</p>
+</li>
+<li>
+<p>Positional guard on the back_matter flip. Before the loop: <code>total = len(texts)</code>. In the back_matter branch (lines ~158-166) add <code>and i >= int(total * 0.8)</code> so only the last ~20% of pages may start a back_matter run. ch04 page-3 (i=3 of 9 = 0.33) is rejected; paper References (last page) still caught. For very short docs <code>int(total*0.8)</code> keeps the last page eligible.</p>
+</li>
+<li>
+<p>Anchor <code>_FRONT_MATTER</code> the same way and keep its existing positional guard:</p>
+<pre class="language-python"><code class="language-python">_FRONT_MATTER <span class="token operator">=</span> re<span class="token punctuation">.</span><span class="token builtin">compile</span><span class="token punctuation">(</span>
+    <span class="token string">r"^#{1,6}\s+(Preface|Table of Contents|Copyright|Dedication)\b"</span><span class="token punctuation">,</span>
+    re<span class="token punctuation">.</span>IGNORECASE <span class="token operator">|</span> re<span class="token punctuation">.</span>MULTILINE<span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+</code></pre>
+<p>Keep <code>i &#x3C; 5</code> (works; out of scope to make it %-based). Anchoring removes the symmetric prose false-positive ("a preface to...").</p>
+</li>
+<li>
+<p>Leave stickiness, confidence, <code>_pair_answer_keys</code>, <code>_REVIEW_*</code>, <code>_THEORY_HEADING</code>, <code>_CHAPTER_HEADER</code>, the LLM fallback, and all configs UNCHANGED. The two guards above fix the trigger; the existing cascade then behaves correctly for both false (now never starts mid-doc) and true (heading in tail region -> cascades through the real multi-page back-matter) cases.</p>
+</li>
+</ol>
+<h2 id="tests--teststest_section_classifierpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#tests--teststest_section_classifierpy"></a>Tests — <code>tests/test_section_classifier.py</code></h2>
+<p>Add <code>_heading_classify</code> cases (write temp <code>.md</code> via <code>tmp_path</code>, one file per page; import <code>_heading_classify</code>):</p>
+<ul>
+<li>REGRESSION (ch04): a mid-doc page (e.g. page idx 3 of 9) whose prose contains "I needed index registers" stays <code>main_content</code>; following pages stay <code>main_content</code>. (Fails before fix.)</li>
+<li>Real back-matter: a 5-page doc whose LAST page is <code>## References\n...</code> -> that page <code>back_matter</code>.</li>
+<li>Positional guard: a <code>## References</code> heading on page idx 1 of 9 (mid-doc) -> NOT <code>back_matter</code> (stays main_content). Guards against a real-but-misplaced heading.</li>
+<li>Multi-page back-matter still contiguous: last 2 pages, first is <code>## References</code>, second is continuation prose -> both <code>back_matter</code> (proves cascade preserved for true tail back-matter).</li>
+<li>front_matter: prose "...a preface to the topic..." on page 0 (no heading) -> main_content; <code>## Preface</code> on page 0 -> front_matter.</li>
+</ul>
+<p>Keep existing <code>join_pages</code> tests untouched. Match the file's inline/parametric style.</p>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li>
+<p><code>pytest tests/test_section_classifier.py -q</code> green.</p>
+</li>
+<li>
+<p>Re-run classification on ch04's existing clean-md-singles and assert all <code>main_content</code>:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> swanki<span class="token punctuation">.</span>pipeline<span class="token punctuation">.</span>section_classifier <span class="token keyword">import</span> classify_sections
+<span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+d <span class="token operator">=</span> Path<span class="token punctuation">(</span><span class="token string">"/scratch/projects/torchcell-scratch/Swanki_Data/hammingArtDoingScience2020/hammingArtDoingScience2020_CH04_history-of-computers-software/clean-md-singles"</span><span class="token punctuation">)</span>
+files <span class="token operator">=</span> <span class="token builtin">sorted</span><span class="token punctuation">(</span>d<span class="token punctuation">.</span>glob<span class="token punctuation">(</span><span class="token string">"page-*.md"</span><span class="token punctuation">)</span><span class="token punctuation">,</span> key<span class="token operator">=</span><span class="token keyword">lambda</span> p<span class="token punctuation">:</span><span class="token builtin">int</span><span class="token punctuation">(</span>p<span class="token punctuation">.</span>stem<span class="token punctuation">.</span>split<span class="token punctuation">(</span><span class="token string">'-'</span><span class="token punctuation">)</span><span class="token punctuation">[</span><span class="token number">1</span><span class="token punctuation">]</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+r <span class="token operator">=</span> classify_sections<span class="token punctuation">(</span>files<span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+<span class="token keyword">assert</span> <span class="token builtin">all</span><span class="token punctuation">(</span>l<span class="token punctuation">.</span>kind<span class="token operator">==</span><span class="token string">"main_content"</span> <span class="token keyword">for</span> l <span class="token keyword">in</span> r<span class="token punctuation">.</span>page_labels<span class="token punctuation">)</span>
+</code></pre>
+</li>
+<li>
+<p>Sanity: re-run classify on a real paper with a tail References page (e.g. <code>campagneClinicalPharmacokineticsPharmacodynamics2021</code>) -> last page still <code>back_matter</code>.</p>
+</li>
+</ol>
+<h2 id="module-note"><a aria-hidden="true" class="anchor-heading icon-link" href="#module-note"></a>Module note</h2>
+<p>Append a <code>## 2026.06.01 - Back-matter false-positive: anchor cues + positional guard</code> section to <code>notes/swanki.pipeline.section_classifier.md</code>: the "index registers" incident, why trigger-only (not de-sticky, to preserve answer-key cohesion), the two guards, and the benign-vs-malignant failure trade.</p>
+<h2 id="post-merge-re-gen-ch04-delivery-after-pr-merges-to-main"><a aria-hidden="true" class="anchor-heading icon-link" href="#post-merge-re-gen-ch04-delivery-after-pr-merges-to-main"></a>Post-merge: re-gen ch04 (delivery, after PR merges to main)</h2>
+<p>Run under <code>conda activate swanki</code> from repo root:</p>
+<pre class="language-bash"><code class="language-bash">swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>/scratch/hammingArtDoingScience2020/ch04_clean.pdf <span class="token punctuation">\</span>
+  <span class="token assign-left variable">citation_key</span><span class="token operator">=</span>hammingArtDoingScience2020 <span class="token punctuation">\</span>
+  <span class="token assign-left variable">content_key</span><span class="token operator">=</span>hammingArtDoingScience2020_CH04_history-of-computers-software <span class="token punctuation">\</span>
+  +output_dir<span class="token operator">=</span>hammingArtDoingScience2020/hammingArtDoingScience2020_CH04_history-of-computers-software <span class="token punctuation">\</span>
+  <span class="token assign-left variable">audio</span><span class="token operator">=</span>all <span class="token assign-left variable">anki</span><span class="token operator">=</span>default <span class="token assign-left variable">zotero</span><span class="token operator">=</span>sync <span class="token assign-left variable">ocr</span><span class="token operator">=</span>mineru <span class="token punctuation">\</span>
+  <span class="token assign-left variable">models</span><span class="token operator">=</span>fish_speech_hamming <span class="token assign-left variable">prompts</span><span class="token operator">=</span>book_voice +author<span class="token operator">=</span><span class="token string">"Richard Hamming"</span> <span class="token punctuation">\</span>
+  pipeline.processing.confirm_before_generation<span class="token operator">=</span>false
+</code></pre>
+<p>Expect ~14 cards (output dir auto-increments; new dir then becomes canonical). Verify apkg media>0; delete the live 4-card <code>hammingArtDoingScience2020_CH04_history-of-computers-software</code> Anki deck via AnkiConnect, importPackage the new apkg, one AnkiWeb sync. Zotero re-sync is automatic (<code>zotero=sync</code>); prune handles the prior CH04 zip.</p>
+<h2 id="scope--out-of-scope"><a aria-hidden="true" class="anchor-heading icon-link" href="#scope--out-of-scope"></a>Scope / out-of-scope</h2>
+<p>In: the two regex anchors + the back_matter positional guard + tests + module note + ch04 re-gen.
+Out: de-stickying, confidence-model changes, a <code>document_type</code> config flag, front_matter %-positional rework, the systemic <code>_citation.mp3</code> token-limit issue (tracked separately), <code>_prune</code> <code>everything()</code> hardening.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

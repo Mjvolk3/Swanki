@@ -1,0 +1,60 @@
+<h1 id="presentation-generation-experience"><a aria-hidden="true" class="anchor-heading icon-link" href="#presentation-generation-experience"></a>Presentation Generation Experience</h1>
+<h1 id="revealjs-presentation-generation-lessons-learned"><a aria-hidden="true" class="anchor-heading icon-link" href="#revealjs-presentation-generation-lessons-learned"></a>Reveal.js Presentation Generation: Lessons Learned</h1>
+<h2 id="what-we-built"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-we-built"></a>What We Built</h2>
+<p>Generated a Reveal.js HTML presentation for Merzbacher et al. 2025 "Flux Cone Learning" paper using a new <code>swanki/presentation/</code> module.</p>
+<p><strong>Output location</strong>: <code>../Swanki_Data/merzbacherAccuratePredictionGene2025/presentation/</code></p>
+<ul>
+<li><code>slides.md</code> -- pandoc markdown source</li>
+<li><code>presentation.html</code> -- rendered Reveal.js output</li>
+<li><code>figures/</code> -- extracted/cropped figure panels</li>
+<li><code>style.css</code> -- custom styling</li>
+<li><code>pointer.js</code> / <code>pointer.css</code> -- laser pointer plugin (quarto-ext/pointer)</li>
+</ul>
+<h2 id="what-worked"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-worked"></a>What Worked</h2>
+<ul>
+<li><strong>Mathpix CDN images</strong>: Pre-cropped figures from OCR were correctly bounded, better than manual pdftoppm crops</li>
+<li><strong>Local PIL cropping</strong>: For sub-panel isolation (Fig 2a-f, Fig 4a-c), downloading the full Mathpix figure and cropping locally with PIL gave precise control</li>
+<li><strong>Mermaid diagrams</strong>: Rendered via mermaid-filter with <code>MERMAID_FILTER_SCALE=4</code> for high resolution</li>
+<li><strong>Pointer plugin</strong>: quarto-ext/pointer works well, toggle with Q key</li>
+<li><strong>Presenter view</strong>: S key opens speaker notes window</li>
+<li><strong>KaTeX</strong>: More reliable than MathJax for local serving</li>
+</ul>
+<h2 id="pain-points----why-we-prefer-powerpoint"><a aria-hidden="true" class="anchor-heading icon-link" href="#pain-points----why-we-prefer-powerpoint"></a>Pain Points -- Why We Prefer PowerPoint</h2>
+<ol>
+<li><strong>Image sizing is a constant battle</strong>: Every figure required multiple iterations to get height/crop right. No WYSIWYG -- change a number, re-render, refresh, check</li>
+<li><strong>Content overflow</strong>: Text falls off slides with no visual warning. Reveal.js doesn't auto-fit or warn</li>
+<li><strong>No drag-and-drop</strong>: Can't visually position elements. Everything is CSS/markdown attributes</li>
+<li><strong>Figure cropping is tedious</strong>: Manual bounding box iteration for each panel. PowerPoint lets you crop visually</li>
+<li><strong>Whitespace control is hard</strong>: Spacing between elements requires CSS hacks (<code>&#x26;nbsp;</code>, margin overrides)</li>
+<li><strong>Title positioning</strong>: Required CSS overrides (<code>center: false</code>, flexbox, fixed padding) to get consistent header positions</li>
+<li><strong>Local server required</strong>: Chrome blocks CDN scripts from <code>file://</code>, so must run <code>python -m http.server</code></li>
+<li><strong>No reuse across presentations</strong>: PowerPoint makes it easy to copy slides/images between decks</li>
+</ol>
+<h2 id="programmatic-pptx-options-for-future"><a aria-hidden="true" class="anchor-heading icon-link" href="#programmatic-pptx-options-for-future"></a>Programmatic PPTX Options for Future</h2>
+<h3 id="python-pptx-recommended"><a aria-hidden="true" class="anchor-heading icon-link" href="#python-pptx-recommended"></a>python-pptx (Recommended)</h3>
+<ul>
+<li>Full control over slides, images, text, tables</li>
+<li>No LaTeX support (render math to images first)</li>
+<li>Template-based: create a master .pptx template with styling, populate programmatically</li>
+<li>Best for: custom academic styling with reproducible builds</li>
+</ul>
+<h3 id="pandoc-to-pptx"><a aria-hidden="true" class="anchor-heading icon-link" href="#pandoc-to-pptx"></a>Pandoc to PPTX</h3>
+<ul>
+<li><code>pandoc slides.md -t pptx -o presentation.pptx</code></li>
+<li>Limitations: uniform column widths in tables, image scaling issues, SVG problems</li>
+<li>Could use as base then post-process with python-pptx</li>
+</ul>
+<h3 id="marp"><a aria-hidden="true" class="anchor-heading icon-link" href="#marp"></a>Marp</h3>
+<ul>
+<li><code>marp slides.md --pptx</code></li>
+<li>Markdown-native, simple syntax</li>
+<li>Output is image-based (not editable text in PPTX)</li>
+</ul>
+<h3 id="llm--python-pptx"><a aria-hidden="true" class="anchor-heading icon-link" href="#llm--python-pptx"></a>LLM + python-pptx</h3>
+<ul>
+<li>Use instructor/pydantic to generate slide structure (our existing <code>SlideGenerator</code>)</li>
+<li>Render to .pptx via python-pptx instead of pandoc/reveal.js</li>
+<li>Can use PowerPoint templates for consistent academic styling</li>
+</ul>
+<h2 id="recommendation"><a aria-hidden="true" class="anchor-heading icon-link" href="#recommendation"></a>Recommendation</h2>
+<p>Switch the <code>swanki/presentation/renderer.py</code> to output PPTX via python-pptx instead of Reveal.js HTML. Keep the same <code>SlideGenerator</code> (LLM content generation) and <code>FigureExtractor</code> (image cropping). Only the renderer changes. Use a PowerPoint template for consistent academic styling.</p>

@@ -1,0 +1,70 @@
+<h1 id="reading-correctness"><a aria-hidden="true" class="anchor-heading icon-link" href="#reading-correctness"></a>Reading Correctness</h1>
+<h2 id="20260721---report-only-audio-correctness-critic-reading--lecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260721---report-only-audio-correctness-critic-reading--lecture"></a>2026.07.21 - Report-only audio correctness critic (reading + lecture)</h2>
+<p>New module <code>swanki/audio/reading_correctness.py</code>. A report-only critic on the
+<strong>audio path</strong> — unlike <code>swanki/pipeline/card_correctness.py</code> (PR #24), which
+hooks at <code>generate_outputs</code> and is skipped entirely by <code>audio_only</code> runs, so
+audio-only regenerations previously had zero correctness coverage. This critic
+emits a per-chapter JSON audit per track and <strong>never mutates audio</strong>.</p>
+<p>Plan: <a href="/Dendron-Template/notes/gvq4c4ctaxsukqoc4s6kq6d">21</a>.</p>
+<h3 id="three-checks"><a aria-hidden="true" class="anchor-heading icon-link" href="#three-checks"></a>Three checks</h3>
+<ol>
+<li><strong>Reading clause diff (deterministic, default ON).</strong> For each Pass-2
+<code>(input window, transcript output, fell_back)</code> triple collected inside the
+<code>reading.py</code> loop, <code>diff_chunk</code> normalizes both sides and runs
+<code>difflib.SequenceMatcher</code> over sentence-normalized tokens, flagging only
+residual <code>inserted</code> / <code>duplicated</code> / <code>dropped</code> blocks. Catches the CH03
+"as small as 22 nucleotide residues long" splice that the length-ratio floor
+(<code>_PASS2_CHUNK_MIN_RATIO</code>) is blind to.</li>
+<li><strong>Acronym double-emit validator (deterministic, default ON).</strong> Run once on
+the FINAL <code>tts_transcript</code> (post-scrubber), where the phantom name exists.
+Detects <code>&#x3C;expansion>, &#x3C;letter-spelled acronym></code> adjacency ("adenosine
+triphosphate, A-T-P") and cross-chunk double-expansion of the same acronym.</li>
+<li><strong>Lecture factual pass (LLM, default OFF).</strong> Claims not wording, very high
+acceptance, <code>assessment_failed</code> fail-open. Report-only: <code>fixed</code>/<code>dropped</code>
+are recorded, never applied.</li>
+</ol>
+<h3 id="key-decisions-from-the-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-decisions-from-the-plan"></a>Key decisions (from the plan)</h3>
+<ul>
+<li><strong>New hook, not card-gate reuse.</strong> Orchestration + audit emission live at the
+<code>generate_reading_audio</code> / <code>generate_lecture_audio</code> call sites in
+<code>pipeline.py</code> — the one place both full and <code>audio_only</code> runs pass through.
+The fidelity signal is COLLECTED inside <code>reading.py</code>'s Pass-2 loop (via a
+<code>ReadingCorrectnessCollector</code>); the audit is WRITTEN by the hook.</li>
+<li><strong>Diff the in-loop Pass-2 pair, not page files.</strong> Post-humanize 3000-token
+<code>cl100k_base</code> windows over reordered prose map to no page boundary, so
+page-level alignment is intractable. The <code>(chunk, chunk_transcript)</code> pair is
+a natural 1:1.</li>
+<li><strong>Normalize before diffing</strong> so legit meaning-preserving edits (acronym
+first-use expansion, "et al"/citation collapse, <code>---SECTION_BREAK---</code>, per-
+digit codeword spelling) don't flood the diff.</li>
+<li><strong><code>fell_back</code> → <code>not_assessed</code>, never <code>pass</code>.</strong> A verbatim-fallback chunk has
+a trivially clean diff; marking it <code>not_assessed</code> stops the audit laundering
+it as verified-clean.</li>
+<li><strong>Reading gets the clause diff; lecture does not</strong> (reformulated first-person
+prose floods a clause-exact diff). Lecture receives only the optional factual
+pass.</li>
+<li><strong>Deterministic ON, LLM OFF.</strong> Modes 1+2 have no API cost and guard the known
+bugs, so they default on; mode 3 is the single network call, opt-in.</li>
+<li><strong>Fail-fast except fail-open on assessment failure</strong>, mirroring the card gate
+precedent (commit <code>14fbfab</code>).</li>
+<li><strong>One Hydra group</strong> <code>audio_correctness_gate</code> carries per-track + per-mode
+toggles. Registered in BOTH <code>config.yaml</code> sites (defaults list + top-level
+null slot); read double-nested
+<code>cfg.get("audio_correctness_gate", {}).get("audio_correctness_gate", {})</code> to
+avoid the silent single-<code>.get</code> no-op.</li>
+</ul>
+<h3 id="models-swankimodelscardspy"><a aria-hidden="true" class="anchor-heading icon-link" href="#models-swankimodelscardspy"></a>Models (<code>swanki/models/cards.py</code>)</h3>
+<p><code>ReadingChunkFidelity</code>, <code>AcronymDoubleEmitFinding</code>, <code>LectureFactualAssessment</code>
+(agent output), <code>LectureFactualEntry</code> (audit entry). Agent
+<code>lecture_factual_agent</code> registered additively in <code>swanki/llm/agents.py</code>.</p>
+<h3 id="outputs"><a aria-hidden="true" class="anchor-heading icon-link" href="#outputs"></a>Outputs</h3>
+<p><code>reading-correctness-assessment.json</code> / <code>lecture-correctness-assessment.json</code>
+under <code>output_base</code>, written atomically (temp-then-rename,
+<code>json.dump(indent=2, ensure_ascii=False)</code>) with a <code>summary</code> count block plus
+per-chunk / per-claim entries. Tests: <code>tests/test_reading_correctness.py</code>
+(real fixtures for modes 1+2, monkeypatched mode 3).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

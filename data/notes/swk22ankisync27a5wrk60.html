@@ -1,0 +1,47 @@
+<h1 id="swanki_anki_sync"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki_anki_sync"></a>Swanki_anki_sync</h1>
+<h2 id="20260527---anki-side-of-the-sync-to-swanki-servers-shortcut"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260527---anki-side-of-the-sync-to-swanki-servers-shortcut"></a>2026.05.27 - Anki side of the "sync to swanki servers" shortcut</h2>
+<p>Mirror of <a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a> for the AnkiConnect side. Reads the same <code>infra/abs/projections.yml</code>, queries Zotero for fox-tagged items (the marker <code>sync_to_zotero</code> already sets on successful upload), resolves the newest <code>.apkg</code> per chapter via <a href="/Dendron-Template/notes/zot22art27wkrly5pqxh02a">_swanki_zotero_artifacts</a>'s <code>latest_apkgs</code>, downloads each to an absolute path under <code>SWANKI_ANKI_STAGE</code> (default <code>/scratch/Swanki_Anki_Stage</code>), and POSTs <code>importPackage</code> to AnkiConnect. After all imports across all projections complete, POSTs a single <code>sync</code>.</p>
+<p>Why this shape:</p>
+<ul>
+<li>Zotero remains the single source of truth (<a href="/Dendron-Template/notes/kt22fhvy7tek4afqi05mzcc">Publish_regen_to_abs</a> 2026-04-22). The new script reads but never writes Zotero -- the upstream <code>sync_to_zotero</code> writes; this layer is purely a "publish from Zotero to my servers" step.</li>
+<li>AnkiConnect calls use absolute paths under <code>/scratch</code> (already in the Flatpak Anki <code>--filesystem=/scratch:ro</code> allowlist per <a href="/Dendron-Template/notes/hk7w8m2x4znq3p9r5tvy6u">Headless Anki Sync on Gilahyper</a>). Empirical: 2026-05-26 smoke test confirmed absolute paths work; no copy-into-<code>collection.media</code> gymnastics needed.</li>
+<li>Single batch <code>sync</code> at end of run, not one per item. One AnkiWeb round-trip per shell invocation -- matches "sync to swanki servers" as one event.</li>
+<li>Per-projection <code>push_anki: bool</code> toggle (default <code>True</code>) in projections.yml. Set <code>push_anki: false</code> to skip a projection's apkgs while still letting its audio flow through <code>swanki_abs_sync.py</code>.</li>
+<li>Skip-and-report failure semantics. Per-item status lines (<code>+</code>, <code>[dry-run]</code>, <code>!</code>); exit non-zero only when AnkiConnect itself is unreachable (caught at startup <code>version</code> ping).</li>
+<li>Fail-fast HTTP. Single unconditional POST per call; non-2xx surfaces as <code>requests.HTTPError</code>; non-null <code>error</code> field surfaces as <code>RuntimeError</code> with the addon's message. Only narrow <code>try/except</code> is around <code>zot.file(att["key"])</code> -- mirrors the existing precedent at <code>swanki_abs_sync.py:208-217</code> (stale Zotero attachment metadata pointing at a missing file).</li>
+</ul>
+<p>Pydantic models cover the AnkiConnect wire shapes (<code>AnkiConnectRequest</code>, <code>AnkiConnectResponse</code>, <code>ImportPackageParams</code>) so validation gives clear errors. Projection config is read as a plain dict to match <code>swanki_abs_sync.py</code>'s style.</p>
+<p>Pyzotero timeout patch (<code>_pyz.DEFAULT_TIMEOUT = 180</code>) applied at module load before any other Zotero client is constructed -- same as <a href="/Dendron-Template/notes/kt22fhvy7tek4afqi05mzcc">Publish_regen_to_abs</a> -- because apkg downloads for chapter-heavy books exceed the pyzotero 30s default. Out of scope: pinning pyzotero in <code>pyproject.toml</code>.</p>
+<p>CLI surface (argparse, mirroring <code>swanki_abs_sync.py</code>):</p>
+<ul>
+<li>Optional positional <code>projections_path</code> (defaults to <code>~/Documents/projects/infra/abs/projections.yml</code>).</li>
+<li><code>--projection NAME</code> limits to one projection.</li>
+<li><code>--dry-run</code> prints the resolved plan and skips downloads + POSTs (except the startup <code>version</code> ping).</li>
+</ul>
+<p>Prereqs (out of scope; documented in <a href="/Dendron-Template/notes/hk7w8m2x4znq3p9r5tvy6u">Headless Anki Sync on Gilahyper</a>):</p>
+<ul>
+<li>Headless Anki + AnkiConnect on this host (systemd user unit <code>anki-headless.service</code>).</li>
+<li>AnkiConnect reachable at <code>http://127.0.0.1:8765</code> (env <code>ANKI_HOST</code> / <code>ANKI_PORT</code> override).</li>
+<li>Flatpak Anki has the staging directory in its <code>--filesystem</code> allowlist.</li>
+<li>Minimum AnkiConnect API version: 6.</li>
+</ul>
+<p>Tests: <code>tests/test_swanki_anki_sync.py</code> covers <code>_latest_artifact</code> grouping (zips and apkgs), <code>ankiconnect_call</code> response shape + error path, <code>verify_ankiconnect</code> min-version check, <code>push_projection</code> skip / dry-run / real-run / stale-attachment paths. 16 tests, all mocked (pyzotero MagicMock + <code>requests.post</code> patch).</p>
+<h2 id="20260604---shim-over-swankidelivery-ankiconnect-primitives"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260604---shim-over-swankidelivery-ankiconnect-primitives"></a>2026.06.04 - Shim over swanki.delivery AnkiConnect primitives</h2>
+<p><a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a>. The AnkiConnect client (<code>ankiconnect_call</code>,
+<code>verify_ankiconnect</code>, the request/response + importPackage models) moved to the
+canonical <code>swanki/delivery/targets/anki.py</code> (<code>AnkiTarget</code>). This script keeps
+its walk-all manual "push to anki" command (Sync Terminology) but imports those
+primitives so the queue's per-item delivery and this command share one
+implementation. AnkiConnect-primitive tests moved to <code>tests/test_delivery_anki.py</code>;
+the push-projection tests here now patch <code>swanki.delivery.targets.anki.requests</code>.</p>
+<h2 id="20260609---import-repoint-after-the-abs-consolidation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---import-repoint-after-the-abs-consolidation"></a>2026.06.09 - Import repoint after the ABS consolidation</h2>
+<p><code>swanki_abs_sync.py</code> was absorbed into the package, so the five shared helpers
+now come from <a href="/Dendron-Template/notes/estx713x13ymspbk1qym1ko">Projections</a> (<code>DEFAULT_PROJECTIONS</code>,
+<code>citation_key</code>, <code>load_projections</code>, <code>resolve_library</code>) and <a href="/Dendron-Template/notes/txq7yjp34x94rcoly48nm8m">Sync</a>
+(<code>fetch_items</code>). Behavior and the dict-shaped projection configs are
+unchanged; tests untouched.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a></li>
+</ul>

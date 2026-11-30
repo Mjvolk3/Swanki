@@ -1,0 +1,60 @@
+<h1 id="card_edit"><a aria-hidden="true" class="anchor-heading icon-link" href="#card_edit"></a>Card_edit</h1>
+<h2 id="20260615---precise-per-chunk-card-audio-editing-edit_card_chunk"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260615---precise-per-chunk-card-audio-editing-edit_card_chunk"></a>2026.06.15 - Precise per-chunk card audio editing (<code>edit_card_chunk</code>)</h2>
+<p>New module unifying complementary CARD audio editing with the pure-audio
+editor in <a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a> (<code>edit_chunk</code>). Card audio uses a
+NESTED per-card manifest (<code>card_chunks/{uuid}_manifest.json</code> with
+<code>sides.front.chunks</code> / <code>sides.back.chunks</code>) that <code>edit_chunk</code> does not
+understand. <code>edit_card_chunk(card_manifest_path, side, idx, *, comment | new_text | speech_only, model, tts_kwargs)</code> is a thin ADAPTER that does NOT
+touch <code>edit_chunk</code> (load-bearing for the audio-fix-from-annotations skill).
+Plan: <a href="/Dendron-Template/notes/db37apsr5qnl9e8h3r25a3r">Precise card audio editing in swanki source</a>.</p>
+<p>Flow for a side with editable tts chunks:</p>
+<ul>
+<li>Read the nested manifest, assert <code>side in {front, back}</code>, reject <code>back</code> when
+<code>back_file</code> is null.</li>
+<li>Select <code>sides[side]["chunks"]</code>, EXCLUDE the citation chunk (index 0, read-
+only, never re-TTSed), re-index the remaining tts chunks to contiguous 0-based
+so the caller's <code>idx</code> addresses tts chunks only.</li>
+<li>Write a SYNTHETIC FLAT manifest to <code>card_chunks/_sideedit/{uuid}_{side}_ manifest.json</code> shaped like a <code>write_chunk_manifest</code> output: top-level
+<code>audio_type</code> (<code>"card"</code>), <code>output_file</code> (<code>../{side_file}</code> so it resolves to the
+canonical side mp3 under <code>gen-md-complementary-audio/</code>), <code>bookend_start=None</code>,
+<code>bookend_end=None</code>, <code>postprocessor={}</code>, resolved <code>speed</code>, and a <code>chunks</code> list
+where each chunk carries the re-indexed <code>index</code>, <code>section=0</code>,
+<code>boundary="paragraph"</code>, original <code>text</code>, and <code>file</code> with a <code>../</code> prefix (the
+synthetic manifest sits one level below the real chunk mp3s in
+<code>card_chunks/</code>). <code>postprocessor={}</code> + every chunk in <code>section=0</code> reproduces
+the gen-time <code>combine_audio(crossfade_ms=0)</code> direct concat -- no inter-chunk
+silence.</li>
+<li>Call <code>edit_chunk(synthetic_path, idx, ...)</code> UNCHANGED: it re-TTSs the one real
+<code>card_chunks/*.mp3</code> in place, archives to <code>card_chunks/_sideedit/_edits/</code>,
+persists the shaped text into the SYNTHETIC manifest, and restitches the BODY
+(citation excluded) into the canonical side mp3.</li>
+<li>Re-prepend the citation (front only, when <code>citation_audio</code> is set):
+<code>combine_audio([citation, side_mp3], side_mp3, crossfade_ms=0)</code> -- the SAME
+combine as the original render.</li>
+<li>Propagate the edited chunk's shaped <code>text</code> BACK into the nested manifest's
+matching <code>sides[side]["chunks"]</code> entry (the nested manifest stays source of
+truth), append a card-tagged line (<code>card_id</code>, <code>side</code>, <code>original_index</code>,
+<code>reindexed_idx</code>, <code>action</code>) to <code>_sideedit/_edits/edits_log.jsonl</code>, and delete
+the synthetic manifest (the <code>_edits/</code> audit trail is kept).</li>
+</ul>
+<p><strong>Speed.</strong> Resolved from the nested manifest's <code>speed</code> field (added 2026.06.15,
+see <a href="/Dendron-Template/notes/eec275051e774ac494ab386">Card</a>) else <code>_SPEED_BY_AUDIO_TYPE["card"]</code> (1.6) for legacy
+manifests, and written into the synthetic manifest so <code>edit_chunk</code> reuses it.</p>
+<p><strong>Whole-side re-TTS fallback.</strong> When a side has NO editable tts chunks (a
+direct-write / single-chunk side with no <code>card_chunks</code> entry, or a legacy
+manifest), <code>edit_card_chunk</code> falls back to re-TTSing the ENTIRE side from its
+transcript -- absorbing and retiring the <code>scripts/regen_card_audio_side.py</code>
+stopgap. Transcript source order: nested-manifest chunk <code>text</code> joined back, else
+the <code>complementary_transcripts/*_{side}.md</code> Generated-Transcript block; raises
+<code>RuntimeError</code> if neither is recoverable (never silently TTS nothing). <code>new_text</code>
+replaces the transcript wholesale. Citation re-prepended for front; <code>combine_ audio(crossfade_ms=0)</code> overwrites the side mp3.</p>
+<p>Fail-fast, no try/except. SLURM harness + Anki swap live in
+<a href="/Dendron-Template/notes/xtebfozdnl8j7coopuvw2kz">Swanki_card_edit</a>. Tests: <code>tests/test_audio_card_edit.py</code> (offline;
+real <code>edit_chunk</code> runs with TTS/restitch/combine patched).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/xtebfozdnl8j7coopuvw2kz">Swanki_card_edit</a></li>
+<li><a href="/Dendron-Template/notes/eec275051e774ac494ab386">Card</a></li>
+<li><a href="/Dendron-Template/notes/b6rige2nzfcmz777j7m15wh">Card_replace</a></li>
+</ul>

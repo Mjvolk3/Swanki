@@ -1,0 +1,298 @@
+<h1 id="06"><a aria-hidden="true" class="anchor-heading icon-link" href="#06"></a>06</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Fish Speech renders each TTS chunk with a per-chunk prosodic arc: a loud/hard
+onset, a settle into natural speech, then a fast/monotone tail. That arc is
+pleasant inside a well-sized paragraph but turns "musical" (unnatural,
+sing-song) at chunk seams under two chunking pathologies:</p>
+<ol>
+<li><strong>Single-sentence chunks.</strong> A chunk that is exactly one sentence gives Fish
+no room to settle, and its tail often lands on a question-like <em>uptone</em> even
+on a flatly declarative statement. This is the harmful failure mode.</li>
+<li><strong>High size variance.</strong> When chunk sizes swing widely, the onset/settle/tail
+arc is inconsistent seam-to-seam, so the listener hears a lurching cadence
+instead of steady lecture pacing.</li>
+</ol>
+<p>The fix is to <strong>adapt chunking</strong> (and add a tiny audio touch-up) — we do NOT
+overfit the authored text to TTS. Lectures stay written for humans; only the
+<em>partitioning</em> of that prose into TTS chunks changes.</p>
+<p><strong>Validated offline sweep (Hamming CH01-10, text-only).</strong> Current production
+chunking: 253 chunks, mean 493 chars, stdev 158, max 699, with <strong>20
+single-sentence chunks (8%)</strong> — the harmful set — clustered in
+CH01/03/04/05/07/09 and entirely absent from CH02/06/08/10. The winning swept
+setting <strong>S8</strong> (soft target 500 / hard cap 650, balanced even-split,
+min-2-sentence invariant) yields: 295 chunks, mean 423, median 408, stdev 95,
+max 649, single-sentence <strong>20 -> 1</strong> — and the lone survivor is a safe ~280-char
+long sentence that needs no settle room. Lower stdev (158 -> 95) directly tames
+the variance pathology.</p>
+<p>Plus a <strong>conservative per-chunk linear onset fade-in</strong> (~25ms, config-gated
+<code>chunk_onset_fade_ms</code>, <code>0</code> = off) applied at chunk stitching. It rounds only the
+harsh hard onsets while preserving the pleasant re-attacks the user likes.</p>
+<p><strong>Out of scope.</strong> No rewriting of lecture prose for TTS. No full audio
+regeneration. The CH03/CH04 deliverable here is a <strong>text-only A/B</strong> of the new
+chunk distribution; actual re-TTS of CH03/CH04 and the ABS-bookmark
+clear/re-mark is a separate, deferred, user-approved step (see Open Questions).</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/audio/_common.py</code></td><td>MODIFY</td><td>Add opt-in second-pass balanced repack + min-2-sentence invariant to <code>chunk_text_paragraphs</code>; add onset fade in <code>_load()</code></td><td>IN-FLUX (25+ dated entries thru 2026.06.02)</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>MODIFY</td><td>Wire <code>soft_max_chars</code> + <code>chunk_onset_fade_ms</code> from <code>tts_kwargs</code> into chunker + stitch call</td><td>STABLE (latest 2026.05.31)</td></tr><tr><td><code>swanki/conf/models/fish_speech.yaml</code></td><td>MODIFY</td><td><code>max_chars</code> 700->650 (hard), add <code>soft_max_chars: 500</code>, add <code>chunk_onset_fade_ms: 25</code></td><td>STABLE config (no paired note)</td></tr><tr><td><code>tests/test_audio_common.py</code></td><td>MODIFY</td><td>Unit tests for even-split, merge precedence, escape hatches, hard cap, byte-identical non-fish default</td><td>n/a</td></tr><tr><td><code>.../hammingArtDoingScience2020/hammingArtDoingScience2020_CH03_history-of-computers-hardware/lecture_transcript/*_transcript_cleaned_markdown.md</code></td><td>REFERENCE</td><td>A/B source CH03</td><td>n/a</td></tr><tr><td><code>.../hammingArtDoingScience2020_CH04_history-of-computers-software/lecture_transcript/*_transcript_cleaned_markdown.md</code></td><td>REFERENCE</td><td>A/B source CH04 (EXCLUDE <code>_CH04_..._4card_BAK</code>)</td><td>n/a</td></tr></tbody></table>
+<p>Transcript root: <code>/scratch/projects/torchcell-scratch/Swanki_Data/hammingArtDoingScience2020/</code>.</p>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Additive signature, preserved defaults (resolution a).</strong> Add optional
+keyword params to <code>chunk_text_paragraphs</code> — keep the existing
+<code>(text, max_chars=4500)</code> defaults intact. The new balanced logic activates
+ONLY when the fish caller opts in. <em>Why:</em> non-fish callers (reading.py,
+summary.py, retts script, existing tests) must stay byte-identical; an
+additive signature with off-by-default behavior guarantees that.</p>
+</li>
+<li>
+<p><strong>Second pass, not a rewrite (resolution b).</strong> The balanced even-split +
+min-2-sentence repack is a NEW opt-in pass layered AFTER the existing stable
+greedy packer (<code>_common.py:321-340</code>). <em>Why:</em> the greedy loop is load-bearing
+and well-tested; rewriting it risks regressing non-fish output and the
+manifest contract. A post-pass that takes the greedy chunk list and
+re-balances is isolatable and reversible.</p>
+</li>
+<li>
+<p><strong><code>soft_max_chars</code> is new and additive; <code>max_chars</code> stays the hard cap
+(resolution c).</strong> Fish config carries both: <code>max_chars: 650</code> (hard, never
+exceeded) and <code>soft_max_chars: 500</code> (balancing target). No key is renamed.
+<em>Why:</em> the greedy first pass still guarantees the absolute cap; the soft
+target only drives how the second pass distributes sentences within that cap.</p>
+</li>
+<li>
+<p><strong>Hard cap 700 -> 650 is acceptable (resolution e).</strong> It is a config knob,
+not a code constant, and aligns with the prior "Fish decays past ~700" intent
+with margin. <em>Why:</em> it does not conflict with "Hamming fully regenerated
+2026-06-01" because the deliverable here is text-only A/B — no re-TTS lands.</p>
+</li>
+<li>
+<p><strong>A/B verified by a THROWAWAY script (resolution d).</strong> Distribution numbers
+are produced by a disposable text-only script whose output goes in the PR /
+this note; we do NOT commit a bespoke <code>scripts/</code> tool. <em>Why:</em> durable
+coverage belongs in <code>tests/test_audio_common.py</code>; a one-shot measurement
+script is noise in the repo.</p>
+</li>
+<li>
+<p><strong>Even-split metric is char-based (open decision, chosen).</strong> Split an
+over-soft paragraph into <code>ceil(char_len / soft_max_chars)</code> groups, then
+distribute WHOLE sentences across those groups balancing by char count.
+<em>Why:</em> char count is the quantity Fish's arc actually responds to; sentence
+count would let one long sentence dominate a "balanced" group.</p>
+</li>
+<li>
+<p><strong>Even-split group boundary typing (open decision, chosen).</strong> The first
+even-split group keeps boundary <code>"paragraph"</code>; the remaining groups are
+<code>"sentence"</code>. <em>Why:</em> this preserves the intra-paragraph short gap (500ms)
+between subdivided pieces vs the 1100ms paragraph gap, matching the manifest
+contract (<code>boundary ∈ {paragraph, sentence}</code>, first chunk always
+<code>paragraph</code>). Stated explicitly because it affects pacing AND the manifest.</p>
+</li>
+<li>
+<p><strong>Min-2-sentence merge precedence (open decision, chosen).</strong> When a chunk is
+a single sentence, try to merge into the <strong>smaller neighbor</strong> first; if that
+would exceed the hard cap, try the <strong>larger neighbor</strong>; if both would exceed
+the cap, <strong>accept the lone chunk</strong>. Lone chunks are also accepted when the
+single-sentence chunk is a paragraph-of-one at the section start/end with no
+mergeable neighbor, or when the sentence itself is too long to settle (the
+S8 ~280-char survivor). <em>Why:</em> smaller-neighbor-first minimizes resulting
+variance; the escape hatches keep the cap inviolable and avoid pathological
+loops.</p>
+</li>
+<li>
+<p><strong>Onset fade lives in <code>_load()</code> after gain-match, before append (frozen
+constants untouched).</strong> <code>seg = seg.fade_in(onset_ms)</code> is inserted in
+<code>_common.py:_load</code> between <code>_gain_match(seg)</code> (1288) and the
+<code>append(..., crossfade=)</code> (1329). <em>Why:</em> gain-match must see the true dBFS
+first; fading after gain-match shapes only the leading edge. The frozen
+empirical constants (<code>tail_buffer_ms=350</code>, <code>gain_match_target_dbfs=-25.0</code>,
+pause map 1100/500) change only via config knobs, never in code.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><strong>Second-pass balanced repack.</strong> <code>chunk_text_paragraphs</code> gains optional kwargs:
+<code>soft_max_chars: int | None = None</code> and <code>min_sentences_per_chunk: int = 1</code>
+(fish passes <code>2</code>). Stages 1-2 (split + greedy pack to <code>max_chars</code>) run
+unchanged. When <code>soft_max_chars</code> is set, a NEW Stage 3 runs:</p>
+<ul>
+<li>For each greedy chunk whose char length exceeds <code>soft_max_chars</code> AND that came
+from a single source paragraph, recompute the sentence list and re-split into
+<code>ceil(char_len / soft_max_chars)</code> groups, distributing whole sentences to
+balance total chars across groups. First group inherits the chunk's boundary;
+subsequent groups get <code>"sentence"</code> (Decision 7).</li>
+<li>Then a min-sentences pass merges single-sentence chunks per the precedence in
+Decision 8. The hard <code>max_chars</code> cap is re-checked on every merge so it is
+never exceeded.</li>
+</ul>
+<p>When <code>soft_max_chars is None</code> (all non-fish callers), Stage 3 is skipped and the
+function returns the exact legacy greedy result — byte-identical.</p>
+<p>Merge precedence (the one disambiguating snippet):</p>
+<pre class="language-text"><code class="language-text">for chunk c that is a single sentence:
+    small, large = sorted((prev, next), key=len)   # existing neighbors only
+    if small and len(small) + len(c) &#x3C;= max_chars:  merge c into small
+    elif large and len(large) + len(c) &#x3C;= max_chars: merge c into large
+    else:                                            keep c as a lone chunk
+</code></pre>
+<p><strong>Onset fade.</strong> <code>_accumulate_timeline</code> (and thus
+<code>combine_audio_with_section_pauses</code> / <code>restitch_from_chunks</code>) reads a new
+<code>chunk_onset_fade_ms: int = 0</code> param. In <code>_load()</code>:</p>
+<pre class="language-python"><code class="language-python">seg <span class="token operator">=</span> _gain_match<span class="token punctuation">(</span>seg<span class="token punctuation">)</span>
+<span class="token keyword">if</span> chunk_onset_fade_ms <span class="token operator">></span> <span class="token number">0</span><span class="token punctuation">:</span>
+    seg <span class="token operator">=</span> seg<span class="token punctuation">.</span>fade_in<span class="token punctuation">(</span>chunk_onset_fade_ms<span class="token punctuation">)</span>
+<span class="token keyword">return</span> seg
+</code></pre>
+<p><code>pydub.AudioSegment.fade_in</code> is already importable (<code>_common.py:21</code>). At Fish's
+44100Hz, 25ms ≈ 1102 samples — well above any click threshold and inaudible as
+a level change, so it rounds the hard onset without dulling the re-attack.</p>
+<p><strong>Config wiring.</strong> <code>lecture.py</code> resolves the knobs from <code>tts_kwargs</code>:
+<code>chunking_cfg.get("soft_max_chars")</code> (None if absent -> legacy behavior) is
+passed to <code>chunk_text_paragraphs(..., soft_max_chars=..., min_sentences_per_chunk=2)</code>
+for the fish path only; <code>postprocessor.get("chunk_onset_fade_ms", 0)</code> is threaded
+into the stitch call. <code>fish_speech.yaml</code> gets <code>max_chars: 650</code>,
+<code>soft_max_chars: 500</code>, and <code>chunk_onset_fade_ms: 25</code>. ElevenLabs / non-fish
+configs ship none of these keys, so their resolved values default to legacy /
+off and their byte output is unchanged.</p>
+<p><strong>Text-only A/B method.</strong> A throwaway script reads the CH01-10 cleaned
+transcripts, runs <code>chunk_text_paragraphs</code> under old vs new params, and prints the
+per-chapter distribution. No Fish server, no audio, no committed artifact
+(Decision 5). Expected results are in Verification.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>Pre-existing CI red — do not adopt.</strong> main already has ~50 mypy errors
+(incl. <code>_common.py:898</code> <code>float()</code>, <code>tts_kwargs: object</code> splats, <code>zotero.py</code>)
+and a failing <code>test_audio_presets_renamed</code>. Isolate NEW mypy errors with grep
+against a baseline; do not attribute the pre-existing red to this work, and do
+NOT change the <code>text_to_speech</code> signature.</p>
+</li>
+<li>
+<p><strong>Byte-identical non-fish path.</strong> reading.py, summary.py, the retts script,
+and existing chunker tests must produce identical output. Guard: Stage 3 and
+the onset fade are both strictly gated (<code>soft_max_chars is None</code>,
+<code>chunk_onset_fade_ms == 0</code>). A regression test asserts the legacy default
+path is unchanged.</p>
+</li>
+<li>
+<p><strong>Frozen empirical constants.</strong> <code>tail_buffer_ms=350</code>,
+<code>gain_match_target_dbfs=-25.0</code>, pause map <code>paragraph:1100 / sentence:500</code> are
+tuned and stay in code; expose new behavior only via config knobs.</p>
+</li>
+<li>
+<p><strong><code>_4card_BAK</code> exclusion.</strong> The CH04 transcript dir has a sibling
+<code>_CH04_..._4card_BAK</code>; the A/B script must read the canonical
+<code>_CH04_history-of-computers-software</code> dir only.</p>
+</li>
+<li>
+<p><strong>Additive manifest schema.</strong> <code>chunk_manifest.json</code> <code>chunks[]</code> keeps
+<code>{index, section, text, file, boundary}</code> with <code>boundary ∈ {paragraph, sentence}</code>, first chunk always <code>paragraph</code>, text = raw source
+prose. Even-split groups must emit valid boundary values (Decision 7); any
+field additions must be ADDITIVE — downstream <code>restitch_from_chunks</code>, the
+query API (<code>chunk_time_window</code> / <code>time_to_chunk</code>), <code>/audio-fix-from-annotations</code>,
+and <code>surgical.py</code> depend on this shape.</p>
+</li>
+<li>
+<p><strong>Onset fade + crossfade double-attenuation.</strong> The 25ms <code>fade_in</code> is applied
+pre-append, then <code>append(crossfade=50ms)</code> overlaps the same leading region —
+possible mild double-attenuation at the seam. Flag as a <strong>listen-check before
+broad rollout</strong>; out of scope for the text-only deliverable.</p>
+</li>
+<li>
+<p><strong>Boundary typing changes pause pacing.</strong> Mislabeling even-split groups as
+<code>paragraph</code> would insert 1100ms gaps mid-paragraph. Decision 7 (first group
+<code>paragraph</code>, rest <code>sentence</code>) is load-bearing for cadence — verify in tests.</p>
+</li>
+<li>
+<p><strong>Fish server only needed for actual audio.</strong> The text-only A/B and all unit
+tests run without <code>localhost:8080</code>; only the deferred re-TTS step needs Fish.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p><strong>Unit tests (<code>tests/test_audio_common.py</code>, durable coverage):</strong></p>
+<ul>
+<li>Even-split: an over-soft single paragraph splits into the expected number of
+near-equal-char groups; first group boundary <code>paragraph</code>, rest <code>sentence</code>.</li>
+<li>Merge-into-smaller-neighbor: a single-sentence chunk merges into the smaller
+adjacent chunk when under cap.</li>
+<li>Escape hatches: single-sentence chunk at section start/end with no mergeable
+neighbor stays lone; single sentence that would push both neighbors over cap
+stays lone; an over-cap-length single sentence stays lone (S8 survivor).</li>
+<li>Hard cap never exceeded under the new pass for any input.</li>
+<li>Non-fish default path (<code>soft_max_chars=None</code>, <code>min_sentences_per_chunk=1</code>)
+returns byte-identical output to today — pin against the existing
+700-cap / oversize-fallback / packing / two-paragraph tests.</li>
+</ul>
+<p><strong>Text-only A/B (throwaway script, results -> PR/note):</strong> reproduce ~S8 over
+CH01-10 — ~295 chunks, mean ~420, stdev ~95, single-sentence ~1 — and report
+CH03 and CH04 old-vs-new distributions (count, mean, stdev, max, single-sentence
+count).</p>
+<p><strong>Lint/type isolation:</strong> run ruff on changed files; run mypy and diff against the
+pre-existing baseline so only NEW errors surface (grep the touched files).</p>
+<p><strong>Commit trio:</strong> paired dendron notes are <code>notes/swanki.audio._common.md</code> and
+<code>notes/swanki.audio.lecture.md</code>.</p>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li>
+<p><strong>Even-split boundary typing.</strong> Confirm Decision 7 (first even-split group
+<code>paragraph</code>, rest <code>sentence</code>) — the one choice that visibly shifts inter-chunk
+pacing and the manifest.</p>
+</li>
+<li>
+<p><strong>Deferred re-TTS.</strong> Confirm that actual re-TTS of Hamming CH03/CH04 with the
+new chunking — plus the ABS-bookmark clear and re-mark — is deferred to a
+separate approved step, and that this PR ships only the chunker/config/onset
+changes + the text-only A/B evidence.</p>
+</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

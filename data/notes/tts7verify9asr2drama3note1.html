@@ -1,0 +1,12 @@
+<h1 id="tts_verify_asr"><a aria-hidden="true" class="anchor-heading icon-link" href="#tts_verify_asr"></a>Tts_verify_asr</h1>
+<h2 id="20261117---asr-transcript-for-tts-take-verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261117---asr-transcript-for-tts-take-verification"></a>2026.11.17 - ASR transcript for TTS take verification</h2>
+<p>Prints the faster-whisper (<code>base.en</code>, CPU) transcript of one audio file. It is
+the command behind <code>SWANKI_TTS_VERIFY_CMD</code>, run from the <code>sglang-omni</code> env
+because that env already has faster-whisper; the swanki env does not. Audio is
+decoded with ffmpeg to a numpy array, since faster-whisper's PyAV path is
+incompatible with the installed PyAV. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+</ul>

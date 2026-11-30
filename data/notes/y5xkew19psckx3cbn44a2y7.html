@@ -1,0 +1,18 @@
+<h1 id="artifacts"><a aria-hidden="true" class="anchor-heading icon-link" href="#artifacts"></a>Artifacts</h1>
+<h2 id="20260820---zips_by_prefix-newest-per-prefix-is-not-enough-for-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260820---zips_by_prefix-newest-per-prefix-is-not-enough-for-audio"></a>2026.08.20 - <code>zips_by_prefix</code>: newest-per-prefix is not enough for audio</h2>
+<p><code>latest_zips</code> answers "the current artifact per chapter", which is right for
+the Anki target (the newest <code>.apkg</code> IS the current deck) and wrong for the ABS
+audio sync. A cards-only re-run -- correctness gate, no TTS -- emits a zip
+holding just the <code>.apkg</code>, and being newest it outranks the older bundle that
+carries the mp3s, so the audio silently disappears for any consumer building
+from scratch. See <a href="/Dendron-Template/notes/txq7yjp34x94rcoly48nm8m">Sync</a> for the failure it caused on <code>mv-rp</code>.</p>
+<p><code>zips_by_prefix</code> returns <strong>every</strong> zip per prefix, newest timestamp first, and
+leaves the stopping rule to the caller. <code>latest_zips</code> is unchanged and still
+what the Anki path uses -- the two questions are genuinely different, so this
+adds a function rather than changing the existing one.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/txq7yjp34x94rcoly48nm8m">Sync</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

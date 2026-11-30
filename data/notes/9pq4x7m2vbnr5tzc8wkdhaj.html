@@ -1,0 +1,41 @@
+<h1 id="usage_ledger"><a aria-hidden="true" class="anchor-heading icon-link" href="#usage_ledger"></a>Usage_ledger</h1>
+<h2 id="20260811---why-this-exists"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260811---why-this-exists"></a>2026.08.11 - Why this exists</h2>
+<p>Swanki logged no token usage anywhere. A record spending day could only be
+reconstructed afterwards from SLURM logs and call-site counting, which is how
+the motivating question ("was this the model or the volume?") ended up
+unanswerable. This ledger makes a run's spend readable from its own output
+directory.</p>
+<p><strong>Tokens and counts only, no pricing constants.</strong> Prices move out of band; a
+stale price table in the repo is worse than none because it yields confident
+wrong numbers. The artifact reports what was consumed and leaves valuation to
+whoever reads it.</p>
+<p>Three shape decisions carry real risk if reversed:</p>
+<ul>
+<li><strong><code>reasoning_tokens</code> nests under <code>output_detail</code>, never beside
+<code>output_tokens</code>.</strong> On the Responses API <code>output_tokens</code> already <em>includes</em>
+reasoning; recording them as siblings double-counts. Same reasoning for
+<code>cache_read_tokens</code>, which is a breakdown of <code>input_tokens</code>, not an addition.</li>
+<li><strong>Every field is read via <code>getattr</code>/<code>.get</code> and coerced to <code>int</code>.</strong>
+<code>reasoning_tokens</code> is not a first-class pydantic-ai attribute -- it arrives
+inside the provider-specific <code>details</code> dict and only on the Responses path, so
+a non-OpenAI provider supplies nothing.</li>
+<li><strong><code>write_usage</code> merges rather than truncates, and writes temp-then-rename.</strong>
+An <code>audio_only</code> rerun must add to the run record instead of erasing what
+generation reported, and a killed SLURM job must not leave a half-written file
+that reads as a complete accounting.</li>
+</ul>
+<p><code>record()</code> takes a lock because four <code>ThreadPoolExecutor</code> pools sit on this path
+and pydantic-ai's own <code>RunUsage.incr</code> is unlocked. An accounting artifact that
+undercounts under load is worse than none, because it looks authoritative.</p>
+<p>The artifact lands at <code>&#x3C;output_base>/llm-usage.json</code> -- deliberately not
+<code>output_dir</code>, which <code>audio_only</code> reruns skip entirely, i.e. exactly the runs
+whose cost this is meant to explain.</p>
+<p>See <a href="/Dendron-Template/notes/3wkq8n5xvbr72mzt9chdpal">Run_agent</a> and
+<a href="/Dendron-Template/notes/rmvrw8q9ahziqqwbtgnpw5k">Split generation and utility models</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/7hqz2m9xvbnr48tcwkdpsla">Pricing</a></li>
+<li><a href="/Dendron-Template/notes/3wkq8n5xvbr72mzt9chdpal">Run_agent</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

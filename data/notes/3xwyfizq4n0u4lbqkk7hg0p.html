@@ -1,0 +1,203 @@
+<h1 id="02"><a aria-hidden="true" class="anchor-heading icon-link" href="#02"></a>02</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Schaum's <code>solution_manual</code> problem-set generation broke for the entire June queue: all 5 Alcamo (<code>alcamoSchaumsOutlineMicrobiology2010</code>) chapters fail with <code>CoverageError</code>. The code did not change. The OCR backend did. May runs used Mathpix, which emits back-of-book answer-key section titles as H2 (<code>## Chapter 1</code>, <code>## Matching</code>). June runs use <code>ocr=mineru</code>, which emits the same titles as H1 (<code># Chapter 1</code>, <code># Matching</code>). The back-of-book parser in <code>swanki/pipeline/problem_set.py</code> hard-codes <code>^##\s+</code> in three places, so under MinerU <code>_partition_back_of_book</code> matches nothing and returns <code>{}</code>. With no back-of-book bodies, the Matching and True/False forward sections have no answer to pair against, the unpaired solutions accumulate (observed as duplicate <code>TF-CH1-1</code> entries), and <code>audit_coverage</code> (zero-tolerance) hard-fails. This is the proven root cause: the section body itself (<code>1. c 2. c ...</code>) is plain text and OCR-agnostic <em>once extracted</em> — only the header anchors differ. MC/Completion appeared to partially survive because some flow inline through other stages, but they share the one back-of-book path.</p>
+<p>The user asked for two things beyond the bug: make this parsing <strong>robust and general</strong> (OCR-agnostic; tolerant of the same-named section appearing twice in one chapter, e.g. Ch3/Ch5 each have two Matching sets numbered 1-10; tolerant of an answer body spilling across a page break), and <strong>move the PDF-prep step</strong> (chapter chop + answer-key concat) out of the ad-hoc <code>scripts/schaum_chapter_pack.py</code> and into the <code>swanki</code> library so it is a first-class, testable, CI-covered component.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/pipeline/problem_set.py</code></td><td>MODIFY</td><td>Loosen 3 header regexes; list-valued partition; all-occurrence forward enumeration; k-th pairing; occurrence-indexed IDs</td><td>Provisional / in-flux (this is the hot file)</td></tr><tr><td><code>swanki/models/problem_set.py</code></td><td>MODIFY</td><td>Extend <code>_PROBLEM_TAG_RE</code> (L171-173) to tolerate optional middle occurrence segment</td><td>Stable — change is additive</td></tr><tr><td><code>swanki/utils/formatting.py</code></td><td>MODIFY</td><td>Update <code>_PROBLEM_LABEL_LONG</code>/<code>_SHORT</code> (L459-464) capture groups in lockstep with new ID shape</td><td>Stable — change is additive</td></tr><tr><td><code>swanki/pdf_prep.py</code></td><td>NEW</td><td>Chapter chop + (possibly multiple) answer-key range concat via pure-Python <code>pypdf</code></td><td>New module, top-level sibling to <code>swanki/cut.py</code></td></tr><tr><td><code>swanki/cut.py</code></td><td>MODIFY</td><td>Migrate <code>PyPDF2 import</code> (L16) to <code>pypdf</code>; reference for existing chop idiom</td><td>Reference / minimal touch</td></tr><tr><td><code>scripts/schaum_chapter_pack.py</code></td><td>MODIFY -> shim</td><td>Reduce to thin back-compat wrapper importing <code>swanki.pdf_prep</code></td><td>Keep existing <code>.sh</code>/queue invocations working</td></tr><tr><td><code>pyproject.toml</code></td><td>MODIFY</td><td>Replace bare <code>"PyPDF2"</code> (L26) and mypy override (L140) with <code>pypdf>=4</code></td><td>Stable</td></tr><tr><td><code>tests/test_problem_set.py</code></td><td>MODIFY</td><td>Partition/pairing tests on MinerU <code>#</code> + Mathpix <code>##</code> fixtures, two-Matching, page-spill</td><td>—</td></tr><tr><td><code>tests/test_problem_set_models.py</code></td><td>MODIFY</td><td><code>ProblemTag</code> round-trip for bare and occurrence IDs</td><td>—</td></tr><tr><td><code>tests/fixtures/problem_set/</code></td><td>NEW fixtures</td><td>MinerU <code>#</code> fixture, two-Matching fixture, page-spill fixture (existing fixtures are all Mathpix <code>##</code>)</td><td>—</td></tr><tr><td><code>notes/swanki.pipeline.problem_set.md</code></td><td>MODIFY</td><td>Append dated rationale section</td><td>Docs</td></tr><tr><td><code>notes/swanki.pdf_prep.md</code></td><td>NEW</td><td>Module note for new <code>pdf_prep</code></td><td>Docs</td></tr><tr><td><code>swanki/ocr/mineru.py</code></td><td>REFERENCE</td><td>Emits answer-key titles as H1 <code>#</code> — the trigger</td><td>Read-only</td></tr><tr><td><code>swanki/ocr/mathpix.py</code></td><td>REFERENCE</td><td>Emits the same titles as H2 <code>##</code> — the May-era assumption</td><td>Read-only</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Fix the 3 local regexes, do NOT normalize headers in <code>markdown_cleaner</code>.</strong> The bug is a local assumption in one parser. Header-level normalization in the shared cleaner would perturb every other consumer of the cleaned markdown (card text, audio, glossary) for a problem that lives entirely in the back-of-book partition. Local fix, local blast radius.</p>
+</li>
+<li>
+<p><strong>Accept <code>^#{1,3}\s+</code>, not bare text and not optional-hash.</strong> Mathpix gives <code>##</code>, MinerU gives <code>#</code>, and H3 is cheap defensive headroom. We deliberately require a <em>real</em> header anchor: the section words ("Matching", "Completion", "True/False") also appear as in-chapter dividers (<code>Multiple Choice.</code> with a period, bare text) and inside answer-body prose. Bare-text or <code>#{0,3}</code> matching would collide with those and corrupt span boundaries. This mirrors the already-shipped <code>_FORWARD_CHAPTER_HEADER</code> (L169, <code>#{1,2}</code>). The in-chapter dividers (<code>^Multiple Choice\.</code> etc.) are bare-text and already OCR-agnostic — untouched.</p>
+</li>
+<li>
+<p><strong>Occurrence-indexed IDs, but suppress the index when a type appears once.</strong> A chapter with two Matching sets needs distinct IDs while preserving each set's printed item numbers (both run 1-10). Scheme: <code>MAT-CH3-2-7</code> = type-chapter-occurrence-item. But when a section type appears exactly once in a chapter (the common case), omit the occurrence segment entirely so the ID stays <code>MAT-CH3-7</code> — <strong>zero regression</strong> for every chapter that already works. Rejected: a continuously-incrementing item counter across both sets (<code>MAT-CH3-11..20</code>), which destroys the book's printed numbering and confuses the visible card label.</p>
+</li>
+<li>
+<p><strong>PDF prep in pure-Python <code>pypdf</code>, not a <code>qpdf</code>/<code>pdfunite</code> shell-out.</strong> CI has <code>ffmpeg</code> but does NOT have <code>qpdf</code> or <code>pdfunite</code>. A subprocess-based packer would pass locally and fail CI. <code>pypdf</code> is the maintained successor to the deprecated <code>PyPDF2</code> already in <code>pyproject</code> (L26). Floor at <code>pypdf>=4</code>; do not rely on version-specific API beyond the stable <code>PdfReader</code>/<code>PdfWriter</code>.</p>
+</li>
+<li>
+<p><strong>Module home <code>swanki/pdf_prep.py</code></strong> — top-level sibling to the existing <code>swanki/cut.py</code> (which already does PDF page surgery), not buried under <code>pipeline/</code>. PDF prep is a pre-pipeline input-preparation concern, parallel to <code>cut</code>.</p>
+</li>
+<li>
+<p><strong>Migrate <code>cut.py</code> to <code>pypdf</code>, but leave <code>scripts/zotero_paper_import.py</code> alone.</strong> Once <code>PyPDF2</code> is dropped from deps, every importer must move. <code>cut.py</code> is small and in-scope. <code>zotero_paper_import.py</code> is out of scope and would widen the blast radius into the Zotero import path (open PR <code>#25</code> territory) for no benefit to this task.</p>
+</li>
+<li>
+<p><strong>One PR, three sequenced internal stages, in a worktree off <code>origin/main</code>.</strong> Stage 1 (header fix) is critical and independently correct — it must be tested on its own MinerU fixture <em>before</em> the riskier ID work (Stages 2-3) is layered on, so the OCR fix is not entangled with ID-scheme churn. All three land together because they form the single "robust + general" deliverable the user requested.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<h3 id="stage-1--ocr-header-fix-critical-ship-alone-correct"><a aria-hidden="true" class="anchor-heading icon-link" href="#stage-1--ocr-header-fix-critical-ship-alone-correct"></a>Stage 1 — OCR header fix (critical, ship-alone-correct)</h3>
+<p>Loosen exactly three <code>##</code>-hardcoded regexes to <code>^#{1,3}\s+</code>:</p>
+<ul>
+<li><code>_BACK_CHAPTER_HEADER</code> (L161): <code>^##\s+Chapter\s+(\d+)\s*$</code> -> <code>^#{1,3}\s+Chapter\s+(\d+)\s*$</code></li>
+<li><code>_BACK_SECTION_HEADER</code> (L162-165): <code>^##\s+(Multiple Choice|Matching|True/False|Completion)\s*$</code> -> <code>^#{1,3}\s+(...)\s*$</code></li>
+<li><code>column_b_re</code> (L373): <code>^##\s+Column B\s*$</code> -> <code>^#{1,3}\s+Column B\s*$</code></li>
+</ul>
+<p>This single change restores <code>_partition_back_of_book</code> for <strong>all</strong> subtypes (MC, Matching, True/False, Completion) under MinerU, because the bodies were always OCR-agnostic — only the anchors were not. Verify no MC/Completion regression on the existing Mathpix fixtures (they must still match under <code>#{1,3}</code>).</p>
+<h3 id="stage-2--repeated-same-named-sections"><a aria-hidden="true" class="anchor-heading icon-link" href="#stage-2--repeated-same-named-sections"></a>Stage 2 — repeated same-named sections</h3>
+<p>Today <code>_partition_back_of_book</code> overwrites on collision (<code>sections[section_name] = body</code>, L418), so a chapter's second Matching set silently clobbers the first. Make the partition list-valued:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># shape: {chapter_num: {section_name: [body_0, body_1, ...]}}</span>
+partition<span class="token punctuation">[</span>ch<span class="token punctuation">]</span><span class="token punctuation">[</span><span class="token string">"Matching"</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string">"1. c 2. a ..."</span><span class="token punctuation">,</span> <span class="token string">"1. b 2. d ..."</span><span class="token punctuation">]</span>
+</code></pre>
+<p>Make the forward enumerators all-occurrence-aware. Replace the first-match-only <code>_section_span</code> (L206) with an all-spans walker that yields every in-chapter occurrence of a section divider; the <code>_enumerate_*</code> functions (L223/248/288/318) iterate those spans. Pair the k-th forward section with the k-th back-of-book body. A count mismatch (forward sees 2 Matching, back sees 1) is <strong>not</strong> a silent drop — it surfaces through <code>audit_coverage</code> (L977) as a coverage failure naming the offending occurrence index.</p>
+<p>ID rule, applied at emit time:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># n = total occurrences of this (type, chapter) in the forward pass</span>
+problem_id <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">type</span><span class="token punctuation">}</span></span><span class="token string">-CH</span><span class="token interpolation"><span class="token punctuation">{</span>ch<span class="token punctuation">}</span></span><span class="token string">-</span><span class="token interpolation"><span class="token punctuation">{</span>item<span class="token punctuation">}</span></span><span class="token string">"</span></span> <span class="token keyword">if</span> n <span class="token operator">==</span> <span class="token number">1</span> <span class="token keyword">else</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">type</span><span class="token punctuation">}</span></span><span class="token string">-CH</span><span class="token interpolation"><span class="token punctuation">{</span>ch<span class="token punctuation">}</span></span><span class="token string">-</span><span class="token interpolation"><span class="token punctuation">{</span>occ<span class="token punctuation">}</span></span><span class="token string">-</span><span class="token interpolation"><span class="token punctuation">{</span>item<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+</code></pre>
+<p>So single-section chapters keep <code>MAT-CH3-7</code> (no regression); a chapter with two Matching sets gets <code>MAT-CH3-1-7</code> and <code>MAT-CH3-2-7</code>. Extend <code>_PROBLEM_TAG_RE</code> (models L171-173) from <code>[A-Z]+(?:-CH\d+)?-\d+</code> to tolerate an optional middle occurrence segment (e.g. <code>[A-Z]+(?:-CH\d+)?(?:-\d+)?-\d+</code>), and update the humanizer <code>_PROBLEM_LABEL_LONG</code>/<code>_SHORT</code> (formatting L459-464) capture groups in lockstep so the long-form label still expands. The visible card label disambiguates the second set (e.g. "Matching (set 2) 7:") while preserving the printed item number 7.</p>
+<h3 id="stage-3--pdf-prep-into-the-lib"><a aria-hidden="true" class="anchor-heading icon-link" href="#stage-3--pdf-prep-into-the-lib"></a>Stage 3 — PDF prep into the lib</h3>
+<p>New <code>swanki/pdf_prep.py</code> exposing a chop-plus-concat API: given a source PDF, a chapter's forward page range, and <strong>one or more</strong> answer-key page ranges (answer keys spill across pages and may be non-contiguous), produce one packed PDF via <code>pypdf.PdfReader</code>/<code>PdfWriter</code> — no subprocess. Multiple answer-key ranges are appended in order after the chapter pages. Migrate <code>swanki/cut.py</code> import (L16) from <code>PyPDF2</code> to <code>pypdf</code> (drop-in <code>PdfReader</code>/<code>PdfWriter</code>). Replace <code>"PyPDF2"</code> with <code>"pypdf>=4"</code> in <code>pyproject.toml</code> (L26) and the mypy module override (L140). Reduce <code>scripts/schaum_chapter_pack.py</code> to a thin shim that imports <code>swanki.pdf_prep</code> and forwards its CLI args, so existing <code>.sh</code> and queue invocations keep working unchanged.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>The third <code>##</code> is easy to miss.</strong> <code>column_b_re</code> (L373) is defined inline inside the Matching-options helper, far from the two module-level header regexes (L161-165). Forgetting it means Matching answer <em>options</em> (Column B) still fail to parse under MinerU even after the obvious two are fixed.</p>
+</li>
+<li>
+<p><strong>(O2) MinerU running-header chapter duplication.</strong> MinerU may stamp <code># Chapter N</code> as a running header atop <em>every</em> page in a chapter's answer region. With <code>#{1,3}</code>, <code>_BACK_CHAPTER_HEADER</code> then matches the same chapter many times, creating spurious empty chapter spans. Dedupe/merge consecutive same-number chapter matches into one span before partitioning.</p>
+</li>
+<li>
+<p><strong>(O1) Page-spill answer body.</strong> A section's answer body can be split mid-run by an injected page-number token or running-header line. The answer-body tokenizer must tolerate/strip standalone numeric lines and header lines <em>inside</em> a section body rather than assuming a contiguous clean run.</p>
+</li>
+<li>
+<p><strong>CI has no <code>qpdf</code>/<code>pdfunite</code>.</strong> The PDF packer MUST be pure-Python <code>pypdf</code>. A subprocess approach passes locally and silently fails CI. This is the single hardest constraint on Stage 3.</p>
+</li>
+<li>
+<p><strong>MC/Completion regression risk.</strong> They share the one back-of-book path. After loosening the regexes, explicitly re-verify MC and Completion still pair on the Mathpix fixtures — the fix must be a superset, not a sideways move.</p>
+</li>
+<li>
+<p><strong><code>ProblemTag</code> and humanizer must change in lockstep with IDs.</strong> If <code>_PROBLEM_TAG_RE</code> (models L171) or <code>_PROBLEM_LABEL_LONG/_SHORT</code> (formatting L459-464) lag the new occurrence-segment ID shape, tags fail to round-trip and labels stop expanding. Change all three together or none.</p>
+</li>
+<li>
+<p><strong>Concurrency on <code>problem_set.py</code>.</strong> Main checkout is on <code>chore/makefile-queue-targets</code> in another session; PR <code>#25</code> (Zotero) does not touch <code>problem_set.py</code>; classifier PR <code>#27</code> is merged. Low conflict risk, but implement in an isolated worktree off <code>origin/main</code> and rebase at the end.</p>
+</li>
+<li>
+<p><strong><code>allow_unsolved</code> is the test escape hatch.</strong> <code>audit_coverage</code> (L977) is zero-tolerance three-part hard-fail. <code>sm_config.allow_unsolved</code> (default <code>False</code>) lets unit tests and iterative runs exercise the parser without a full pipeline pairing pass — use it while iterating, not in shipped config.</p>
+</li>
+<li>
+<p><strong>Repeated sections raise card count, raising correctness-gate cost.</strong> The per-card correctness gate is now default-on; two Matching sets mean more cards mean more gate calls. Expected, not a bug — note it so a cost spike is not mistaken for a regression.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li>Unit: <code>_partition_back_of_book</code> returns populated dicts on a <strong>MinerU <code>#</code></strong> fixture AND the existing <strong>Mathpix <code>##</code></strong> fixtures (same parsed bodies from both).</li>
+<li>Unit: two-Matching fixture — both sets enumerate forward, partition holds a 2-element list, k-th pairing matches k-th body, IDs are <code>MAT-CHn-1-*</code> / <code>MAT-CHn-2-*</code>.</li>
+<li>Unit: page-spill fixture — answer body split by a stray numeric/header line still tokenizes to the full run.</li>
+<li>Unit: <code>ProblemTag</code> round-trips both bare <code>MAT-CH3-7</code> and occurrence <code>MAT-CH3-2-7</code>.</li>
+<li>Unit: humanizer expands the long label for both bare and occurrence IDs.</li>
+<li>Regression: MC and Completion still pair on the Mathpix fixtures (no sideways break).</li>
+<li>Unit: <code>pdf_prep</code> chop+concat round-trip — output page count equals chapter pages plus all answer-key ranges, including multiple/non-contiguous ranges.</li>
+<li>End-to-end: Alcamo CH01 (single-section) and CH03 (two-Matching + spill) pass <code>audit_coverage</code> with the existing packed PDFs under <code>ocr=mineru</code> (use <code>allow_unsolved</code> while iterating, then full pass).</li>
+<li><code>ruff</code> + <code>mypy</code> clean on changed files; new tests green.</li>
+<li>CI stays green with no new system deps (no <code>qpdf</code>/<code>pdfunite</code>; <code>pypdf</code> is pip-only).</li>
+</ul>
+<p>Real MinerU <code>#</code> source to build the fixture from:
+<code>/scratch/projects/torchcell-scratch/Swanki_Data/alcamoSchaumsOutlineMicrobiology2010/alcamoSchaumsOutlineMicrobiology2010_CH01_introduction-to-microbiology/clean-md-singles/page-12.md</code> (and the CH03 dir for two-Matching + spill).</p>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ul>
+<li><strong>(O1) Exact page-spill artifact.</strong> Confirm from a real MinerU dump whether the splitter is a bare page number, a running header, or both. Default behavior absent confirmation: strip standalone numeric <em>and</em> header-only lines inside a section body.</li>
+<li><strong>(O2) Running-header chapter dedup approach.</strong> Default: merge consecutive same-number <code>_BACK_CHAPTER_HEADER</code> matches into one span. Confirm MinerU actually re-stamps the header per page before adding complexity.</li>
+<li><strong>Visible label format for a 2nd same-type section.</strong> Need a human-friendly disambiguator (e.g. "Matching (set 2) 7:" vs "Matching 2.7:"). Pick one once a two-Matching card is rendered and eyeballed.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

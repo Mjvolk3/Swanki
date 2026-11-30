@@ -1,0 +1,19 @@
+<h1 id="swanki_sync"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki_sync"></a>Swanki_sync</h1>
+<h2 id="20260527---the-user-facing-shorthand-for-the-sync-to-swanki-servers-shortcut"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260527---the-user-facing-shorthand-for-the-sync-to-swanki-servers-shortcut"></a>2026.05.27 - The user-facing shorthand for the "sync to swanki servers" shortcut</h2>
+<p>Single shell command that pushes the latest artifacts from Zotero (the source of truth) to the user's two self-hosted destinations:</p>
+<ol>
+<li>ABS audio refresh -- <code>bash scripts/abs_refresh.sh</code> (existing). The audio path is gated per-projection by <code>push_audio:</code> in <code>infra/abs/projections.yml</code>.</li>
+<li>Anki deck push -- <code>python scripts/swanki_anki_sync.py "$@"</code>. The anki path is gated per-projection by <code>push_anki:</code> in the same yaml.</li>
+</ol>
+<p>Why a shell wrapper:</p>
+<ul>
+<li>The user phrased the request as "shorthand like sync to swanki servers". A shell script with <code>"$@"</code> forwarding to the Python step is the simplest match -- per-projection flags (<code>--projection NAME</code>, <code>--dry-run</code>) propagate to <code>swanki_anki_sync.py</code> without extra plumbing.</li>
+<li><code>abs_refresh.sh</code> does not accept those flags (it runs its full 7-step pipeline unconditionally and uses its own <code>flock</code> for concurrency). The wrapper handles this by skipping <code>abs_refresh.sh</code> when <code>--dry-run</code> is in args, since the audio path has no dry mode.</li>
+<li>Resolves the Swanki repo root via <code>git -C "$(dirname "$(readlink -f "$0")")" rev-parse --show-toplevel</code>. Same pattern used in the dotfiles repo (see <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">gilahyper (Private)</a> / CLAUDE.md "Managing my dotfiles"). Lets the script work from any worktree and survive symlinks.</li>
+</ul>
+<p>Out of scope:</p>
+<ul>
+<li>No <code>flock</code> on the wrapper itself. AnkiConnect serializes requests internally; double-invoke worst case is one importPackage waits then succeeds. <code>abs_refresh.sh</code> already has its own lock.</li>
+<li>Wrapper does not orchestrate sync_to_zotero (upstream; runs from the pipeline when <code>zotero.sync=true</code>). This layer is strictly "publish from Zotero to my servers".</li>
+</ul>
+<p>Prereq: headless Anki + AnkiConnect on this host -- see <a href="/Dendron-Template/notes/hk7w8m2x4znq3p9r5tvy6u">Headless Anki Sync on Gilahyper</a>.</p>

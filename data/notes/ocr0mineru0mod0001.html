@@ -1,0 +1,121 @@
+<h1 id="mineru"><a aria-hidden="true" class="anchor-heading icon-link" href="#mineru"></a>mineru</h1>
+<h2 id="2026-05-21--mineru-ocr-via-isolated-subprocess--per-page-splitter"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-21--mineru-ocr-via-isolated-subprocess--per-page-splitter"></a>2026-05-21 — MinerU OCR via isolated subprocess + per-page splitter</h2>
+<p><code>convert_pdf_mineru(pdf_path, output_base, ocr_config)</code> runs MinerU on the whole PDF once (one model load) via a subprocess into the isolated <code>swanki-mineru</code> conda env (Python 3.11, torch&#x3C;2.11), then splits the flat output into <code>md-singles/page-N.md</code>.</p>
+<p>Key decisions:</p>
+<ul>
+<li><strong>Subprocess, not in-process.</strong> Swanki is Python 3.13; MinerU pins torch&#x3C;2.11 and bundles a paddleocr fork, so it lives in a separate conda env invoked through <code>scripts/run_mineru_swanki.py</code>. The subprocess boundary also cleanly handles GPU pinning (<code>CUDA_VISIBLE_DEVICES</code>) and the HF_HOME-before-import ordering.</li>
+<li><strong>Fresh every run.</strong> <code>mineru-raw/</code> is <code>rmtree</code>d each call — no idempotency short-circuit — until MinerU output proves stable (operator directive).</li>
+<li><strong>Lazy HF_HOME.</strong> Resolved here from <code>models.ocr.hf_home</code> or <code>$SWANKI_DATA/models/mineru/hf_cache</code>, never via <code>${oc.env:...}</code> yaml interpolation, so the default Mathpix path never depends on <code>SWANKI_DATA</code> at Hydra compose time.</li>
+<li><strong>GPU 3.</strong> Defaults <code>CUDA_VISIBLE_DEVICES=3</code> (the GPU freed from Fish by <code>scripts/free-gpu-for-mineru.sh</code>).</li>
+<li><strong>Page-split via <code>content_list.json</code>.</strong> MinerU emits one flat <code>.md</code> with NO page markers; <code>split_content_list_to_pages</code> groups blocks by <code>page_idx</code>, renders text/heading/equation/image/table (skipping <code>header</code>/<code>footer</code>/<code>page_number</code>/etc.), copies images to <code>output_base/images/</code> so <code>ImageProcessor</code> resolves them, and backfills an empty <code>page-N.md</code> for every page in <code>1..num_pages</code> (count from <code>PdfReader</code>) to keep the per-page index 1:1 and contiguous with the source PDF — downstream stages index these positionally.</li>
+</ul>
+<p>content_list.json schema is the documented MinerU 2.x pipeline-backend schema. See <a href="/Dendron-Template/notes/y1tumqecayoqw3mvc4tbt0e">19</a>.</p>
+<h2 id="2026-05-21--validated-against-a-real-mineru-run-mineru-276"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-21--validated-against-a-real-mineru-run-mineru-276"></a>2026-05-21 — Validated against a real MinerU run (mineru 2.7.6)</h2>
+<p>Ran the runner on the 9-page Wigner paper (GPU 3, pipeline backend). Findings:</p>
+<ul>
+<li>Schema confirmed: <code>text</code> blocks carry <code>type</code>/<code>text</code>/<code>text_level</code>/<code>bbox</code>/<code>page_idx</code>; headings use <code>text_level</code>. All 9 pages present and contiguous (page_idx 0-8).</li>
+<li><strong>New block type <code>discarded</code></strong> — MinerU's own noise bucket (the reprint/copyright footer landed here). It was NOT in the documented schema and initially leaked into <code>page-1.md</code> via the fallback branch. Added <code>discarded</code> to <code>_SKIP_TYPES</code>; MinerU's own flat <code>.md</code> omits these too, so skipping aligns us with native output.</li>
+<li><strong>Per-page reconstruction is clean</strong>: splitter output is byte-for-byte equivalent to MinerU's native flat <code>.md</code> (modulo trailing whitespace), so the <code>content_list.json</code> -> per-page approach is not lossy. The persistent-MinerU-server-per-page idea remains a viable future simplification for Mathpix-parity, but is not needed for output quality.</li>
+<li>This paper had no image/table/equation blocks (text-only); those branches remain covered by the hand-built unit fixture against the documented schema.</li>
+</ul>
+<h2 id="2026-05-21--default-flipped-to-mineru--luowhencausalinference2020-vs-mathpix-comparison"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-21--default-flipped-to-mineru--luowhencausalinference2020-vs-mathpix-comparison"></a>2026-05-21 — Default flipped to mineru + luoWhenCausalInference2020 vs Mathpix comparison</h2>
+<p>Flipped <code>models.ocr.provider</code> to <code>mineru</code> in all 5 model configs (default.yaml + fish_speech*). The in-code fallback in <code>pipeline.py</code> stays <code>mathpix</code> (zero-dependency safe default if a config omits the ocr block); the shipped user-facing default is now mineru. Use <code>models.ocr.provider=mathpix</code> per-run for handwriting.</p>
+<p>Ran MinerU on <code>luoWhenCausalInference2020</code> (2-page Nature methods paper, 4 equations + 1 figure) and compared per-page md to the prior Mathpix <code>md-singles/</code>:</p>
+<ul>
+<li><strong>Math delimiters:</strong> MinerU <code>$...$</code> / <code>$$...$$</code>; Mathpix <code>\(...\)</code> / <code>\[...\]</code>. Equivalent content; both downstream-safe (markdown_cleaner already normalizes mathpix's, MinerU is already <code>$</code>).</li>
+<li><strong>Images (MinerU win):</strong> MinerU extracts local <code>images/&#x3C;hash>.jpg</code> (6 files, persistent/offline); Mathpix emits expiring <code>https://cdn.mathpix.com/cropped/...</code> URLs. This was the original motivation and it holds.</li>
+<li><strong>Structure:</strong> Mathpix emits semantic LaTeX (<code>\title</code>, <code>\begin{abstract}</code>, <code>\author</code>, <code>\caption{}</code>); MinerU emits flat <code>#</code> markdown headings and captures the running journal header ("CAUSALITY IN MACHINE LEARNING") as an H1. MinerU keeps the figure-caption text but not as an attached <code>\caption{}</code>. Net: MinerU ~+230 words/page (running header + inline caption text).</li>
+<li><strong>OCR character accuracy (Mathpix win, minor):</strong> MinerU intermittently drops ligatures / chars in the abstract font — "efciently" (efficiently), "woul" (would); earlier Wigner run had "EFFECTIVENSS". Mathpix rendered all correctly. Real but minor and intermittent; it would propagate into card text. Worth watching; the <code>discarded</code> cleanup already removes the worst noise.</li>
+</ul>
+<p>Verdict: differences are acceptable for the default flip given the local-image and zero-cost wins; the ligature regression is the one thing to monitor on text-dense pages (the downstream LLM card-generation step rephrases text and should correct most ligature drops; markdown_cleaner does regex normalization only and won't).</p>
+<h2 id="2026-05-21--ocr-promoted-to-its-own-hydra-group-per-run-switch"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-21--ocr-promoted-to-its-own-hydra-group-per-run-switch"></a>2026-05-21 — OCR promoted to its own Hydra group (per-run switch)</h2>
+<p>Moved OCR config out of <code>models/*.yaml</code> into a dedicated <code>swanki/conf/ocr/</code> group (<code>mineru.yaml</code>, <code>mathpix.yaml</code>) wired into <code>config.yaml</code> defaults as <code>ocr: mineru</code>. Per-run selection is now <code>ocr=mineru</code> (default) or <code>ocr=mathpix</code> -- mirrors the <code>models=fish_speech</code> pattern and decouples OCR from the LLM/TTS model group. <code>pipeline.py</code> reads <code>self.config.get("ocr", {})</code> (was <code>config["models"]["models"]["ocr"]</code>); the in-code fallback stays <code>mathpix</code>. Verified via Hydra compose: <code>ocr=mathpix</code> and <code>ocr=mineru models=fish_speech</code> resolve correctly.</p>
+<h2 id="2026-05-25--_resolve_mineru_python-for-cross-machine-env-detection"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-25--_resolve_mineru_python-for-cross-machine-env-detection"></a>2026-05-25 — <code>_resolve_mineru_python</code> for cross-machine env detection</h2>
+<p>Cherry-picked from local-<code>main</code> commit <code>7b92a73</code> (concurrent agent's MinerU env fix). Added <code>_resolve_mineru_python(ocr_config)</code> that, when the configured <code>python_bin</code> doesn't exist on disk, derives the <code>swanki-mineru</code> sibling env from the running interpreter's <code>sys.executable</code> (walks up to the parent <code>envs/</code> dir and looks for <code>swanki-mineru/bin/python</code>). Fixes the gilahyper-vs-other-machines path drift where the shipped default is <code>~/opt/miniconda3/...</code> but gilahyper has <code>~/miniconda3/...</code>. No per-run <code>ocr.python_bin=</code> override needed; an explicit override still wins if it exists.</p>
+<p>Validated on gilahyper during the GRE page-1 live run: prior to the cherry-pick, the pipeline failed with <code>FileNotFoundError: ~/opt/miniconda3/envs/swanki-mineru/bin/python</code> and required <code>ocr.python_bin=...</code> to proceed; after the cherry-pick, <code>_resolve_mineru_python({})</code> returns <code>/home/michaelvolk/miniconda3/envs/swanki-mineru/bin/python</code> directly. Note that the concurrent agent's commit <code>7b92a73</code> also touches <code>scripts/zotero_paper_import.py</code> (out-of-scope for this PR); only the <code>swanki/ocr/mineru.py</code> hunk was cherry-picked.</p>
+<h2 id="2026-05-25--type-annotate-configured-in-_resolve_mineru_python-for-mypy"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-25--type-annotate-configured-in-_resolve_mineru_python-for-mypy"></a>2026-05-25 — Type-annotate <code>configured</code> in <code>_resolve_mineru_python</code> for mypy</h2>
+<p>Added <code>: str</code> annotation on <code>configured</code> so mypy stops flagging the two <code>return configured</code> paths as returning <code>Any</code> (the underlying <code>ocr_config.get(...)</code> returns <code>Any</code> from <code>dict[str, Any]</code>, which propagates through <code>os.path.expanduser</code>). Mirrors the existing <code>return str(sibling)</code> pattern. Trivial divergence from <code>7b92a73</code> -- a 5-char addition -- so the upstream PR conflict will be a clear "keep ours".</p>
+<h2 id="20260606--gpu-pin-honors-the-ambient-allocation-slurm"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606--gpu-pin-honors-the-ambient-allocation-slurm"></a>2026.06.06 — GPU pin honors the ambient allocation (SLURM)</h2>
+<p>Dropped the hardcoded <code>CUDA_VISIBLE_DEVICES="3"</code> default. New <code>_ocr_gpu_pin(ocr_config)</code> returns the configured <code>cuda_visible_devices</code> only when explicitly set, else <code>None</code> so the subprocess inherits the ambient <code>CUDA_VISIBLE_DEVICES</code>. Under SLURM <code>--gres=gpu:1</code> the cgroup exposes the allocated card as local index 0, so a baked-in "3" was out of range; inheriting is correct. <code>mineru.yaml</code> sets <code>cuda_visible_devices: null</code> (inherit) and fixes the stale <code>~/opt/miniconda3</code> <code>python_bin</code> default to <code>~/miniconda3</code> per <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">reference_gilahyper_conda_paths (Private)</a>. Tested in <code>tests/test_ocr_mineru_gpu_pin.py</code> (no implicit "3", explicit pin honored). Part of <a href="/Dendron-Template/notes/iht7s0teac3ovgwytil5ama">06</a> / <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>.</p>
+<h2 id="20261127---keep-figure-legend-tails-backfill-from-the-text-layer"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---keep-figure-legend-tails-backfill-from-the-text-layer"></a>2026.11.27 - Keep figure-legend tails; backfill from the text layer</h2>
+<p>On Cell-format papers MinerU files the tail of a long figure legend, and sometimes a whole legend, under <code>discarded</code>, which <code>_render_block</code> dropped. <code>is_caption_continuation</code> now keeps a <code>discarded</code> block that starts with a panel label such as <code>(J)</code> or with <code>Figure N.</code>/<code>Fig.</code>/<code>Table</code>/<code>Scheme</code> and is at least 150 characters long. Regions MinerU leaves out of every block are recovered afterwards by <a href="/Dendron-Template/notes/v1gmxw304sj21rzjcpqjgu3">Text Layer</a>, called from <code>convert_pdf_mineru</code> when <code>ocr.text_layer_backfill</code> is true.</p>
+<h2 id="20261130---mineru-276-to-423"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261130---mineru-276-to-423"></a>2026.11.30 - MinerU 2.7.6 to 4.2.3</h2>
+<p>MinerU 4 is a rewrite, not an upgrade in place. <code>mineru.cli.common.do_parse</code>, the <code>pipeline</code>/<code>vlm-auto-engine</code>/<code>hybrid-auto-engine</code> backends, the <code>mineru[pipeline]</code> extra, the <code>lang</code> hint and <code>mineru.json</code> are gone. What replaced them, and what changed here:</p>
+<ul>
+<li><strong>Entry point.</strong> The worker (<a href="/Dendron-Template/notes/scripts0runmineru0001">run_mineru_swanki</a>) calls the stateless SDK, <code>mineru.parser.parse(pdf, tier=..., ocr_mode=...)</code>. The other entry point, <code>mineru parse</code>, goes through a local "Doclib" server that caches documents, has usage telemetry on by default and can be configured to parse remotely. The stateless SDK is outside all three: nothing is sent anywhere. <code>MINERU_TELEMETRY_DISABLED=1</code> and <code>HF_HUB_DISABLE_TELEMETRY=1</code> are set regardless.</li>
+<li><strong>Tiers replace backends.</strong> <code>ocr.tier</code>: <code>basic</code> is small models only, which is what <code>pipeline</code> was; <code>standard</code> adds the MinerU2.5-Pro 1.2B VLM; <code>advanced</code> spends more VLM compute and reads chart data out as text; <code>flash</code> uses the text layer alone. Default is <code>standard</code>. On the 11-page test paper <code>standard</code> took 15 s of inference against 25 s for <code>basic</code>, and read <code>S x v = 0</code> where <code>basic</code> read <code>S x V = O</code>.</li>
+<li><strong>Engines.</strong> <code>ocr.small_backend: torch</code> and <code>ocr.vlm_engine: llama-cpp</code>, passed as <code>MINERU_MODEL_SMALL_BACKEND</code> / <code>MINERU_MODEL_VLM_ENGINE</code> so MinerU does no hardware probing and writes no choice back to its config. The VLM runs on llama.cpp's Vulkan backend. vLLM (<code>mineru[full]</code>) is the alternative; it reserves most of a card by default, and Fish shares the card in a SLURM job, so it is not installed.</li>
+<li><strong>GPU pin.</strong> Vulkan ignores <code>CUDA_VISIBLE_DEVICES</code>. Under SLURM the cgroup hides every card but the allocated one from both runtimes, which is the production path. For a manual pin, <code>ocr.cuda_visible_devices</code> is now also exported as <code>GGML_VK_VISIBLE_DEVICES</code>.</li>
+<li><strong>Home.</strong> <code>MINERU_HOME=$SWANKI_DATA/models/mineru/home</code> holds MinerU's config and weights (2.1 GB for <code>standard</code>), so nothing lands in <code>~/.mineru</code>. Override with <code>ocr.mineru_home</code>; <code>ocr.hf_home</code> is gone. <code>HF_HOME</code> stays beside it at <code>models/mineru/hf_cache</code>.</li>
+<li><strong>xet.</strong> <code>HF_HUB_DISABLE_XET=1</code>. The xet CDN (<code>cas-server-direct.xethub.hf.co</code>) is unreachable from gilahyper; the first <code>standard</code> run sat for ten minutes retrying the VLM download before I found it in <code>hf_cache/xet/logs/</code>. Plain HTTPS downloads the same files in seconds.</li>
+<li><strong>torch.</strong> <code>mineru[torch]</code> now resolves to torch 2.15 with CUDA 13.2 wheels, which work on the 580 driver, so the <code>torch&#x3C;2.11</code> pin is dropped.</li>
+<li><strong>License.</strong> "MinerU Open Source License": Apache 2.0 plus two terms, a separate commercial license above 100 million monthly users or USD 20 million monthly revenue, and an attribution duty when offering MinerU as an online service to third parties. Neither applies to local use.</li>
+</ul>
+<p>Changes to the content list that the splitter now handles:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>MinerU 4</th><th>Was</th><th>Handling</th></tr></thead><tbody><tr><td><code>header</code>, <code>footer</code>, <code>page_number</code>, <code>page_footnote</code>, <code>aside_text</code></td><td>one <code>discarded</code> bucket</td><td>skipped as before; <code>is_caption_continuation</code> now looks at every skipped type, because the Figure 5 legend tail on the thornburg paper moved from <code>discarded</code> to <code>page_footnote</code></td></tr><tr><td>one <code>image</code>/<code>chart</code> per figure panel</td><td>one <code>image</code> per figure</td><td>merged back, see <a href="/Dendron-Template/notes/mris3k8bcjrgd14ndreo3pb">Figures</a></td></tr><tr><td><code>chart</code> blocks</td><td>did not exist; the fallback branch would have dropped them</td><td>rendered like images</td></tr><tr><td><code>list</code>, <code>index</code> with <code>list_items</code></td><td>text blocks</td><td>one paragraph per item</td></tr><tr><td><code>code</code> with <code>code_body</code></td><td>none</td><td>fenced, with caption</td></tr><tr><td><code>equation</code> text is bare LaTeX</td><td>already wrapped in <code>$$</code></td><td>wrapped here</td></tr><tr><td><code>&#x3C;sup>34&#x3C;/sup></code>, <code>&#x3C;sub>2&#x3C;/sub></code> in text</td><td>flattened: "modification,34"</td><td><code>$^{34}$</code>, <code>$_{2}$</code>; a subscript longer than four characters is a mis-detected word and is unwrapped</td></tr><tr><td><code>*_footnote</code> holds legend bodies</td><td>mostly empty</td><td>rendered after the caption</td></tr><tr><td>image names <code>page_2_chart_18.jpg</code></td><td>content hashes</td><td>no change needed</td></tr></tbody></table>
+<p>Checked against the 2.7.6 output of the same PDFs: <code>elsemmanWholecellModelingYeast2022</code> 69,862 to 66,858 characters, 5 images both; <code>thornburgBringingGeneticallyMinimal2026</code> 189,012 to 183,500 characters, 12 images both, 46 to 53 display equations. A 5-gram comparison of the prose found no paragraph lost in either direction beyond re-tokenised LaTeX. Run through <code>Pipeline.split_pdf</code> / <code>convert_to_markdown</code> / <code>clean_markdown</code> with the production overrides under <code>srun --gres=gpu:1</code>: 18 s for 11 pages, 43 s for 39, 103 s for the 63-page Bishop CH02. No card or audio generation was run on 4.2.3 output.</p>
+<p>The 2.7.6 env is kept at <code>~/miniconda3/envs/swanki-mineru-2.7.6</code>. Rolling back means moving it back to <code>swanki-mineru</code> and checking out the commit before this one; the old code cannot read 4.x output and the new code cannot drive 2.x.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scripts0runmineru0001">run_mineru_swanki</a></li>
+<li><a href="/Dendron-Template/notes/ocr0swanki0pkg0001">ocr</a></li>
+<li><a href="/Dendron-Template/notes/mris3k8bcjrgd14ndreo3pb">Figures</a></li>
+<li><a href="/Dendron-Template/notes/v1gmxw304sj21rzjcpqjgu3">Text Layer</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

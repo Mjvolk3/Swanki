@@ -1,0 +1,16 @@
+<h1 id="republish_fixed_lectures"><a aria-hidden="true" class="anchor-heading icon-link" href="#republish_fixed_lectures"></a>Republish_fixed_lectures</h1>
+<h2 id="20260422---orchestrate-the-duplicate-opener-fix-end-to-end"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260422---orchestrate-the-duplicate-opener-fix-end-to-end"></a>2026.04.22 - Orchestrate the duplicate-opener fix end-to-end</h2>
+<p>Re-TTS → Zotero upload → ABS cleanup → library refresh for thornburg and zvyagin, addressing the regen pattern the user called out: every regenerated audio should end up on the Audiobookshelf server as the single current version, not as a new "chapter" alongside older versions.</p>
+<p>Four steps:</p>
+<ol>
+<li><code>retts_cleaned_transcripts.py</code> — regenerate both MP3s from the hand-cleaned transcripts without touching the LLM.</li>
+<li>Python block calling <code>sync_to_zotero</code> for each paper, bumping pyzotero's <code>DEFAULT_TIMEOUT</code> to 180 s first (default 30 s was timing out during item search on the user's Zotero library).</li>
+<li><code>find -delete</code> every <code>*.mp3</code> under each paper's <code>Swanki-Paper-{Lecture,Summary,Reading}/</code> ABS folder — ABS will re-populate from the newest Zotero zip on the next refresh, so deleting first guarantees only the new version ends up visible.</li>
+<li><code>bash scripts/abs_refresh.sh</code> — acquires the flock, pulls from Zotero, now includes the stale-chapter cleanup step, and forces an ABS library scan.</li>
+</ol>
+<p>This is a one-shot for the 04-22 fix, not a general-purpose tool: paper paths and citation keys are hardcoded. Kept in the repo as a worked reference for future "fix-then-republish" sequences.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

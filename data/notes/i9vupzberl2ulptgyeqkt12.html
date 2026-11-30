@@ -1,0 +1,26 @@
+<h1 id="abs_refresh"><a aria-hidden="true" class="anchor-heading icon-link" href="#abs_refresh"></a>Abs_refresh</h1>
+<p>End-to-end refresh that projects Zotero state into the Audiobookshelf library: pull the latest mp3 zips per item, mirror Zotero collections, enrich metadata, clean up stale per-book artifacts, and force ABS to rescan. Held together by a <code>flock</code> so back-to-back cron invocations cannot trample each other.</p>
+<h2 id="20260422---added-stale-chapter-cleanup-as-step-56"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260422---added-stale-chapter-cleanup-as-step-56"></a>2026.04.22 - Added stale-chapter cleanup as step 5/6</h2>
+<p>Extended from 5 to 6 steps. The new step <code>abs_clean_stale_chapters.py</code> runs between metadata enrichment and the final library scan. It exists because ABS's scan updates <code>audioFiles</code> when a book's folder changes but does NOT re-derive the <code>chapters</code> JSON, leaving Prologue showing phantom chapters that point at deleted filenames. Adding it here makes every refresh idempotent with respect to chapter metadata.</p>
+<ul>
+<li>Renumbered log lines from <code>step N/5</code> to <code>step N/6</code>.</li>
+<li>No other logic changes; the <code>flock</code> lock and <code>--no-verify</code>-free script structure stay as-is.</li>
+</ul>
+<h2 id="20260514---add-abs_set_chapter_titles-as-step-67"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---add-abs_set_chapter_titles-as-step-67"></a>2026.05.14 - Add abs_set_chapter_titles as step 6/7</h2>
+<p><code>abs_clean_stale_chapters</code> (step 5) clears chapter titles whose stem no longer prefix-matches any current audioFile. After a fresh re-render that clear leaves the chapters JSON empty, and the ABS UI falls back to auto-numbering ("Chapter 1", "Chapter 2", ...). New step 6 (<code>abs_set_chapter_titles.py</code>) repopulates the array deterministically from the current audioFile filenames, restoring the canonical content_key labels (e.g. <code>hammingArtDoingScience2020_03_history-of-computers-hardware</code>) before the library scan in step 7. Idempotent on books whose titles already match.</p>
+<h2 id="20260604-----wait-blocking-lock-mode-for-delivery"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260604-----wait-blocking-lock-mode-for-delivery"></a>2026.06.04 - --wait blocking-lock mode for delivery</h2>
+<p><a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a>. Added a <code>--wait</code> flag: blocking <code>flock</code> (vs the default
+non-blocking <code>-n</code> for cron). The delivery path (<code>python -m swanki.delivery finalize-abs</code>) uses <code>--wait</code> so a contended drain never silently no-ops its ABS
+step, while cron keeps <code>-n</code> (the next tick covers a skip).</p>
+<h2 id="20260609---became-an-exec-shim-orchestration-moved-into-swankiabs"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---became-an-exec-shim-orchestration-moved-into-swankiabs"></a>2026.06.09 - Became an exec shim; orchestration moved into swanki/abs/</h2>
+<p>The 7-step pipeline now lives at <a href="/Dendron-Template/notes/irezw5cmga8eba0djaoal52">Refresh</a> as <code>full_refresh</code>; this
+script is a ~10-line <code>exec python -m swanki.abs refresh "$@"</code> wrapper kept so
+the 5-minute cron line and the legacy one-off publish scripts keep working
+without touching crontab. The flock moved to Python (<code>fcntl.flock</code> on the same
+<code>/tmp/abs-refresh.lock</code>, so old and new worlds still exclude each other); the
+shim carries no lock of its own. <code>--wait</code> semantics unchanged.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

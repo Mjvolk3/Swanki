@@ -1,0 +1,327 @@
+<h1 id="pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#pipeline"></a>Pipeline</h1>
+<h1 id="swanki-pipeline-architecture"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-pipeline-architecture"></a>Swanki Pipeline Architecture</h1>
+<h2 id="overview"><a aria-hidden="true" class="anchor-heading icon-link" href="#overview"></a>Overview</h2>
+<p>The Swanki pipeline orchestrates the complete process of converting academic PDFs into Anki flashcards with optional audio enhancement. The pipeline is configuration-driven using Hydra and supports various processing options and output formats.</p>
+<h2 id="main-pipeline-flow"><a aria-hidden="true" class="anchor-heading icon-link" href="#main-pipeline-flow"></a>Main Pipeline Flow</h2>
+<div class="mermaid">
+  graph TD
+    %% Input Stage
+    A[PDF Input] --> B{Initialize Pipeline}
+    B --> |"Create output directory&#x3C;br/>Set citation key"| C[Split PDF into Pages]
+    
+    %% PDF Processing Stage
+    C --> D[Convert to Markdown&#x3C;br/>via Mathpix]
+    D --> |"Check conversion success"| E{Markdown Generated?}
+    E -->|No| F[RuntimeError:&#x3C;br/>Conversion Failed]
+    E -->|Yes| G[Clean Markdown Files]
+    
+    %% Content Processing Stage
+    G --> H[Process Images&#x3C;br/>Extract &#x26; Summarize]
+    H --> I[Generate Document Summary&#x3C;br/>Early Context Creation]
+    
+    %% Card Generation Stage
+    I --> J[Generate Text Cards&#x3C;br/>Sliding Window Approach]
+    I --> K{Image Cards&#x3C;br/>Enabled?}
+    K -->|Yes| L[Generate Image Cards&#x3C;br/>Visual Content Testing]
+    K -->|No| M[Skip Image Cards]
+    
+    J --> N[Combine All Cards]
+    L --> N
+    M --> N
+    
+    %% Output Generation Stage
+    N --> O[Generate Output Files]
+    O --> P[Plain Cards MD]
+    O --> Q{Audio Enabled?}
+    Q -->|Yes| R[Cards with Audio MD]
+    Q -->|No| S[Skip Audio Cards File]
+    O --> T[Document Summary MD]
+    
+    %% Audio Generation Stage
+    Q -->|Complementary Audio| U[Generate Card Audio&#x3C;br/>Front/Back for Each Card]
+    Q -->|Summary Audio| V[Generate Summary Audio&#x3C;br/>Document Overview]
+    Q -->|Reading Audio| W[Generate Reading Audio&#x3C;br/>Full Document TTS]
+    Q -->|Lecture Audio| X[Generate Lecture Audio&#x3C;br/>Educational Presentation]
+    
+    %% Anki Integration Stage
+    U --> Y{Anki Integration&#x3C;br/>Enabled?}
+    V --> Y
+    W --> Y
+    X --> Y
+    R --> Y
+    S --> Y
+    Y -->|Yes &#x26; Auto-Send| Z[Send to Anki&#x3C;br/>via AnkiConnect]
+    Y -->|No| AA[Pipeline Complete]
+    Z --> AA
+    
+    %% Style definitions
+    classDef inputClass fill:#e1f5fe,stroke:#01579b,stroke-width:2px
+    classDef processClass fill:#f3e5f5,stroke:#4a148c,stroke-width:2px
+    classDef audioClass fill:#fff3e0,stroke:#e65100,stroke-width:2px
+    classDef outputClass fill:#e8f5e9,stroke:#1b5e20,stroke-width:2px
+    classDef errorClass fill:#ffebee,stroke:#b71c1c,stroke-width:2px
+    classDef decisionClass fill:#fff9c4,stroke:#f57f17,stroke-width:2px
+    
+    class A inputClass
+    class C,D,G,H,I,J,L processClass
+    class U,V,W,X audioClass
+    class P,R,T,AA outputClass
+    class F errorClass
+    class B,E,K,Q,Y decisionClass
+</div>
+<h2 id="detailed-component-breakdown"><a aria-hidden="true" class="anchor-heading icon-link" href="#detailed-component-breakdown"></a>Detailed Component Breakdown</h2>
+<h3 id="1-pdf-processing"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-pdf-processing"></a>1. PDF Processing</h3>
+<div class="mermaid">
+  graph LR
+    A[PDF Input] --> B[PDFProcessor]
+    B --> C[Split PDF]
+    C --> D[Individual Pages&#x3C;br/>page-1.pdf, page-2.pdf...]
+    D --> E[MarkdownConverter]
+    E --> F[Mathpix API]
+    F --> G[Markdown Files&#x3C;br/>page-1.md, page-2.md...]
+    
+    style A fill:#e1f5fe
+    style G fill:#e8f5e9
+</div>
+<h3 id="2-content-processing"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-content-processing"></a>2. Content Processing</h3>
+<div class="mermaid">
+  graph TD
+    A[Raw Markdown Files] --> B[MarkdownCleaner]
+    B --> C[Clean Markdown Files]
+    C --> D[ImageProcessor]
+    D --> E[Extract Images]
+    E --> F[Generate Image Summaries&#x3C;br/>Using OpenAI]
+    C --> G[Content Combiner]
+    F --> G
+    G --> H[Document Summary Generator]
+    H --> I[Structured DocumentSummary&#x3C;br/>- Title&#x3C;br/>- Authors&#x3C;br/>- Key Contributions&#x3C;br/>- Acronyms&#x3C;br/>- Technical Terms]
+    
+    style A fill:#fff3e0
+    style I fill:#e8f5e9
+</div>
+<h3 id="3-card-generation-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-card-generation-pipeline"></a>3. Card Generation Pipeline</h3>
+<div class="mermaid">
+  graph TD
+    A[Document Summary&#x3C;br/>+ Clean Markdown] --> B{Card Generation}
+    B --> C[Text Card Generation]
+    C --> D[Sliding Window&#x3C;br/>window_size: 2&#x3C;br/>skip: 1]
+    D --> E[Combine Window Content]
+    E --> F[Generate Cards&#x3C;br/>via Instructor/OpenAI]
+    
+    B --> G[Image Card Generation]
+    G --> H[Extract Images&#x3C;br/>with Context]
+    H --> I{Placement Strategy}
+    I -->|Smart| J[Analyze Question&#x3C;br/>for Image Reference]
+    I -->|Alternate| K[Alternate Front/Back]
+    I -->|Random| L[Random with Ratio]
+    I -->|Prefer Front/Back| M[Fixed Placement]
+    
+    F --> N[PlainCard Objects]
+    J --> N
+    K --> N
+    L --> N
+    M --> N
+    
+    style A fill:#e1f5fe
+    style N fill:#e8f5e9
+</div>
+<h3 id="4-audio-generation-system"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-audio-generation-system"></a>4. Audio Generation System</h3>
+<div class="mermaid">
+  graph TD
+    A[Audio Configuration] --> B{Audio Types}
+    
+    B -->|Complementary| C[Card Audio Generation]
+    C --> D[For Each Card]
+    D --> E[Generate Front Transcript&#x3C;br/>with Citation Key]
+    D --> F[Generate Back Transcript&#x3C;br/>Handle Cloze Masking]
+    E --> G[TTS via ElevenLabs&#x3C;br/>Apply Speed Setting]
+    F --> G
+    
+    B -->|Summary| H[Summary Audio]
+    H --> I[Format Summary Text]
+    I --> J[TTS Generation&#x3C;br/>Apply Speed Setting]
+    
+    B -->|Reading| K[Reading Audio]
+    K --> L[Combine All Content]
+    L --> M[Generate Reading Transcript]
+    M --> N[TTS in Chunks&#x3C;br/>Apply Speed Setting]
+    
+    B -->|Lecture| O[Lecture Audio]
+    O --> P[Create Educational Script]
+    P --> Q[TTS Generation&#x3C;br/>Apply Speed Setting]
+    
+    G --> R[Audio Files&#x3C;br/>MP3 Format]
+    J --> R
+    N --> R
+    Q --> R
+    
+    style A fill:#fff9c4
+    style R fill:#e8f5e9
+</div>
+<h3 id="5-anki-integration"><a aria-hidden="true" class="anchor-heading icon-link" href="#5-anki-integration"></a>5. Anki Integration</h3>
+<div class="mermaid">
+  graph TD
+    A[Generated Cards] --> B{Anki Config}
+    B --> C[Format Deck Name&#x3C;br/>Template: {citation_key}]
+    C --> D[Choose Card Format]
+    D -->|Plain| E[Use cards-plain.md]
+    D -->|With Audio| F[Use cards-with-audio.md]
+    
+    E --> G[Prepare Anki File&#x3C;br/>Add Deck Header]
+    F --> G
+    
+    G --> H[AnkiProcessor]
+    H --> I[AnkiConnect API]
+    I --> J{Actions}
+    J --> K[Create/Select Deck]
+    J --> L[Add/Update Cards]
+    J --> M[Upload Media Files]
+    J --> N[Sync Collection]
+    
+    K --> O[Success Response]
+    L --> O
+    M --> O
+    N --> O
+    
+    style A fill:#e1f5fe
+    style O fill:#e8f5e9
+</div>
+<h2 id="configuration-flow"><a aria-hidden="true" class="anchor-heading icon-link" href="#configuration-flow"></a>Configuration Flow</h2>
+<div class="mermaid">
+  graph TD
+    A[User Command] --> B[Hydra Config System]
+    B --> C[ConfigGenerator]
+    C --> D{Config Exists?}
+    D -->|No| E[Generate Default Configs&#x3C;br/>~/.swanki_config/]
+    D -->|Yes| F[Load User Configs]
+    
+    E --> G[Merge Configurations]
+    F --> G
+    
+    G --> H[Pipeline Configuration]
+    H --> I[Processing Config&#x3C;br/>- window_size&#x3C;br/>- num_cards_per_page&#x3C;br/>- image_cards settings]
+    H --> J[Audio Config&#x3C;br/>- generate flags&#x3C;br/>- speed settings&#x3C;br/>- voice settings]
+    H --> K[Prompts Config&#x3C;br/>- system prompts&#x3C;br/>- generation prompts]
+    H --> L[Models Config&#x3C;br/>- LLM settings&#x3C;br/>- TTS settings]
+    H --> M[Output Config&#x3C;br/>- file formats&#x3C;br/>- tag formats]
+    H --> N[Anki Config&#x3C;br/>- deck settings&#x3C;br/>- auto-send options]
+    
+    style A fill:#e1f5fe
+    style H fill:#e8f5e9
+</div>
+<h2 id="error-handling-flow"><a aria-hidden="true" class="anchor-heading icon-link" href="#error-handling-flow"></a>Error Handling Flow</h2>
+<div class="mermaid">
+  graph TD
+    A[Pipeline Stage] --> B{Error Occurs}
+    B --> C[Log Error]
+    C --> D{Critical Error?}
+    D -->|Yes| E[Raise RuntimeError&#x3C;br/>Stop Pipeline]
+    D -->|No| F[Log Warning&#x3C;br/>Continue Processing]
+    
+    F --> G{Retry Available?}
+    G -->|Yes| H[Retry Operation&#x3C;br/>with Backoff]
+    G -->|No| I[Skip Item&#x3C;br/>Continue Pipeline]
+    
+    E --> J[Return Error State]
+    H --> K{Success?}
+    K -->|Yes| L[Continue Pipeline]
+    K -->|No| G
+    I --> L
+    
+    style B fill:#ffebee
+    style E fill:#b71c1c,color:#fff
+    style L fill:#e8f5e9
+</div>
+<h2 id="data-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#data-models"></a>Data Models</h2>
+<div class="mermaid">
+  classDiagram
+    class ProcessingState {
+        +Path pdf_path
+        +str citation_key
+        +str current_stage
+        +DocumentSummary document_summary
+        +int cards_generated
+        +int audio_files_generated
+        +Dict outputs
+    }
+    
+    class DocumentSummary {
+        +str title
+        +List~str~ authors
+        +str main_topic
+        +List~str~ key_contributions
+        +str methodology
+        +Dict~str,str~ acronyms
+        +Dict~str,str~ technical_terms
+        +str summary
+        +validate_summary_length()
+    }
+    
+    class PlainCard {
+        +CardContent front
+        +CardContent back
+        +List~str~ tags
+        +str difficulty
+        +add_citation_prefix()
+        +to_md()
+    }
+    
+    class CardContent {
+        +str text
+        +bool requires_latex
+        +str audio_hint
+        +str image_path
+    }
+    
+    class ImageSummary {
+        +int page_idx
+        +str image_url
+        +str summary
+        +str alt_text
+        +str context
+        +validate_summary_length()
+    }
+    
+    class CardGenerationResponse {
+        +List~PlainCard~ cards
+        +List~str~ skipped_sections
+        +validate_card_count()
+    }
+    
+    ProcessingState --> DocumentSummary
+    CardGenerationResponse --> PlainCard
+    PlainCard --> CardContent
+</div>
+<h2 id="key-features"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-features"></a>Key Features</h2>
+<ol>
+<li><strong>Configuration-Driven</strong>: All aspects controlled via Hydra configs</li>
+<li><strong>Sliding Window Processing</strong>: Better context for card generation</li>
+<li><strong>Early Summary Generation</strong>: Provides context for all downstream processing</li>
+<li><strong>Flexible Audio Options</strong>: Multiple audio types with speed control</li>
+<li><strong>Smart Image Card Generation</strong>: Various placement strategies</li>
+<li><strong>Robust Error Handling</strong>: Graceful degradation and recovery</li>
+<li><strong>Anki Integration</strong>: Direct upload via AnkiConnect</li>
+</ol>
+<h2 id="usage-examples"><a aria-hidden="true" class="anchor-heading icon-link" href="#usage-examples"></a>Usage Examples</h2>
+<h3 id="basic-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#basic-pipeline"></a>Basic Pipeline</h3>
+<pre class="language-bash"><code class="language-bash">swanki --pdf_path<span class="token operator">=</span>paper.pdf --citation_key<span class="token operator">=</span>Smith2023
+</code></pre>
+<h3 id="with-custom-output-directory"><a aria-hidden="true" class="anchor-heading icon-link" href="#with-custom-output-directory"></a>With Custom Output Directory</h3>
+<pre class="language-bash"><code class="language-bash">swanki --pdf_path<span class="token operator">=</span>paper.pdf --citation_key<span class="token operator">=</span>Smith2023 +output_dir<span class="token operator">=</span>chapter1
+</code></pre>
+<h3 id="full-audio-generation"><a aria-hidden="true" class="anchor-heading icon-link" href="#full-audio-generation"></a>Full Audio Generation</h3>
+<pre class="language-bash"><code class="language-bash">swanki --pdf_path<span class="token operator">=</span>paper.pdf --citation_key<span class="token operator">=</span>Smith2023 <span class="token punctuation">\</span>
+       audio.audio.generate_complementary<span class="token operator">=</span>true <span class="token punctuation">\</span>
+       audio.audio.generate_summary<span class="token operator">=</span>true <span class="token punctuation">\</span>
+       audio.audio.generate_reading<span class="token operator">=</span>true <span class="token punctuation">\</span>
+       audio.audio.generate_lecture<span class="token operator">=</span>true
+</code></pre>
+<h3 id="custom-processing-options"><a aria-hidden="true" class="anchor-heading icon-link" href="#custom-processing-options"></a>Custom Processing Options</h3>
+<pre class="language-bash"><code class="language-bash">swanki --pdf_path<span class="token operator">=</span>paper.pdf --citation_key<span class="token operator">=</span>Smith2023 <span class="token punctuation">\</span>
+       pipeline.processing.window_size<span class="token operator">=</span><span class="token number">3</span> <span class="token punctuation">\</span>
+       pipeline.processing.num_cards_per_page<span class="token operator">=</span><span class="token number">5</span> <span class="token punctuation">\</span>
+       audio.audio.complementary_speed<span class="token operator">=</span><span class="token number">1.6</span>
+</code></pre>
+<hr>
+<pre class="language-python"><code class="language-python">swanki pdf_path<span class="token operator">=</span>paper<span class="token punctuation">.</span>pdf citation_key<span class="token operator">=</span>author_year audio<span class="token operator">=</span>full anki<span class="token operator">=</span>auto_send
+</code></pre>

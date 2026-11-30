@@ -1,0 +1,203 @@
+<!DOCTYPE html><html><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width"/><link rel="icon" href="/Dendron-Template/favicon.ico"/><title>Utils Audio Refactor Utils Files Grew Too Large</title><meta name="robots" content="index,follow"/><meta name="googlebot" content="index,follow"/><meta name="description" content="Personal knowledge space"/><meta property="og:title" content="Utils Audio Refactor Utils Files Grew Too Large"/><meta property="og:description" content="Personal knowledge space"/><meta property="og:url" content="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/t6srrow4vo0g8r2x5v39fll/"/><meta property="og:type" content="article"/><meta property="article:published_time" content="3/10/2026"/><meta property="article:modified_time" content="3/10/2026"/><link rel="canonical" href="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/t6srrow4vo0g8r2x5v39fll/"/><meta name="next-head-count" content="14"/><link rel="preload" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" as="style"/><link rel="stylesheet" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" data-n-g=""/><noscript data-n-css=""></noscript><script defer="" nomodule="" src="/Dendron-Template/_next/static/chunks/polyfills-c67a75d1b6f99dc8.js"></script><script src="/Dendron-Template/_next/static/chunks/webpack-624b11f43c1f33aa.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/framework-28c999baf2863c3d.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/main-32fc4c34b9ccfaca.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/_app-afe7bbeaba3a3d86.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/935-4dee79e80b8641c6.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/6-50972def09142ee2.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/notes/%5Bid%5D-78d472fa3b924116.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_buildManifest.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_ssgManifest.js" defer=""></script></head><body><div id="__next" data-reactroot=""><section class="ant-layout" style="width:100%;min-height:100%"><header class="ant-layout-header" style="position:fixed;isolation:isolate;z-index:1;width:100%;border-bottom:1px solid #d4dadf;height:64px;padding:0 24px 0 2px"><div class="ant-row ant-row-center" style="max-width:992px;justify-content:space-between;margin:0 auto"><div style="display:flex" class="ant-col ant-col-xs-20 ant-col-sm-4"></div><div class="ant-col gutter-row ant-col-xs-0 ant-col-sm-20 ant-col-md-20 ant-col-lg-19"><div class="ant-select ant-select-lg ant-select-auto-complete ant-select-single ant-select-allow-clear ant-select-show-search" style="width:100%"><div class="ant-select-selector"><span class="ant-select-selection-search"><input type="search" autoComplete="off" class="ant-select-selection-search-input" role="combobox" aria-haspopup="listbox" aria-owns="undefined_list" aria-autocomplete="list" aria-controls="undefined_list" aria-activedescendant="undefined_list_0" value=""/></span><span class="ant-select-selection-placeholder">For full text search please use the &#x27;?&#x27; prefix. e.g. ? Onboarding</span></div></div></div><div style="display:none;align-items:center;justify-content:center" class="ant-col ant-col-xs-4 ant-col-sm-4 ant-col-md-0 ant-col-lg-0"><span role="img" aria-label="menu" style="font-size:24px" tabindex="-1" class="anticon anticon-menu"><svg viewBox="64 64 896 896" focusable="false" data-icon="menu" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M904 160H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0 624H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0-312H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8z"></path></svg></span></div></div></header><section class="ant-layout" style="margin-top:64px;display:flex;flex-direction:row"><div class="site-layout-sidebar" style="flex:0 0 auto;width:calc(max((100% - 992px) / 2, 0px) + 200px);min-width:200px;padding-left:calc((100% - 992px) / 2)"><aside class="ant-layout-sider ant-layout-sider-dark" style="position:fixed;overflow:auto;height:calc(100vh - 64px);background-color:transparent;flex:0 0 200px;max-width:200px;min-width:200px;width:200px"><div class="ant-layout-sider-children"></div></aside></div><main class="ant-layout-content side-layout-main" style="max-width:1200px;min-width:0;display:block"><div style="padding:0 24px"><div class="main-content" role="main"><div class="ant-row"><div class="ant-col ant-col-24"><div class="ant-row" style="margin-left:-10px;margin-right:-10px"><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-24 ant-col-md-18"><div><h1 id="utils-audio-refactor-utils-files-grew-too-large"><a aria-hidden="true" class="anchor-heading icon-link" href="#utils-audio-refactor-utils-files-grew-too-large"></a>Utils Audio Refactor Utils Files Grew Too Large</h1>
+<p>Refactor <code>swanki/utils/audio.py</code> into Top-Level Audio Package</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p><code>swanki/utils/audio.py</code> has grown to ~2918 lines. It serves 4 distinct audio types (card, summary, reading, lecture) plus shared TTS utilities. Audio is a major subsystem -- not a utility -- so it belongs as a top-level package alongside <code>models</code>, <code>pipeline</code>, <code>processing</code>.</p>
+<h2 id="target-structure"><a aria-hidden="true" class="anchor-heading icon-link" href="#target-structure"></a>Target Structure</h2>
+<pre><code>swanki/audio/                    &#x3C;-- new top-level package
+  __init__.py      (~20 lines)  - re-exports public API
+  _common.py       (~390 lines) - shared TTS utilities, constants
+  card.py          (~913 lines) - flashcard audio (front/back, cloze, citations)
+  summary.py       (~154 lines) - document summary narration
+  reading.py       (~326 lines) - full document reading
+  lecture.py       (~1016 lines) - educational lecture generation
+</code></pre>
+<p>Delete: <code>swanki/utils/audio.py</code> (replaced by <code>swanki/audio/</code> package)</p>
+<h2 id="1-create-swankiaudio-package-directory"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-create-swankiaudio-package-directory"></a>1. Create <code>swanki/audio/</code> package directory</h2>
+<p>New top-level package at <code>swanki/audio/</code>.</p>
+<h2 id="2-swankiaudio_commonpy----shared-utilities"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-swankiaudio_commonpy----shared-utilities"></a>2. <code>swanki/audio/_common.py</code> -- Shared Utilities</h2>
+<p>Move these functions and constants:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>DEFAULT_VOICE_ID</code></td><td>82-83</td></tr><tr><td><code>clean_markdown_for_tts</code></td><td>558-601</td></tr><tr><td><code>chunk_text</code></td><td>604-657</td></tr><tr><td><code>text_to_speech</code></td><td>660-775</td></tr><tr><td><code>combine_audio</code></td><td>778-816</td></tr><tr><td><code>_validate_audio_file</code></td><td>1017-1072</td></tr><tr><td><code>filter_metadata</code></td><td>1561-1641</td></tr></tbody></table>
+<p>Imports needed: <code>logging</code>, <code>re</code>, <code>time</code>, <code>pathlib.Path</code>, <code>typing</code>, <code>httpx</code>, <code>elevenlabs</code>, <code>pydub</code>.</p>
+<h2 id="3-swankiaudiocardpy----card-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-swankiaudiocardpy----card-audio"></a>3. <code>swanki/audio/card.py</code> -- Card Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>generate_card_transcript</code></td><td>86-555</td></tr><tr><td><code>generate_citation_audio</code></td><td>819-1014</td></tr><tr><td><code>generate_card_audio</code></td><td>2672-2918</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>_validate_audio_file</code>.
+Imports from models: <code>PlainCard</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="4-swankiaudiosummarypy----summary-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-swankiaudiosummarypy----summary-audio"></a>4. <code>swanki/audio/summary.py</code> -- Summary Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>generate_summary_audio</code></td><td>1075-1228</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>clean_markdown_for_tts</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="5-swankiaudioreadingpy----reading-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#5-swankiaudioreadingpy----reading-audio"></a>5. <code>swanki/audio/reading.py</code> -- Reading Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>_humanize_latex</code></td><td>1231-1374</td></tr><tr><td><code>generate_reading_audio</code></td><td>1377-1558</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>clean_markdown_for_tts</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="6-swankiaudiolecturepy----lecture-audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#6-swankiaudiolecturepy----lecture-audio"></a>6. <code>swanki/audio/lecture.py</code> -- Lecture Audio</h2>
+<p>Move:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Symbol</th><th>Current Lines</th></tr></thead><tbody><tr><td><code>critique_transcript_chunks</code></td><td>1644-1728</td></tr><tr><td><code>chunk_by_headers</code></td><td>1731-1810</td></tr><tr><td><code>split_large_section</code></td><td>1813-1849</td></tr><tr><td><code>extract_context</code></td><td>1852-1881</td></tr><tr><td><code>generate_and_validate_chunk</code></td><td>1884-2072</td></tr><tr><td><code>generate_lecture_audio</code></td><td>2075-2669</td></tr></tbody></table>
+<p>Imports from <code>_common</code>: <code>DEFAULT_VOICE_ID</code>, <code>chunk_text</code>, <code>text_to_speech</code>, <code>combine_audio</code>, <code>clean_markdown_for_tts</code>, <code>filter_metadata</code>.
+Imports from models: <code>LectureTranscriptFeedback</code>.
+Imports from formatting: <code>humanize_citation_key</code>.</p>
+<h2 id="7-swankiaudio__init__py----public-api"><a aria-hidden="true" class="anchor-heading icon-link" href="#7-swankiaudio__init__py----public-api"></a>7. <code>swanki/audio/__init__.py</code> -- Public API</h2>
+<pre class="language-python"><code class="language-python"><span class="token triple-quoted-string string">"""Audio generation utilities for Swanki TTS pipeline."""</span>
+<span class="token keyword">from</span> <span class="token punctuation">.</span>card <span class="token keyword">import</span> generate_card_audio
+<span class="token keyword">from</span> <span class="token punctuation">.</span>lecture <span class="token keyword">import</span> generate_lecture_audio
+<span class="token keyword">from</span> <span class="token punctuation">.</span>reading <span class="token keyword">import</span> generate_reading_audio
+<span class="token keyword">from</span> <span class="token punctuation">.</span>summary <span class="token keyword">import</span> generate_summary_audio
+
+__all__ <span class="token operator">=</span> <span class="token punctuation">[</span>
+    <span class="token string">"generate_card_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_lecture_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_reading_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_summary_audio"</span><span class="token punctuation">,</span>
+<span class="token punctuation">]</span>
+</code></pre>
+<h2 id="8-update-import-sites"><a aria-hidden="true" class="anchor-heading icon-link" href="#8-update-import-sites"></a>8. Update import sites</h2>
+<p>Two files import from the old location:</p>
+<p><strong><code>swanki/pipeline/pipeline.py</code></strong> (line 77):
+<code>from ..utils.audio import ...</code> --> <code>from ..audio import ...</code></p>
+<p><strong><code>swanki/utils/__init__.py</code></strong> (lines 2-6):
+Remove audio re-exports. Update <code>__all__</code> to drop the 3 audio symbols.</p>
+<h2 id="9-update-frontmatter-in-new-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#9-update-frontmatter-in-new-files"></a>9. Update frontmatter in new files</h2>
+<p>Each new <code>.py</code> file gets docstring-style frontmatter pointing to its dendron note and test file.</p>
+<h2 id="10-create-dendron-notes-for-new-modules"><a aria-hidden="true" class="anchor-heading icon-link" href="#10-create-dendron-notes-for-new-modules"></a>10. Create dendron notes for new modules</h2>
+<p>Create notes for the new submodules:</p>
+<ul>
+<li><code>notes/swanki.audio._common.md</code></li>
+<li><code>notes/swanki.audio.card.md</code></li>
+<li><code>notes/swanki.audio.summary.md</code></li>
+<li><code>notes/swanki.audio.reading.md</code></li>
+<li><code>notes/swanki.audio.lecture.md</code></li>
+</ul>
+<p>Update existing <code>notes/swanki.utils.audio.md</code> with a redirect note pointing to the new <code>swanki.audio</code> hierarchy.</p>
+<hr>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li><code>python -c "from swanki.audio import generate_card_audio, generate_summary_audio, generate_reading_audio, generate_lecture_audio"</code> -- imports work</li>
+<li><code>ruff check swanki/audio/</code> -- no lint errors</li>
+<li><code>mypy swanki/audio/</code> -- type checks pass (at current baseline)</li>
+<li>Existing tests still pass</li>
+</ol></div></div><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-0 ant-col-md-6"><div><div class=""><div class="ant-anchor-wrapper dendron-toc" style="max-height:calc(100vh - 64px);z-index:1"><div class="ant-anchor"><div class="ant-anchor-ink"><span class="ant-anchor-ink-ball"></span></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#context" title="Context">Context</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#target-structure" title="Target Structure">Target Structure</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#1-create-swankiaudio-package-directory" title="1. Create swanki/audio/ package directory">1. Create swanki/audio/ package directory</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#2-swankiaudio_commonpy----shared-utilities" title="2. swanki/audio/_common.py -- Shared Utilities">2. swanki/audio/_common.py -- Shared Utilities</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#3-swankiaudiocardpy----card-audio" title="3. swanki/audio/card.py -- Card Audio">3. swanki/audio/card.py -- Card Audio</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#4-swankiaudiosummarypy----summary-audio" title="4. swanki/audio/summary.py -- Summary Audio">4. swanki/audio/summary.py -- Summary Audio</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#5-swankiaudioreadingpy----reading-audio" title="5. swanki/audio/reading.py -- Reading Audio">5. swanki/audio/reading.py -- Reading Audio</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#6-swankiaudiolecturepy----lecture-audio" title="6. swanki/audio/lecture.py -- Lecture Audio">6. swanki/audio/lecture.py -- Lecture Audio</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#7-swankiaudio__init__py----public-api" title="7. swanki/audio/__init__.py -- Public API">7. swanki/audio/__init__.py -- Public API</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#8-update-import-sites" title="8. Update import sites">8. Update import sites</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#9-update-frontmatter-in-new-files" title="9. Update frontmatter in new files">9. Update frontmatter in new files</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#10-create-dendron-notes-for-new-modules" title="10. Create dendron notes for new modules">10. Create dendron notes for new modules</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#verification" title="Verification">Verification</a></div></div></div></div></div></div></div></div></div></div></div><div class="ant-divider ant-divider-horizontal" role="separator"></div><footer class="ant-layout-footer" style="padding:0 24px 24px"></footer></main></section></section></div><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"note":{"id":"t6srrow4vo0g8r2x5v39fll","title":"Utils Audio Refactor Utils Files Grew Too Large","desc":"","updated":1773102499525,"created":1773102423836,"custom":{},"fname":"plan.utils-audio-refactor-utils-files-grew-too-large","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"316fc731293b513ad41af9accdc3699d","links":[],"anchors":{"context":{"type":"header","text":"Context","value":"context","line":9,"column":0,"depth":2},"target-structure":{"type":"header","text":"Target Structure","value":"target-structure","line":13,"column":0,"depth":2},"1-create-swankiaudio-package-directory":{"type":"header","text":"1. Create swanki/audio/ package directory","value":"1-create-swankiaudio-package-directory","line":27,"column":0,"depth":2},"2-swankiaudio_commonpy----shared-utilities":{"type":"header","text":"2. swanki/audio/_common.py -- Shared Utilities","value":"2-swankiaudio_commonpy----shared-utilities","line":31,"column":0,"depth":2},"3-swankiaudiocardpy----card-audio":{"type":"header","text":"3. swanki/audio/card.py -- Card Audio","value":"3-swankiaudiocardpy----card-audio","line":47,"column":0,"depth":2},"4-swankiaudiosummarypy----summary-audio":{"type":"header","text":"4. swanki/audio/summary.py -- Summary Audio","value":"4-swankiaudiosummarypy----summary-audio","line":61,"column":0,"depth":2},"5-swankiaudioreadingpy----reading-audio":{"type":"header","text":"5. swanki/audio/reading.py -- Reading Audio","value":"5-swankiaudioreadingpy----reading-audio","line":72,"column":0,"depth":2},"6-swankiaudiolecturepy----lecture-audio":{"type":"header","text":"6. swanki/audio/lecture.py -- Lecture Audio","value":"6-swankiaudiolecturepy----lecture-audio","line":84,"column":0,"depth":2},"7-swankiaudio__init__py----public-api":{"type":"header","text":"7. swanki/audio/__init__.py -- Public API","value":"7-swankiaudio__init__py----public-api","line":101,"column":0,"depth":2},"8-update-import-sites":{"type":"header","text":"8. Update import sites","value":"8-update-import-sites","line":118,"column":0,"depth":2},"9-update-frontmatter-in-new-files":{"type":"header","text":"9. Update frontmatter in new files","value":"9-update-frontmatter-in-new-files","line":128,"column":0,"depth":2},"10-create-dendron-notes-for-new-modules":{"type":"header","text":"10. Create dendron notes for new modules","value":"10-create-dendron-notes-for-new-modules","line":132,"column":0,"depth":2},"verification":{"type":"header","text":"Verification","value":"verification","line":146,"column":0,"depth":2}},"children":[],"parent":"f3hqahyojsdtzrvkv3pm2m9","data":{}},"body":"\u003ch1 id=\"utils-audio-refactor-utils-files-grew-too-large\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#utils-audio-refactor-utils-files-grew-too-large\"\u003e\u003c/a\u003eUtils Audio Refactor Utils Files Grew Too Large\u003c/h1\u003e\n\u003cp\u003eRefactor \u003ccode\u003eswanki/utils/audio.py\u003c/code\u003e into Top-Level Audio Package\u003c/p\u003e\n\u003ch2 id=\"context\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#context\"\u003e\u003c/a\u003eContext\u003c/h2\u003e\n\u003cp\u003e\u003ccode\u003eswanki/utils/audio.py\u003c/code\u003e has grown to ~2918 lines. It serves 4 distinct audio types (card, summary, reading, lecture) plus shared TTS utilities. Audio is a major subsystem -- not a utility -- so it belongs as a top-level package alongside \u003ccode\u003emodels\u003c/code\u003e, \u003ccode\u003epipeline\u003c/code\u003e, \u003ccode\u003eprocessing\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"target-structure\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#target-structure\"\u003e\u003c/a\u003eTarget Structure\u003c/h2\u003e\n\u003cpre\u003e\u003ccode\u003eswanki/audio/                    \u0026#x3C;-- new top-level package\n  __init__.py      (~20 lines)  - re-exports public API\n  _common.py       (~390 lines) - shared TTS utilities, constants\n  card.py          (~913 lines) - flashcard audio (front/back, cloze, citations)\n  summary.py       (~154 lines) - document summary narration\n  reading.py       (~326 lines) - full document reading\n  lecture.py       (~1016 lines) - educational lecture generation\n\u003c/code\u003e\u003c/pre\u003e\n\u003cp\u003eDelete: \u003ccode\u003eswanki/utils/audio.py\u003c/code\u003e (replaced by \u003ccode\u003eswanki/audio/\u003c/code\u003e package)\u003c/p\u003e\n\u003ch2 id=\"1-create-swankiaudio-package-directory\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#1-create-swankiaudio-package-directory\"\u003e\u003c/a\u003e1. Create \u003ccode\u003eswanki/audio/\u003c/code\u003e package directory\u003c/h2\u003e\n\u003cp\u003eNew top-level package at \u003ccode\u003eswanki/audio/\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"2-swankiaudio_commonpy----shared-utilities\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#2-swankiaudio_commonpy----shared-utilities\"\u003e\u003c/a\u003e2. \u003ccode\u003eswanki/audio/_common.py\u003c/code\u003e -- Shared Utilities\u003c/h2\u003e\n\u003cp\u003eMove these functions and constants:\u003c/p\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003eSymbol\u003c/th\u003e\u003cth\u003eCurrent Lines\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eDEFAULT_VOICE_ID\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e82-83\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eclean_markdown_for_tts\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e558-601\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003echunk_text\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e604-657\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etext_to_speech\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e660-775\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003ecombine_audio\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e778-816\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003e_validate_audio_file\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1017-1072\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003efilter_metadata\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1561-1641\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003cp\u003eImports needed: \u003ccode\u003elogging\u003c/code\u003e, \u003ccode\u003ere\u003c/code\u003e, \u003ccode\u003etime\u003c/code\u003e, \u003ccode\u003epathlib.Path\u003c/code\u003e, \u003ccode\u003etyping\u003c/code\u003e, \u003ccode\u003ehttpx\u003c/code\u003e, \u003ccode\u003eelevenlabs\u003c/code\u003e, \u003ccode\u003epydub\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"3-swankiaudiocardpy----card-audio\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#3-swankiaudiocardpy----card-audio\"\u003e\u003c/a\u003e3. \u003ccode\u003eswanki/audio/card.py\u003c/code\u003e -- Card Audio\u003c/h2\u003e\n\u003cp\u003eMove:\u003c/p\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003eSymbol\u003c/th\u003e\u003cth\u003eCurrent Lines\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003egenerate_card_transcript\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e86-555\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003egenerate_citation_audio\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e819-1014\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003egenerate_card_audio\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e2672-2918\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003cp\u003eImports from \u003ccode\u003e_common\u003c/code\u003e: \u003ccode\u003eDEFAULT_VOICE_ID\u003c/code\u003e, \u003ccode\u003echunk_text\u003c/code\u003e, \u003ccode\u003etext_to_speech\u003c/code\u003e, \u003ccode\u003ecombine_audio\u003c/code\u003e, \u003ccode\u003e_validate_audio_file\u003c/code\u003e.\nImports from models: \u003ccode\u003ePlainCard\u003c/code\u003e.\nImports from formatting: \u003ccode\u003ehumanize_citation_key\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"4-swankiaudiosummarypy----summary-audio\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#4-swankiaudiosummarypy----summary-audio\"\u003e\u003c/a\u003e4. \u003ccode\u003eswanki/audio/summary.py\u003c/code\u003e -- Summary Audio\u003c/h2\u003e\n\u003cp\u003eMove:\u003c/p\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003eSymbol\u003c/th\u003e\u003cth\u003eCurrent Lines\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003egenerate_summary_audio\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1075-1228\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003cp\u003eImports from \u003ccode\u003e_common\u003c/code\u003e: \u003ccode\u003eDEFAULT_VOICE_ID\u003c/code\u003e, \u003ccode\u003echunk_text\u003c/code\u003e, \u003ccode\u003etext_to_speech\u003c/code\u003e, \u003ccode\u003ecombine_audio\u003c/code\u003e, \u003ccode\u003eclean_markdown_for_tts\u003c/code\u003e.\nImports from formatting: \u003ccode\u003ehumanize_citation_key\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"5-swankiaudioreadingpy----reading-audio\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#5-swankiaudioreadingpy----reading-audio\"\u003e\u003c/a\u003e5. \u003ccode\u003eswanki/audio/reading.py\u003c/code\u003e -- Reading Audio\u003c/h2\u003e\n\u003cp\u003eMove:\u003c/p\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003eSymbol\u003c/th\u003e\u003cth\u003eCurrent Lines\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003e_humanize_latex\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1231-1374\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003egenerate_reading_audio\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1377-1558\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003cp\u003eImports from \u003ccode\u003e_common\u003c/code\u003e: \u003ccode\u003eDEFAULT_VOICE_ID\u003c/code\u003e, \u003ccode\u003echunk_text\u003c/code\u003e, \u003ccode\u003etext_to_speech\u003c/code\u003e, \u003ccode\u003ecombine_audio\u003c/code\u003e, \u003ccode\u003eclean_markdown_for_tts\u003c/code\u003e.\nImports from formatting: \u003ccode\u003ehumanize_citation_key\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"6-swankiaudiolecturepy----lecture-audio\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#6-swankiaudiolecturepy----lecture-audio\"\u003e\u003c/a\u003e6. \u003ccode\u003eswanki/audio/lecture.py\u003c/code\u003e -- Lecture Audio\u003c/h2\u003e\n\u003cp\u003eMove:\u003c/p\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003eSymbol\u003c/th\u003e\u003cth\u003eCurrent Lines\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003ecritique_transcript_chunks\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1644-1728\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003echunk_by_headers\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1731-1810\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003esplit_large_section\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1813-1849\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eextract_context\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1852-1881\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003egenerate_and_validate_chunk\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e1884-2072\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003egenerate_lecture_audio\u003c/code\u003e\u003c/td\u003e\u003ctd\u003e2075-2669\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003cp\u003eImports from \u003ccode\u003e_common\u003c/code\u003e: \u003ccode\u003eDEFAULT_VOICE_ID\u003c/code\u003e, \u003ccode\u003echunk_text\u003c/code\u003e, \u003ccode\u003etext_to_speech\u003c/code\u003e, \u003ccode\u003ecombine_audio\u003c/code\u003e, \u003ccode\u003eclean_markdown_for_tts\u003c/code\u003e, \u003ccode\u003efilter_metadata\u003c/code\u003e.\nImports from models: \u003ccode\u003eLectureTranscriptFeedback\u003c/code\u003e.\nImports from formatting: \u003ccode\u003ehumanize_citation_key\u003c/code\u003e.\u003c/p\u003e\n\u003ch2 id=\"7-swankiaudio__init__py----public-api\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#7-swankiaudio__init__py----public-api\"\u003e\u003c/a\u003e7. \u003ccode\u003eswanki/audio/__init__.py\u003c/code\u003e -- Public API\u003c/h2\u003e\n\u003cpre class=\"language-python\"\u003e\u003ccode class=\"language-python\"\u003e\u003cspan class=\"token triple-quoted-string string\"\u003e\"\"\"Audio generation utilities for Swanki TTS pipeline.\"\"\"\u003c/span\u003e\n\u003cspan class=\"token keyword\"\u003efrom\u003c/span\u003e \u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003ecard \u003cspan class=\"token keyword\"\u003eimport\u003c/span\u003e generate_card_audio\n\u003cspan class=\"token keyword\"\u003efrom\u003c/span\u003e \u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003electure \u003cspan class=\"token keyword\"\u003eimport\u003c/span\u003e generate_lecture_audio\n\u003cspan class=\"token keyword\"\u003efrom\u003c/span\u003e \u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003ereading \u003cspan class=\"token keyword\"\u003eimport\u003c/span\u003e generate_reading_audio\n\u003cspan class=\"token keyword\"\u003efrom\u003c/span\u003e \u003cspan class=\"token punctuation\"\u003e.\u003c/span\u003esummary \u003cspan class=\"token keyword\"\u003eimport\u003c/span\u003e generate_summary_audio\n\n__all__ \u003cspan class=\"token operator\"\u003e=\u003c/span\u003e \u003cspan class=\"token punctuation\"\u003e[\u003c/span\u003e\n    \u003cspan class=\"token string\"\u003e\"generate_card_audio\"\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e\n    \u003cspan class=\"token string\"\u003e\"generate_lecture_audio\"\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e\n    \u003cspan class=\"token string\"\u003e\"generate_reading_audio\"\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e\n    \u003cspan class=\"token string\"\u003e\"generate_summary_audio\"\u003c/span\u003e\u003cspan class=\"token punctuation\"\u003e,\u003c/span\u003e\n\u003cspan class=\"token punctuation\"\u003e]\u003c/span\u003e\n\u003c/code\u003e\u003c/pre\u003e\n\u003ch2 id=\"8-update-import-sites\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#8-update-import-sites\"\u003e\u003c/a\u003e8. Update import sites\u003c/h2\u003e\n\u003cp\u003eTwo files import from the old location:\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003eswanki/pipeline/pipeline.py\u003c/code\u003e\u003c/strong\u003e (line 77):\n\u003ccode\u003efrom ..utils.audio import ...\u003c/code\u003e --\u003e \u003ccode\u003efrom ..audio import ...\u003c/code\u003e\u003c/p\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003eswanki/utils/__init__.py\u003c/code\u003e\u003c/strong\u003e (lines 2-6):\nRemove audio re-exports. Update \u003ccode\u003e__all__\u003c/code\u003e to drop the 3 audio symbols.\u003c/p\u003e\n\u003ch2 id=\"9-update-frontmatter-in-new-files\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#9-update-frontmatter-in-new-files\"\u003e\u003c/a\u003e9. Update frontmatter in new files\u003c/h2\u003e\n\u003cp\u003eEach new \u003ccode\u003e.py\u003c/code\u003e file gets docstring-style frontmatter pointing to its dendron note and test file.\u003c/p\u003e\n\u003ch2 id=\"10-create-dendron-notes-for-new-modules\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#10-create-dendron-notes-for-new-modules\"\u003e\u003c/a\u003e10. Create dendron notes for new modules\u003c/h2\u003e\n\u003cp\u003eCreate notes for the new submodules:\u003c/p\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003enotes/swanki.audio._common.md\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003enotes/swanki.audio.card.md\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003enotes/swanki.audio.summary.md\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003enotes/swanki.audio.reading.md\u003c/code\u003e\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003enotes/swanki.audio.lecture.md\u003c/code\u003e\u003c/li\u003e\n\u003c/ul\u003e\n\u003cp\u003eUpdate existing \u003ccode\u003enotes/swanki.utils.audio.md\u003c/code\u003e with a redirect note pointing to the new \u003ccode\u003eswanki.audio\u003c/code\u003e hierarchy.\u003c/p\u003e\n\u003chr\u003e\n\u003ch2 id=\"verification\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#verification\"\u003e\u003c/a\u003eVerification\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\u003ccode\u003epython -c \"from swanki.audio import generate_card_audio, generate_summary_audio, generate_reading_audio, generate_lecture_audio\"\u003c/code\u003e -- imports work\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003eruff check swanki/audio/\u003c/code\u003e -- no lint errors\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003emypy swanki/audio/\u003c/code\u003e -- type checks pass (at current baseline)\u003c/li\u003e\n\u003cli\u003eExisting tests still pass\u003c/li\u003e\n\u003c/ol\u003e","noteIndex":{"id":"nuyfwd7iokzd7m9oax0cdx5","title":"Root-Dendron-Template","desc":"","updated":1679543378981,"created":1661538521294,"custom":{"nav_order":0,"permalink":"/"},"fname":"root","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"51fb8de5791adddbff6196b651d4ec6b","links":[],"anchors":{"project":{"type":"header","text":"Project","value":"project","line":7,"column":0,"depth":2}},"children":["m7o7r4jqe4jdwgsh3ia8sa4","t4vv7jc6woxmu378jp7kik4","y490a2sq340okmcqu0p5gi9","k0qo53e6jvew0mcyv49bu0e","a25b1nv7s477g0gn1mdztac","n0a9omcqav25docfva2ltv1","1wxyg73dmz9ep0he5rkmkm2","f3hqahyojsdtzrvkv3pm2m9","tv500hd91xmt5yjb3xfuzq7","i38m7ffgdp4r9tv6vamoi0k","363f72w27366rti0hb7yx18","zwem9gvmusqemk9v6vj4ua9","4yap54hc5ouc3wbapk9iic1","neq7gh9hophy6k4uyqpx92x","l2kzcocuui6nfgelweiksdw","sw1aati48kium2f25bi12ip","b5x1a7fxnm9d883sj3e5te0","sdp3zgutebrugpqwc6gpv5g"],"parent":null,"data":{},"body":"## Project\n\n- [Project Repository](https://github.com/Mjvolk3/Dendron-Template)\n"},"collectionChildren":null,"customHeadContent":null,"config":{"version":5,"dev":{"enablePreviewV2":true,"enableExportPodV2":true},"commands":{"lookup":{"note":{"selectionMode":"none","confirmVaultOnCreate":true,"leaveTrace":false,"bubbleUpCreateNew":true,"fuzzThreshold":0.2,"vaultSelectionModeOnCreate":"alwaysPrompt"}},"insertNote":{"initialValue":"templates"},"insertNoteLink":{"aliasMode":"none","enableMultiSelect":false},"insertNoteIndex":{"enableMarker":false},"randomNote":{},"copyNoteLink":{"aliasMode":"none"},"templateHierarchy":"template"},"workspace":{"vaults":[{"fsPath":".","name":"Swanki","selfContained":true}],"journal":{"dailyDomain":"daily","name":"journal","dateFormat":"y.MM.dd","addBehavior":"childOfDomain"},"scratch":{"name":"scratch","dateFormat":"y.MM.dd.HHmmss","addBehavior":"asOwnDomain"},"graph":{"zoomSpeed":1,"createStub":false},"enableAutoCreateOnDefinition":false,"enableXVaultWikiLink":true,"enableRemoteVaultInit":true,"workspaceVaultSyncMode":"noCommit","enableAutoFoldFrontmatter":false,"maxPreviewsCached":10,"maxNoteLength":204800,"task":{"name":"","dateFormat":"","addBehavior":"childOfCurrent","statusSymbols":{"":" ","wip":"w","done":"x","assigned":"a","moved":"m","blocked":"b","delegated":"l","dropped":"d","pending":"y"},"prioritySymbols":{"H":"high","M":"medium","L":"low"},"todoIntegration":false,"createTaskSelectionType":"selection2link","taskCompleteStatus":["done","x"]},"enableUserTags":true,"enableHashTags":true,"dendronVersion":"0.95.0","enableEditorDecorations":true,"enableFullHierarchyNoteTitle":false,"enableSmartRefs":false},"preview":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enableMermaid":true,"enablePrettyRefs":true,"enableKatex":true,"automaticallyShowPreview":false,"enableFrontmatterTags":true,"enableHashesForFMTags":false},"publishing":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enablePrettyRefs":false,"enableKatex":true,"copyAssets":true,"siteHierarchies":["root"],"writeStubs":false,"siteRootDir":"docs","seo":{"title":"Dendron","description":"Personal knowledge space"},"github":{"enableEditLink":true,"editLinkText":"Edit this page on GitHub","editBranch":"main","editViewMode":"tree"},"enableSiteLastModified":true,"enableFrontmatterTags":true,"enableHashesForFMTags":false,"enableRandomlyColoredTags":true,"enableTaskNotes":true,"enablePrettyLinks":true,"searchMode":"lookup","assetsPrefix":"/Dendron-Template","siteUrl":"https://mjvolk3.github.io/Dendron-Template/","duplicateNoteBehavior":{"action":"useVault","payload":["notes"]},"theme":"light","giscus":{"id":"comments","repo":"Mjvolk3/Dendron-Template","repoId":"R_kgDOIfijfA","category":"Announcements","categoryId":"DIC_kwDOIjXV184CTACu","mapping":"pathname","theme":"light","strict":"0","reactionsEnabled":"1","emitMetadata":"0","inputPosition":"bottom","lang":"en","loading":"lazyX"},"enableMermaid":true,"siteFaviconPath":"favicon.ico","siteIndex":"root"}}},"__N_SSG":true},"page":"/notes/[id]","query":{"id":"t6srrow4vo0g8r2x5v39fll"},"buildId":"d6a1jF40T3LwU-LNX4lcF","assetPrefix":"/Dendron-Template","isFallback":false,"gsp":true,"scriptLoader":[]}</script></body></html>

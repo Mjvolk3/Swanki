@@ -1,0 +1,12 @@
+<h1 id="__main__"><a aria-hidden="true" class="anchor-heading icon-link" href="#__main__"></a>__main__</h1>
+<h2 id="20260609---cli-python--m-swankiabs"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---cli-python--m-swankiabs"></a>2026.06.09 - CLI: python -m swanki.abs</h2>
+<p>Mirrors the <code>python -m swanki.delivery</code> precedent. <code>refresh</code> defaults to
+non-blocking (cron parity; <code>--wait</code> blocks for the delivery path), <code>refresh --target KEY --output-dir DIR</code> runs the always-blocking targeted refresh,
+<code>bookmarks</code> lists, and <code>clear-bookmarks --citation-key K [--window S E]... [--yes]</code> is dry-run unless <code>--yes</code>. The <code>scripts/abs_refresh.sh</code> shim execs
+<code>refresh "$@"</code>, so the cron line and the four legacy publish scripts keep
+working unchanged.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+</ul>

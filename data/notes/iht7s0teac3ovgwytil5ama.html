@@ -1,0 +1,365 @@
+<h1 id="06"><a aria-hidden="true" class="anchor-heading icon-link" href="#06"></a>06</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Today generation runs through a bash drain loop (<code>scripts/swanki_queue.sh</code>) fronted by
+the <code>swanki-queue.service</code> systemd --user unit, with four long-lived Docker Fish-Speech
+servers (one per GPU, ports 8080-8083) staying resident across all jobs. That model
+couples <em>every</em> swanki run to a shared, always-on Fish fleet: the four servers are the
+real concurrency limiter, GPU assignment is hand-pinned (MinerU steals GPU 3, Fish owns
+0-3), and there is no scheduler — the drainer is a FIFO loop, so "linear vs parallel"
+and "wait for the node" are not expressible.</p>
+<p>This plan migrates generation onto <strong>SLURM with serverless, per-job Fish</strong>: each paper
+becomes one <code>sbatch --gres=gpu:1 --partition=main --time=UNLIMITED</code> job that owns a
+single GPU end to end. The job picks a free host port, brings up Fish <em>inside the job</em>
+via <code>apptainer --nv</code> from a baked image (deps + model cache pre-loaded), exports
+<code>SWANKI_FISH_PORTS=&#x3C;that one port></code>, runs native-conda swanki (MinerU OCR + card-gen +
+Fish TTS all on the one allocated GPU = local index 0), runs delivery
+(Zotero -> Anki -> ABS) as an end-of-job step, then tears Fish down. SLURM replaces the
+drainer as scheduler: linear/parallel is QOS <code>GrpTRES=gres/gpu=N</code> plus
+<code>--dependency=singleton</code>; the ABS debounce becomes a singleton finalizer job.</p>
+<p><strong>Scope guardrail.</strong> This PR lands the SLURM path <strong>additively</strong> on branch
+<code>feat/slurm-native-queue</code> in an isolated worktree. The implementing agent does NOT run
+real <code>sbatch</code>, does NOT build the <code>.sif</code>, does NOT mutate Docker, and does NOT touch the
+live drainer or <code>swanki-queue.service</code> — those keep running. The live cutover is a
+<strong>USER-RUN runbook</strong> (dendron note + script), not executed by the agent. Two core code
+fixes ship now because they are pure improvements that also unblock the SLURM path:
+<code>swanki/ocr/mineru.py</code> drops the hardcoded GPU "3" and honors the ambient
+<code>CUDA_VISIBLE_DEVICES</code>; <code>swanki/audio/_common.py</code> honors a single-element
+<code>SWANKI_FISH_PORTS</code>. Open issues <code>#21</code> and <code>#22</code> are orthogonal; rebase on latest main.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/ocr/mineru.py</code></td><td>MODIFY</td><td>Drop hardcoded <code>cuda_visible_devices="3"</code> (line 100); honor ambient <code>CUDA_VISIBLE_DEVICES</code> lazily</td><td>in-flux</td></tr><tr><td><code>swanki/conf/ocr/mineru.yaml</code></td><td>MODIFY</td><td>Remove <code>cuda_visible_devices:"3"</code> (line 7) GPU pin; fix stale <code>~/opt/miniconda3</code> <code>python_bin</code> (line 5) -> <code>~/miniconda3</code></td><td>in-flux</td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>MODIFY</td><td><code>_FISH_SPEECH_PORTS</code> / <code>_discover_fish_speech_servers</code> honor a single-element <code>SWANKI_FISH_PORTS</code> (lines ~887-952)</td><td>in-flux</td></tr><tr><td><code>scripts/swanki_enqueue.sh</code></td><td>MODIFY</td><td>Becomes a thin <code>sbatch</code>-renderer; keep CLI + gilahyper defaults; add <code>--dependency</code>/<code>--after</code>; emit <code>sbatch --parsable</code> jobid</td><td>undocumented</td></tr><tr><td><code>scripts/swanki_queue.sh</code></td><td>MODIFY</td><td>Fill the <code>slurm</code> executor branch (line ~96) as a migration bridge; keep <code>local</code> drain working</td><td>in-flux</td></tr><tr><td><code>scripts/swanki_dequeue.sh</code></td><td>MODIFY</td><td>Re-point at <code>squeue</code>/<code>scontrol</code>/<code>scancel</code> for the SLURM path</td><td>undocumented</td></tr><tr><td><code>Makefile</code></td><td>MODIFY</td><td>Queue targets re-point at <code>squeue</code>/<code>scancel</code></td><td>undocumented</td></tr><tr><td><code>.claude/skills/swanki-queue/SKILL.md</code></td><td>MODIFY</td><td>Skill inspects/edits via <code>squeue</code>/<code>scontrol</code> for SLURM jobs</td><td>undocumented</td></tr><tr><td><code>scripts/swanki_job.sbatch</code></td><td>NEW</td><td>Per-paper sbatch template: free-port -> apptainer Fish -> native swanki -> delivery -> teardown</td><td>n-a</td></tr><tr><td><code>scripts/slurm_cutover.sh</code></td><td>NEW</td><td>USER-RUN cutover/acceptance script (node resume, QOS, image build, decommission)</td><td>n-a</td></tr><tr><td><code>notes/runbook.slurm-cutover.md</code></td><td>NEW</td><td>USER-RUN dendron runbook for the live cutover</td><td>n-a</td></tr><tr><td><code>tests/test_ocr_mineru_gpu_pin.py</code></td><td>NEW</td><td>Unit test: mineru honors ambient <code>CUDA_VISIBLE_DEVICES</code>, no "3" leak</td><td>n-a</td></tr><tr><td><code>tests/test_audio_fish_port_resolution.py</code></td><td>NEW</td><td>Unit test: single-element <code>SWANKI_FISH_PORTS</code> discovery</td><td>n-a</td></tr><tr><td><code>swanki/delivery/__main__.py</code></td><td>REFERENCE</td><td>Delivery CLI (<code>deliver</code>/<code>finalize-abs</code>); module unchanged, only call site relocates</td><td>stable</td></tr><tr><td><code>swanki/delivery/</code> (orchestrator/anki/abs)</td><td>REFERENCE</td><td>SyncSource x SyncTarget; AnkiTarget importPackage+sync; AbsTarget <code>abs_refresh.sh --wait</code></td><td>stable</td></tr><tr><td><code>~/Documents/projects/fish-speech/docker/Dockerfile</code></td><td>MODIFY (runbook)</td><td>Bake deps + model cache into image so <code>apptainer --writable-tmpfs</code> needs no re-download</td><td>n-a</td></tr><tr><td><code>~/Documents/projects/fish-speech/slurm/fish-speech-server.sbatch</code></td><td>DELETE (runbook)</td><td>Standalone Docker-Fish sbatch (<code>docker run --gpus device=$FISH_GPU -p</code>) superseded by in-job apptainer</td><td>n-a</td></tr><tr><td><code>swanki-queue.service</code> (systemd --user)</td><td>DELETE (runbook)</td><td>Drainer unit retired once SLURM is the scheduler</td><td>n-a</td></tr><tr><td><code>tests/test_ocr_mineru_split.py</code>, <code>tests/test_ocr_dispatch.py</code></td><td>REFERENCE</td><td>Existing OCR tests to keep green</td><td>stable</td></tr><tr><td><code>tests/test_audio_common.py</code></td><td>REFERENCE</td><td>Existing TTS discovery tests to keep green</td><td>stable</td></tr><tr><td><code>tests/test_delivery_*.py</code></td><td>REFERENCE</td><td>Existing delivery tests to keep green</td><td>stable</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>apptainer <code>--nv</code>, not Docker, for in-job Fish.</strong> Docker on a SLURM compute node
+escapes the cgroup device constraint — <code>docker run --gpus</code> talks to the daemon, which
+is not inside the job's cgroup, so the job could see GPUs SLURM did not allocate.
+apptainer runs in the calling user's namespace inside the job's cgroup, so <code>--nv</code>
+exposes exactly the one device <code>--gres=gpu:1</code> granted. <em>Rejected: podman</em> — closer to
+rootless but not installed/validated on this node, and apptainer is the HPC-standard
+already present; no reason to add a second runtime.</p>
+</li>
+<li>
+<p><strong>Host networking, free-port derivation.</strong> Fish's <code>tools/api_server.py</code> accepts
+<code>--listen 0.0.0.0:PORT</code> (confirmed from live <code>ps</code>). apptainer uses <strong>host
+networking</strong> (no <code>-p</code> mapping like the old Docker sbatch), so the in-job server binds
+the host port directly. To avoid collisions when QOS permits multiple jobs per node,
+the job derives a candidate port from <code>$SLURM_JOB_ID</code>/<code>$SLURM_LOCALID</code>
+(e.g. <code>base + (SLURM_JOB_ID % range)</code>), then <em>confirms it is free</em> before binding.
+The single chosen port is exported as <code>SWANKI_FISH_PORTS=&#x3C;port></code> so swanki discovery
+targets exactly that server. <em>Why not the old <code>-p PORT:8080</code> map:</em> host networking is
+simpler under apptainer and removes the container-port indirection entirely.</p>
+</li>
+<li>
+<p><strong>Delivery runs inside the job, not in a drainer.</strong> <code>DONE</code> means delivered
+Zotero -> Anki -> ABS (<code>feedback_queue_done_means_delivered</code>, 2026-06-04). Under
+SLURM there is no post-loop drainer to host the delivery call, so the delivery
+<em>module</em> is unchanged but its <em>call site</em> relocates from <code>swanki_queue.sh:136-152</code>
+into the sbatch job as an end-of-job step. The job exits non-zero (or marks
+<code>undelivered/</code>) if delivery fails, preserving the "DONE = delivered" invariant.</p>
+</li>
+<li>
+<p><strong>Lazy ambient <code>CUDA_VISIBLE_DEVICES</code>, not Hydra <code>oc.env</code> interpolation.</strong> The job's
+cgroup renumbers the allocated GPU to local index 0, so a hardcoded "3" is
+out-of-range and crashes MinerU. Fix: <code>mineru.py</code> reads <code>CUDA_VISIBLE_DEVICES</code> from
+the ambient environment at call time and only sets a default if unset; the YAML pin
+is removed. <em>Rejected: <code>oc.env:CUDA_VISIBLE_DEVICES</code> in <code>mineru.yaml</code></em> — <code>mineru.yaml</code>
+already carries a warning against compose-time <code>oc.env</code> (resolves at config-load, not
+at subprocess-launch, so it can capture the wrong/empty value); a lazy Python read is
+correct and testable.</p>
+</li>
+<li>
+<p><strong>Native conda for swanki + MinerU; only Fish is containerized.</strong> swanki and MinerU
+run in the job's native conda envs under <code>~/miniconda3</code> (swanki env + the
+<code>swanki-mineru</code> sibling), so the sibling-path lookup that resolves the MinerU
+interpreter stays intact and the <code>~/opt/miniconda3</code> gotcha is moot. Only Fish lives in
+the apptainer image. Also fixes the stale <code>~/opt/miniconda3</code> <code>python_bin</code> default in
+<code>mineru.yaml:5</code> to <code>~/miniconda3</code> per <code>reference_gilahyper_conda_paths</code>.</p>
+</li>
+<li>
+<p><strong>Additive landing, no hot deletion.</strong> The SLURM path ships alongside the running
+drainer + Docker Fish. <code>swanki_queue.sh</code>'s <code>slurm</code> executor branch becomes a working
+bridge, but the bash drain loop, <code>swanki-queue.service</code>, and the four Docker Fish
+servers are NOT deleted in this PR — their removal is a runbook step the user runs
+after the acceptance gate passes. <em>Rejected: keeping the drainer as the permanent
+scheduler</em> — it cannot express QOS concurrency or dependencies; SLURM is the point.</p>
+</li>
+<li>
+<p><strong><code>flock</code> on the Anki target only.</strong> Card-gen and TTS are GPU-isolated per job and
+need no cross-job lock, but a single headless AnkiConnect on <code>127.0.0.1:8765</code> cannot
+take concurrent <code>importPackage</code>/<code>sync</code> calls. So the Anki delivery target takes an
+<code>flock</code> (serializing only Anki across parallel jobs). A pre-delivery health-check on
+<code>127.0.0.1:8765</code> <strong>defers</strong> (routes artifacts to <code>undelivered/</code>) rather than fails if
+Anki is down, so a transient Anki outage does not burn a completed generation.</p>
+</li>
+<li>
+<p><strong>Linear vs parallel via QOS + singleton, ABS finalizer singleton.</strong> Concurrency is a
+SLURM QOS <code>GrpTRES=gres/gpu=N</code> cap (N=1 forces serial like today; N>1 allows
+parallel). Ordering between specific jobs uses <code>--dependency</code> / <code>--after</code>. The ABS
+refresh debounce — previously the drainer's busy->idle finalize step — becomes a
+<code>--dependency=singleton</code> finalizer job so only one ABS refresh runs at a time after
+the batch drains.</p>
+</li>
+<li>
+<p><strong><code>--time=UNLIMITED</code>.</strong> Explicit user choice; partition <code>main</code> is <code>MaxTime=INFINITE</code>
+on this private box. Kept as the template default; the runbook documents bounded
+wall-time (<code>--time=HH:MM:SS</code>) as an override for shared-fairness scenarios.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>Execution order, why-before-what:</p>
+<p><strong>(i) Core code fixes + unit tests.</strong> These are pure correctness wins independent of
+SLURM and unblock per-job GPU isolation, so they land first.</p>
+<ul>
+<li><code>swanki/ocr/mineru.py</code>: replace the <code>ocr_config.get("cuda_visible_devices","3")</code> at
+line 100 with a lazy read of the ambient <code>CUDA_VISIBLE_DEVICES</code> (only default if
+unset); the subprocess env (line 127) inherits it. <code>tests/test_ocr_mineru_gpu_pin.py</code>
+asserts no "3" leaks and an ambient value is honored.</li>
+<li><code>swanki/conf/ocr/mineru.yaml</code>: drop the <code>cuda_visible_devices</code> key (line 7); fix
+<code>python_bin</code> (line 5) <code>~/opt/miniconda3</code> -> <code>~/miniconda3</code>.</li>
+<li><code>swanki/audio/_common.py</code>: <code>_FISH_SPEECH_PORTS</code> and <code>_discover_fish_speech_servers</code>
+(lines ~887-952) already split <code>SWANKI_FISH_PORTS</code> on comma — confirm a single-element
+value (<code>"8123"</code>) yields a one-server list and discovery probes only that port.
+<code>tests/test_audio_fish_port_resolution.py</code> covers the single-port case.</li>
+</ul>
+<p><strong>(ii) The sbatch job template</strong> <code>scripts/swanki_job.sbatch</code>. Rendered per paper. Steps:
+derive + confirm a free host port; launch Fish via <code>apptainer --nv</code> (host net) from the
+baked image, backgrounded; poll <code>/v1/health</code> until ready; <code>export SWANKI_FISH_PORTS</code>;
+run native-conda swanki with gilahyper defaults (<code>audio=all anki=default ocr=mineru models=&#x3C;voice> zotero=default</code>); run <code>python -m swanki.delivery deliver ...</code> (flock only
+around the Anki phase, defer on Anki-down); <code>trap</code> Fish teardown on EXIT. Disambiguating
+snippet:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># derive a candidate, confirm free, fall back by scanning upward</span>
+<span class="token assign-left variable">port</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$((</span> <span class="token number">8100</span> <span class="token operator">+</span> SLURM_JOB_ID <span class="token operator">%</span> <span class="token number">400</span> <span class="token variable">))</span></span>
+<span class="token keyword">while</span> ss -ltn <span class="token string">"sport = :<span class="token variable">$port</span>"</span> <span class="token operator">|</span> <span class="token function">grep</span> -q <span class="token string">":<span class="token variable">$port</span>"</span><span class="token punctuation">;</span> <span class="token keyword">do</span> <span class="token assign-left variable">port</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$((</span>port <span class="token operator">+</span> <span class="token number">1</span><span class="token variable">))</span></span><span class="token punctuation">;</span> <span class="token keyword">done</span>
+apptainer instance start --nv <span class="token string">"<span class="token variable">$FISH_SIF</span>"</span> fish_<span class="token variable">$SLURM_JOB_ID</span>
+apptainer <span class="token builtin class-name">exec</span> instance://fish_<span class="token variable">$SLURM_JOB_ID</span> <span class="token punctuation">\</span>
+  python tools/api_server.py --listen <span class="token number">0.0</span>.0.0:<span class="token string">"<span class="token variable">$port</span>"</span> <span class="token operator">&#x26;</span>
+<span class="token builtin class-name">trap</span> <span class="token string">'apptainer instance stop fish_$SLURM_JOB_ID'</span> EXIT
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">SWANKI_FISH_PORTS</span><span class="token operator">=</span><span class="token string">"<span class="token variable">$port</span>"</span>
+</code></pre>
+<p><strong>(iii) <code>scripts/swanki_enqueue.sh</code> -> sbatch renderer.</strong> Keep the CLI
+(<code>--pdf</code>/<code>--key</code>/<code>--content-key</code>/<code>--voice</code>/<code>--author</code>/<code>--extra</code>) and gilahyper defaults;
+render <code>swanki_job.sbatch</code> with those values; add <code>--dependency</code>/<code>--after</code> passthrough;
+emit the <code>sbatch --parsable</code> jobid on stdout so callers can chain dependencies. Gate any
+real <code>sbatch</code> behind <code>DRY_RUN</code> so the agent can render-and-inspect without submitting.</p>
+<p><strong>(iv) Re-point queue tooling</strong> at SLURM: <code>swanki_dequeue.sh</code>, the <code>Makefile</code> queue
+targets, and the <code>swanki-queue</code> skill use <code>squeue</code>/<code>scontrol</code>/<code>scancel</code> instead of the
+<code>~/.swanki-queue/pending</code> dir. <code>swanki_queue.sh</code>'s <code>slurm</code> executor branch (line ~96)
+becomes a working bridge that shells out to the renderer.</p>
+<p><strong>(v) Baked-image build recipe (described, not built).</strong> Document a <code>Dockerfile</code> change
+in <code>~/Documents/projects/fish-speech</code> to bake Python deps AND the model cache into the
+image (so <code>apptainer --writable-tmpfs</code> never re-downloads at job start). The runbook
+builds the <code>.sif</code> via <code>apptainer build ... docker-daemon://fish-speech-server:cuda</code>.</p>
+<p><strong>(vi) USER-RUN runbook</strong> <code>notes/runbook.slurm-cutover.md</code> + <code>scripts/slurm_cutover.sh</code>:
+node resume (<code>systemctl restart slurmd</code> + <code>scontrol update ... state=resume</code>); create
+<code>swanki</code> account + QOS <code>GrpTRES=gres/gpu=N</code> via <code>sacctmgr</code>; bake + build the Fish image;
+cold-start measurement; decommission the four Docker Fish; retire
+<code>swanki-queue.service</code>; acceptance test <code>srun --gres=gpu:1 nvidia-smi -L</code> == 1 GPU.</p>
+<p><strong>Out of scope.</strong> Preemption/requeue tuning is deferred. No hot deletion of live
+services. No real <code>sbatch</code>/<code>.sif</code>/Docker mutation by the agent.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong>GPU index renumbering (HIGH).</strong> Inside a 1-GPU cgroup the allocated card is local
+index 0; a hardcoded "3" is out of range and crashes MinerU. Sidestep: decision 4 —
+lazy ambient <code>CUDA_VISIBLE_DEVICES</code>, YAML pin removed.</li>
+<li><strong>Fish static port scan (HIGH).</strong> The <code>[8080,8081,8082,8083]</code> default would probe
+dead ports under serverless Fish. Sidestep: the job exports the single job-private
+port; <code>_common.py</code> honors a one-element <code>SWANKI_FISH_PORTS</code>.</li>
+<li><strong>ffmpeg/ffprobe on PATH (MEDIUM).</strong> <code>pydub</code> needs them; they resolve only when
+swanki runs under <code>conda activate swanki</code>. Sidestep: the sbatch template activates the
+conda env (not a bare <code>python</code>), per <code>reference_gilahyper_conda_paths</code>.</li>
+<li><strong>Docker cgroup escape (HIGH).</strong> <code>docker run --gpus</code> bypasses the job cgroup.
+Sidestep: <code>apptainer --nv</code> (decision 1).</li>
+<li><strong>apptainer <code>--writable-tmpfs</code> re-download (MEDIUM).</strong> A tmpfs overlay starts empty,
+so an un-baked image re-fetches deps/model every job = minutes of cold start.
+Sidestep: bake deps + model cache into the image (approach v).</li>
+<li><strong>Concurrent AnkiConnect import/sync (MEDIUM).</strong> One headless Anki cannot serve
+parallel <code>importPackage</code>/<code>sync</code>. Sidestep: <code>flock</code> on the Anki target only
+(decision 7).</li>
+<li><strong>ABS refresh contention (MEDIUM).</strong> Parallel jobs each triggering ABS would thrash.
+Sidestep: ABS stays <code>abs_refresh.sh --wait</code> inside the job, and the batch-level
+refresh is a <code>--dependency=singleton</code> finalizer; cron keeps using <code>-n</code>.</li>
+<li><strong>Anki-down burns a generation (MEDIUM).</strong> Sidestep: pre-delivery health-check on
+<code>127.0.0.1:8765</code> routes to <code>undelivered/</code> (re-runnable) instead of failing.</li>
+<li><strong>output_dir lexicographic mis-order (MINOR).</strong> The auto-increment can mis-sort, but
+the job knows its own output dir, so this is sidestepped for free; note only.</li>
+<li><strong>Worktree shared <code>SWANKI_DATA</code> collision (MEDIUM).</strong> All worktrees point at the same
+<code>Swanki_Data/</code>; concurrent jobs writing the same <code>&#x3C;key>/&#x3C;content_key></code> collide.
+Sidestep: the content_key/output_dir is per-paper unique; do not run two jobs for the
+same key concurrently.</li>
+<li><strong>Live-mutation guardrail (CRITICAL).</strong> Agent must not run real <code>sbatch</code>, build a
+<code>.sif</code>, mutate Docker, or touch live services. Sidestep: every real action gated
+behind <code>DRY_RUN</code>; verification is <code>shellcheck</code> + <code>bash -n</code> + sample-render + pytest.</li>
+<li><strong>Orthogonal open issues.</strong> <code>#21</code>/<code>#22</code> are unrelated; rebase the worktree on latest
+main before opening the PR.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p><strong>Agent-safe (run in the worktree, no live side effects):</strong></p>
+<ul>
+<li><code>shellcheck scripts/swanki_job.sbatch scripts/swanki_enqueue.sh scripts/swanki_queue.sh scripts/swanki_dequeue.sh scripts/slurm_cutover.sh</code> — clean.</li>
+<li><code>bash -n</code> on every modified/new shell script.</li>
+<li><strong>Sample render:</strong> with <code>DRY_RUN=1</code>, run <code>swanki_enqueue.sh --pdf sample.pdf --key SAMPLE</code> and inspect the rendered <code>swanki_job.sbatch</code> — assert <code>--gres=gpu:1</code>,
+<code>--partition=main</code>, <code>--time=UNLIMITED</code>, the free-port + apptainer block, the
+<code>export SWANKI_FISH_PORTS</code>, the native-conda swanki invocation with gilahyper
+defaults, and the <code>python -m swanki.delivery</code> end-of-job step with Anki <code>flock</code>.</li>
+<li><code>pytest</code> the existing suite (<code>test_ocr_mineru_split</code>, <code>test_ocr_dispatch</code>,
+<code>test_audio_common</code>, <code>test_delivery_*</code>) — all green — plus the two new unit tests
+(<code>test_ocr_mineru_gpu_pin</code>, <code>test_audio_fish_port_resolution</code>).</li>
+</ul>
+<p><strong>USER-RUN manual acceptance gates (in the runbook, NOT run by the agent):</strong></p>
+<ul>
+<li>Node resume, then <code>srun --gres=gpu:1 nvidia-smi -L</code> shows <strong>exactly one</strong> GPU (the GRES
+isolation gate; not a code blocker — gres.conf already maps <code>gpu:rtx6000:4 -> /dev/nvidia[0-3]</code> and cgroup.conf has <code>ConstrainDevices=yes</code>).</li>
+<li>One end-to-end paper through <code>sbatch</code> (cold-start timing recorded).</li>
+<li>Cutover: decommission the four Docker Fish, retire <code>swanki-queue.service</code>, delete the
+standalone Fish sbatch.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a></li>
+<li><a href="/Dendron-Template/notes/scr1slurmcutover0userrunhelper">SLURM Cutover Script</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankienqueue0dualbackend">Swanki Enqueue</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a></li>
+<li><a href="/Dendron-Template/notes/jayn25pfcfy1imm0vmfmqc0">24</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

@@ -1,0 +1,14 @@
+<h1 id="mathpix"><a aria-hidden="true" class="anchor-heading icon-link" href="#mathpix"></a>mathpix</h1>
+<h2 id="2026-05-21--mathpix-per-page-ocr-extracted-from-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-21--mathpix-per-page-ocr-extracted-from-pipeline"></a>2026-05-21 — Mathpix per-page OCR extracted from pipeline</h2>
+<p><code>convert_pages_mathpix(pages, output_base)</code> is the Mathpix path, extracted verbatim from the old <code>Pipeline.convert_to_markdown</code> per-page loop.</p>
+<ul>
+<li>Switched from <code>os.system</code> to <code>subprocess.run(["script", "-qc", "mpx convert ...", "/dev/null"])</code> so we capture stderr and check a real <code>returncode</code> (the <code>script -qc</code> pseudo-TTY satisfies mpx's <code>process.stdout.clearLine()</code> requirement documented in CLAUDE.md).</li>
+<li>Warn-and-continue per failed page; <code>RuntimeError</code> only if zero pages convert. Behavior is otherwise equivalent to the legacy loop so <code>provider=mathpix</code> (default) runs are unaffected.</li>
+<li>Imports <code>_natural_sort_key</code> from <code>swanki.processing.markdown_cleaner</code> (its true definition site) — NOT from <code>pipeline.py</code> — to avoid a circular import.</li>
+</ul>
+<p>See <a href="/Dendron-Template/notes/y1tumqecayoqw3mvc4tbt0e">19</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ocr0swanki0pkg0001">ocr</a></li>
+</ul>

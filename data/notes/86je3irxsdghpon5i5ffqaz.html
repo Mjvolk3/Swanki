@@ -1,0 +1,115 @@
+<h1 id="zotero"><a aria-hidden="true" class="anchor-heading icon-link" href="#zotero"></a>Zotero</h1>
+<h2 id="20260403---zotero-attachment-upload-for-swanki-outputs"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260403---zotero-attachment-upload-for-swanki-outputs"></a>2026.04.03 - Zotero attachment upload for Swanki outputs</h2>
+<p>Uploads apkg and audio files as timestamped child attachments on the corresponding Zotero library item, enabling automatic sync to other machines via Zotero's built-in sync.</p>
+<ul>
+<li><strong>Timestamped filenames</strong>: <code>{citation_key}-{type}-{YYYYMMDDTHHMI}-{git_hash}.{ext}</code> — versions accumulate, old ones pruned manually.</li>
+<li><strong>Item lookup</strong>: Splits camelCase citation key into search words, matches against the <code>extra</code> field where Better BibTeX stores citation keys.</li>
+<li><strong>Sync log</strong>: Creates/appends to a "Swanki Sync Log" child note on the Zotero item documenting each upload.</li>
+<li><strong>Git hash</strong>: Embeds abbreviated commit hash in filenames for traceability back to the code version that generated the output.</li>
+<li><strong>Hydra config</strong>: <code>zotero=sync</code> enables upload; off by default. Credentials from <code>.env</code> (<code>ZOTERO_API_KEY</code>, <code>ZOTERO_LIBRARY_ID</code>).</li>
+</ul>
+<h2 id="20260415---zip-bundling-content_key-and-book-chapter-support"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260415---zip-bundling-content_key-and-book-chapter-support"></a>2026.04.15 - Zip bundling, content_key, and book-chapter support</h2>
+<p>Bundle every Swanki output for a run into a single timestamped zip before upload, support book-chapter content separately from the BibTeX key, and harden item lookup and the upload itself for slow/large transfers.</p>
+<ul>
+<li><strong>Single zip per run</strong>: All output files are packed into <code>{file_key}-{timestamp}-{commit}.zip</code> and uploaded once instead of N individual attachments. Drastically reduces Zotero API calls and produces a clean, atomic version per run. Sync log entry now lists the contained files as a <code>&#x3C;ul></code> under an <code>&#x3C;h3></code> per upload.</li>
+<li><strong>content_key vs citation_key split</strong>: New <code>content_key</code> parameter distinguishes the filename identifier from the Zotero lookup key. For papers they're the same. For book chapters the BibTeX key (e.g. <code>bishop2024</code>) drives Zotero lookup while <code>content_key</code> (e.g. <code>bishop2024_CH01_deep-learning-revolution</code>) names the bundled files so multiple chapters from one book don't collide.</li>
+<li><strong>Better camelCase splitting</strong>: <code>_find_zotero_item()</code> now also splits <code>UPPER</code> → <code>Upper</code> runs and filters compound tokens longer than 15 characters, then caps the search to 5 words. Fixes lookup failures for keys like <code>cardiffSystemsLevelModelingCRISPRBased2024</code>.</li>
+<li><strong>Upload timeout patch</strong>: pyzotero's internal <code>httpx.post</code> call uses the default httpx timeout, which kills large bundle uploads. We monkey-patch <code>httpx.post</code> for the duration of the <code>attachment_simple</code> call to set a 600s read / 60s connect timeout, then restore. Wrapped in try/finally so failures don't poison the global httpx state.</li>
+</ul>
+<h2 id="20260417---robust-citation-key-lookup-and-fox-emoji-tag-on-upload"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260417---robust-citation-key-lookup-and-fox-emoji-tag-on-upload"></a>2026.04.17 - Robust citation-key lookup and fox-emoji tag on upload</h2>
+<p>Two ergonomic fixes for the upload path. First, <code>_find_zotero_item</code> was unable to locate <code>zvyaginGenSLMsGenomescaleLanguage2023</code> because its over-split camelCase search ("zvyagin Gen SLMs Genomescale Language") ANDs to zero results on Zotero's full-text search, and the fallback only checked <code>extra</code> — missing items whose citation key lives in Zotero 7's native <code>citationKey</code> field. Second, the user tracks Swanki-uploaded papers by a 🦊 tag on the parent item; uploads were leaving no visible marker.</p>
+<ul>
+<li><strong>Progressive query strategy (matches <code>scripts/zotero_paper_import.py::find_item_by_citation_key</code>)</strong>: try title-words first, then all words, then the first two title-words, each under both default and <code>qmode=everything</code>. Stops at the first item whose <code>extra</code> contains <code>Citation Key: {key}</code> or whose native <code>citationKey</code> field matches.</li>
+<li><strong>Extracted <code>_match_citation_key</code> helper</strong>: checks BBT <code>Citation Key: {key}</code> in <code>extra</code> AND Zotero 7 <code>citationKey</code>. Shared shape with the import script.</li>
+<li><strong>🦊 tag appended on successful upload</strong>: After the zip upload and sync-note update, <code>_find_zotero_item</code> refetches the parent item and <code>zot.add_tags(item, "🦊")</code> if not already present. Idempotent — a second upload of the same paper leaves the tag untouched.</li>
+</ul>
+<h2 id="20260426---apkg-glob-picks-up-filename-suffix"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---apkg-glob-picks-up-filename-suffix"></a>2026.04.26 - APKG glob picks up filename suffix</h2>
+<p>Caught during the first end-to-end Schaum's Ch1 run: the apkg source pattern in <code>_OUTPUT_TYPES</code> was hard-coded to <code>{citation_key}.apkg</code> and silently skipped files matching the new <code>apkg_filename_suffix</code> knob (e.g. <code>&#x3C;key>-problem-set.apkg</code>). The mp3s uploaded fine but the apkg was missing from Zotero.</p>
+<p>Switched the apkg pattern to <code>{citation_key}*.apkg</code> and updated the loop to glob the output dir, iterating over all matches. The dest_name template now uses <code>{stem}</code> so the suffix is preserved in the Zotero attachment name. Backward-compatible: literal patterns still return 0 or 1 matches; the legacy <code>&#x3C;key>.apkg</code> form still works.</p>
+<h2 id="20260518---replace-prior-versions-stop-stacking-artifacts"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260518---replace-prior-versions-stop-stacking-artifacts"></a>2026.05.18 - Replace prior versions; stop stacking artifacts</h2>
+<p>ABS is now the iteration surface for audio review, so Zotero should hold only the latest swanki artifact per chapter, not the full history. Prior behavior stacked attachments — <code>VPZK6ESQ</code> (the Schaum's Microbiology parent item) had 13 attachments from 11+ regen cycles before this change.</p>
+<p>Added <code>_prune_prior_attachments</code>: after a successful <code>zot.attachment_simple(...)</code> upload, list children of the parent item and <code>zot.delete_item</code> any attachment whose filename matches <code>^&#x3C;chapter_base>.*\.(?:zip|apkg)$</code>, excluding the just-uploaded filename. The chapter base is derived by <code>_chapter_base(content_key)</code> which truncates at <code>_CH&#x3C;digits></code> — so <code>MyBook_CH01</code>, <code>MyBook_CH01_intro</code>, and a future <code>MyBook_CH01_revised</code> all share base <code>MyBook_CH01</code> and replace each other.</p>
+<p>Runs AFTER upload, never before — guarantees we never leave an item with zero artifacts if the upload itself fails (e.g. the same <code>httpx.ReadTimeout</code> that has hit several past runs). Defensive: filters <code>itemType == "attachment"</code>, refuses to delete the just-uploaded filename, ignores notes and non-matching filenames (like the source book PDF).</p>
+<p>One-off cleanup: ran the prune helper directly against <code>VPZK6ESQ</code> (keeping today's <code>2CBKWQH8</code>) — deleted 12 stale items (8 historical ZIPs + 3 legacy <code>_CH01-problem-set.apkg</code> + 1 even older 7a08fcb ZIP). Tests live in <code>tests/test_zotero_prune.py</code> covering chapter-base extraction, same-chapter replacement, other-chapter preservation, legacy apkg form, just-uploaded protection, and non-attachment skip.</p>
+<h2 id="20260604---hardened-client-for-flaky-zotero-api"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260604---hardened-client-for-flaky-zotero-api"></a>2026.06.04 - Hardened client for flaky Zotero API</h2>
+<p>Part of <a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a> (<a href="/Dendron-Template/notes/j1h07nusqk6oxl7a63b4s9o">04</a>).
+<code>sync_to_zotero</code> now builds its client via <code>make_zotero_client</code> (lifts the
+pyzotero per-call read timeout) and wraps the item-find pagination in
+<code>with_zotero_retry</code> (retry 5xx/timeouts, skip 404). See <a href="/Dendron-Template/notes/qa6hj5ksj7udscnpq92ufg5">Zotero_client</a>
+for why the module-global timeout lever is the effective one. Still the sole
+writer of the fox tag and the git-commit-hash provenance. Unchanged: the 600s
+<code>httpx.post</code> upload patch, chapter-base pruning, the sync-log note.</p>
+<h2 id="20260605---paginate-the-sync-log-note-lookup-kill-duplicate-note-explosion"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260605---paginate-the-sync-log-note-lookup-kill-duplicate-note-explosion"></a>2026.06.05 - Paginate the sync-log note lookup (kill duplicate-note explosion)</h2>
+<p><code>_find_or_create_sync_note</code> looked up the existing "Swanki Sync Log" note with a
+bare <code>zot.children(parent_key)</code>, which returns only the FIRST page (~25 items).
+Once a parent item accumulated enough attachments/notes, the sync-log note fell
+off page 1, the find-loop missed it, and every subsequent sync created a brand
+new note — observed as 85 duplicate "Swanki Sync Log" notes on a single item.</p>
+<p>Fixed by wrapping the call in pyzotero's <code>zot.everything(zot.children(parent_key))</code>,
+which follows all pages. This is the same class of bug <code>#34</code> hardened on the
+attachment-find path (it added <code>limit=200</code> to <code>_prune_prior_attachments</code>'s
+<code>children()</code> call at line 158) but left the sync-note path here untouched.</p>
+<p>Originally filed as PR #25 (2026.06.01); <code>#34</code>'s zotero-client refactor landed
+first and made that branch conflict, and the un-paginated call was live on main
+again. Re-applied here on current main with a regression test
+(<code>tests/test_zotero_sync_note.py</code>) that mocks a sync-log note off page 1 and
+asserts <code>everything()</code> surfaces it instead of creating a duplicate. PR #25 closed
+as superseded.</p>
+<h2 id="20260721---check-attachment_simple-return-silent-upload-failure-guard"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260721---check-attachment_simple-return-silent-upload-failure-guard"></a>2026.07.21 - Check attachment_simple return (silent-upload-failure guard)</h2>
+<p>pyzotero 1.11.0's <code>attachment_simple</code> returns <code>{'success','failure','unchanged'}</code>
+and does NOT raise when the S3 upload/registration fails. <code>sync_to_zotero</code>
+previously discarded that return and set <code>uploaded = packed</code> on no-exception,
+then ran <code>_prune_prior_attachments</code> -- so a silently-failed upload DELETED the
+prior good zips while storing nothing, leaving the Zotero item with ZERO
+artifacts. Observed live: an entire Kuchel 5-chapter re-delivery pruned every
+prior zip and uploaded none (ABS survived because it reads local stamped mp3s,
+and <code>sync_projection</code> skips items with no zip, so no wipe). Fix: capture the
+result and <code>assert result.get("success") or result.get("unchanged")</code> before the
+prune (fail fast; prior versions survive on failure). Dropped the broad
+<code>except Exception: return</code> so genuine upload errors also propagate loudly.
+Regression: <code>tests/test_zotero_upload_guard.py</code> (no-success -> raises + no
+<code>delete_item</code>; success -> proceeds to prune). NOTE the low-level uploader in
+<code>scratchpad/zupload.py</code> was used one-off to repair the pruned Kuchel zips;
+adopting it inside <code>sync_to_zotero</code> (replacing the flaky <code>attachment_simple</code>) is
+a sensible follow-up.</p>
+<h2 id="20260727---root-cause-of-the-flaky-uploads-a-directory-path-in-filename"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260727---root-cause-of-the-flaky-uploads-a-directory-path-in-filename"></a>2026.07.27 - Root cause of the "flaky" uploads: a directory path in <code>filename</code></h2>
+<p>The 2026.07.21 guard was correct but treated the failure as flakiness. It is not
+flaky -- <code>attachment_simple</code> could never have worked here. pyzotero 1.11.0 sets
+the registration template's <code>filename</code> to the path it was handed
+(<code>_client.py:1197</code>, <code>tmplt["filename"] = files[idx]</code>) while constructing
+<code>Zupload(self, to_add, parentid)</code> with no <code>basedir</code>, which defaults to
+<code>Path(".")</code>. Handing it an absolute path therefore registers a <code>filename</code>
+containing directory separators, and the Zotero API rejects the item with</p>
+<pre><code>400 "Stored-file filename '&#x3C;abs path>' cannot contain a directory path"
+</code></pre>
+<p><code>Zupload.upload()</code> then finds no <code>key</code> on the payload entry and files it under
+<code>failure</code> -- the empty-<code>success</code> dict the guard trips on. So EVERY upload of a
+file outside the process CWD failed, deterministically. The Kuchel data loss was
+this, not an S3 or network fault.</p>
+<p>Confirmed by bisection: a 20-byte <code>.txt</code> fails identically (rules out size, zip
+packing, storage quota, and key scope -- the key reports <code>write: true</code>), while
+the same attachment POSTed by hand to <code>/users/&#x3C;id>/items</code> returns
+<code>"success": {"0": ...}</code>. Instrumenting <code>Zupload._create_prelim</code> surfaced the 400
+body quoted above, which <code>attachment_simple</code> swallows.</p>
+<p>Fix: call <code>Zupload</code> directly with the path SPLIT -- bare <code>zip_path.name</code> as the
+registered <code>filename</code>, <code>basedir=zip_path.parent</code> for reading the bytes. Zupload
+reads <code>basedir / filename</code> in both <code>_verify</code> and <code>_get_auth</code>, so the file is
+still found while the API only ever sees a basename. This is the
+<code>scratchpad/zupload.py</code> follow-up the previous entry called for, now in the
+supported path. The httpx timeout monkey-patch still wraps the call unchanged.</p>
+<p>Regression: <code>test_registers_bare_filename_with_basedir</code> asserts the registered
+<code>filename</code> contains no <code>/</code> and that <code>basedir / filename</code> still resolves; the two
+existing guard tests were rebound from <code>zot.attachment_simple</code> to <code>zmod.Zupload</code>.</p>
+<p>Follow-up: deliveries predating the 2026.07.21 guard could have pruned prior
+attachments while storing nothing, so Zotero items touched then may hold ZERO
+artifacts. Audit hamming / kasser / alcamo / kuchel parents and re-deliver from
+their surviving local output dirs where attachments are missing.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+<li><a href="/Dendron-Template/notes/ctvyty0ac2uwuefo2r5qtf9">16</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

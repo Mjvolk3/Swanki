@@ -1,0 +1,14 @@
+<h1 id="segmenter"><a aria-hidden="true" class="anchor-heading icon-link" href="#segmenter"></a>Segmenter</h1>
+<h2 id="20260311---new-module-for-character-based-segmentation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260311---new-module-for-character-based-segmentation"></a>2026.03.11 - New module for character-based segmentation</h2>
+<p>Pure utility module supporting the "char" segmentation mode for card generation (Step 3 of <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>). Recombines per-page markdown files into a single document, then re-splits at newline boundaries into uniform character-length segments so card count scales naturally with content density.</p>
+<ul>
+<li><code>combine_markdown_files()</code> -- concatenates page files and tracks character offsets per page.</li>
+<li><code>split_into_segments()</code> -- splits text at newline boundaries (fallback to space) into ~target_chars segments. Returns (text, start, end) tuples.</li>
+<li><code>write_segment_files()</code> -- writes numbered <code>segment-N.md</code> files to an output directory.</li>
+<li><code>build_segment_to_page_map()</code> -- maps each segment to the page indices it overlaps, enabling document-order image card interleaving.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

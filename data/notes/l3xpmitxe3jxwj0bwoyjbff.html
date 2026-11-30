@@ -1,0 +1,34 @@
+<h1 id="audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#audio"></a>Audio</h1>
+<h2 id="20260310---extract-audio-package-from-monolithic-utilsaudiopy"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260310---extract-audio-package-from-monolithic-utilsaudiopy"></a>2026.03.10 - Extract audio package from monolithic utils/audio.py</h2>
+<p>Refactored the 2918-line <code>swanki/utils/audio.py</code> into a standalone <code>swanki/audio/</code> package to improve maintainability and enable independent testing. The package exposes four public functions via <code>__init__.py</code>: <code>generate_card_audio</code>, <code>generate_lecture_audio</code>, <code>generate_reading_audio</code>, <code>generate_summary_audio</code>. Internal modules are <code>_common.py</code> (shared TTS, chunking, metadata filtering), <code>card.py</code>, <code>summary.py</code>, <code>reading.py</code>, and <code>lecture.py</code>.</p>
+<h2 id="20260517---export-regenerate_and_restitch"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260517---export-regenerate_and_restitch"></a>2026.05.17 - Export regenerate_and_restitch</h2>
+<p><code>__init__.py</code> now also exports <code>regenerate_and_restitch</code> from the new
+<a href="/Dendron-Template/notes/cjm6hohfkys8uk61mlv9ys7">Surgical</a> module (reusable surgical single-chunk re-TTS +
+restitch), alongside <code>restitch_from_chunks</code>
+(<a href="/Dendron-Template/notes/bphjgy95omof91hn3k4som9">Hamming Ch1 Audio Two-Track Fixes</a>).</p>
+<hr>
+<strong>Children</strong>
+<ol>
+<li><a href="/Dendron-Template/notes/eec275051e774ac494ab386">Card</a></li>
+<li><a href="/Dendron-Template/notes/4b9pxgzm8qklwywyfahvqau">Card_edit</a></li>
+<li><a href="/Dendron-Template/notes/b6rige2nzfcmz777j7m15wh">Card_replace</a></li>
+<li><a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a></li>
+<li><a href="/Dendron-Template/notes/o1f769lrjxat16zqdhifsnl">Front Matter</a></li>
+<li><a href="/Dendron-Template/notes/12ht3iljonvksyb2clgk6bk">Hamming Bookmarks Archive</a></li>
+<li><a href="/Dendron-Template/notes/myud9lv8k7jb0ji3yowpk1z">Hamming Comments Runbook</a></li>
+<li><a href="/Dendron-Template/notes/9ccq60vkv7h3uenaxf7yfl9">Init</a></li>
+<li><a href="/Dendron-Template/notes/1teu6n29u5zm2kkpesk6vtz">Kuchel Comments Runbook</a></li>
+<li><a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li><a href="/Dendron-Template/notes/6a9ig6cripxiwqcrgrq2tw8">Manifest</a></li>
+<li><a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li><a href="/Dendron-Template/notes/vtz8zcrjdt7nlen27nyodz3">Reading Checks</a></li>
+<li><a href="/Dendron-Template/notes/2fa0aea9601dc1a1c85d5cef">Reading Correctness</a></li>
+<li><a href="/Dendron-Template/notes/3efb827648a14ff3aac6e6a">Summary</a></li>
+<li><a href="/Dendron-Template/notes/cjm6hohfkys8uk61mlv9ys7">Surgical</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

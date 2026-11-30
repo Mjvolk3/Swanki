@@ -1,0 +1,10 @@
+<h1 id="__init__"><a aria-hidden="true" class="anchor-heading icon-link" href="#__init__"></a>__init__</h1>
+<h2 id="20260311---remove-configgenerator-export"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260311---remove-configgenerator-export"></a>2026.03.11 - Remove ConfigGenerator export</h2>
+<p>Removed <code>ConfigGenerator</code> from the package's public API since <code>generator.py</code> was deleted in the config refactor. The <code>Pipeline</code> class remains the sole new-API export alongside legacy compatibility imports.</p>
+<h2 id="20260312---remove-legacy-re-exports-from-top-level-package"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---remove-legacy-re-exports-from-top-level-package"></a>2026.03.12 - Remove legacy re-exports from top-level package</h2>
+<p>All legacy function re-exports (30+ symbols like <code>split_pdf_into_pages</code>, <code>convert_pdf_to_markdown</code>, etc.) moved out of <code>swanki/__init__.py</code> into <code>swanki/legacy/__init__.py</code>. The top-level package now exports only <code>Pipeline</code>, making the public API surface intentional and minimal. Legacy code remains importable via <code>swanki.legacy</code>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

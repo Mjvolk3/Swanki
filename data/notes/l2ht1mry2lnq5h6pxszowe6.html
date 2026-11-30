@@ -1,0 +1,84 @@
+<h1 id="delivery"><a aria-hidden="true" class="anchor-heading icon-link" href="#delivery"></a>Delivery</h1>
+<h2 id="20260604---configurable-delivery-subsystem-source-x-target"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260604---configurable-delivery-subsystem-source-x-target"></a>2026.06.04 - Configurable delivery subsystem (source x target)</h2>
+<p>Plan: <a href="/Dendron-Template/notes/j1h07nusqk6oxl7a63b4s9o">04</a>. Replaces the
+ad-hoc post-pipeline delivery scripts + the queue's exit-code-only DONE with a
+real subsystem under <code>swanki/delivery/</code>.</p>
+<p><strong>Two axes.</strong></p>
+<ul>
+<li><strong>SyncSource</strong> (<code>source.py</code>) = where canonical artifacts come from.
+<code>LocalSource</code> globs the on-disk pipeline output dir (<code>*.apkg</code> + the
+<code>-{summary,reading,lecture}-audio.mp3</code> set) — the default, no network
+round-trip. <code>ZoteroSource</code> downloads the newest attachments via the hardened
+client. <code>ArtifactSet</code> is the frozen result both yield.</li>
+<li><strong>SyncTarget</strong> (<code>targets/</code>) = per server. <code>ZoteroBackupTarget</code> wraps
+<code>sync_to_zotero</code> (still the sole fox-tag writer + commit-hash embedder).
+<code>AnkiTarget</code> is the canonical AnkiConnect client (importPackage per apkg +
+one final sync), per-item not library-wide. <code>AbsTarget</code> shells out to
+<code>scripts/abs_refresh.sh --wait</code>.</li>
+</ul>
+<p><strong>Orchestration</strong> (<code>orchestrator.py</code> + <code>__main__.py</code>). <code>deliver()</code> runs the
+enabled targets in the fixed order Zotero -> Anki -> ABS, writing a per-target
+<code>.delivery.json</code> marker (<code>markers.py</code>) after each success. An already-done
+target is skipped, so a crashed re-drain resumes from the first unmarked target
+instead of re-pushing — DONE is a verifiable, crash-resumable state. ABS is
+<strong>debounced</strong>: per job it is only marked <code>deferred</code>; the queue fires one
+<code>finalize-abs</code> refresh after the pending queue empties.</p>
+<p><strong>Why <code>local</code> default.</strong> Verified Zotero flakiness (502/504, and pyzotero's
+30s per-call read timeout that overrides any client-level timeout — see
+<a href="/Dendron-Template/notes/qa6hj5ksj7udscnpq92ufg5">Zotero_client</a>) plus the upload-then-redownload round trip make
+Zotero a poor delivery <em>source</em>. <code>local</code> reads the bytes the pipeline just
+wrote; Zotero stays the backup/provenance sink (written first, every run).</p>
+<p><strong>Config</strong> (<code>conf/delivery/{default,zotero_source}.yaml</code>, registered in
+<code>config.yaml</code> defaults). Source selection + per-target enable toggles. The ABS
+routing data file (<code>infra/abs/projections.yml</code>) is consumed by the refresh, not
+duplicated into Hydra.</p>
+<p><strong>Deviations from the plan, with rationale.</strong></p>
+<ul>
+<li><em>Pipeline left unchanged.</em> The plan floated calling <code>deliver()</code> in-pipeline
+for the Zotero backup. Instead all delivery orchestration lives in the queue +
+<code>python -m swanki.delivery</code>, so ordering, markers, and the ABS debounce sit in
+one place; the queue now passes <code>zotero=default</code> (delivery owns the Zotero
+upload) rather than <code>zotero=sync</code>. The pipeline's <code>zotero=sync</code> path remains
+the standalone/manual backup. Avoids double-upload.</li>
+<li><em>Only <code>swanki_anki_sync.py</code> became a shim.</em> <code>_swanki_zotero_artifacts.py</code> is
+now a re-export of <code>swanki/delivery/artifacts.py</code>, and <code>swanki_anki_sync.py</code>
+imports the canonical AnkiConnect primitives from <code>AnkiTarget</code> (keeping its
+walk-all manual command + tests). <code>swanki_abs_sync.py</code> and <code>abs_refresh.sh</code>
+stay canonical (the AbsTarget shells out to the proven refresh) rather than
+re-importing their extract logic — lower risk to the live cron. Fully gutting
+these into shims is the remaining migration step.</li>
+<li><em>Delivery failure -> <code>undelivered/</code>, not <code>failed/</code>.</em> Generation is expensive;
+conflating a delivery flake with a generation failure would force a
+regenerate on retry. <code>undelivered/</code> keeps artifacts + <code>.delivery.json</code> on disk
+so a re-run resumes delivery without regenerating.</li>
+</ul>
+<h2 id="20260609---abstarget-calls-the-module-instead-of-subprocessing-bash"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---abstarget-calls-the-module-instead-of-subprocessing-bash"></a>2026.06.09 - AbsTarget calls the module instead of subprocessing bash</h2>
+<p><code>swanki/delivery/targets/abs.py</code> stops shelling out to
+<code>scripts/abs_refresh.sh --wait</code> and calls
+<code>swanki.abs.refresh.full_refresh(wait=True)</code> directly
+(<a href="/Dendron-Template/notes/irezw5cmga8eba0djaoal52">Refresh</a>), completing the absorption its stub docstring
+promised. Interface unchanged (<code>name</code>, <code>refresh(dry_run=...)</code>, blocking
+default), so the orchestrator, <code>python -m swanki.delivery finalize-abs</code>, and
+the SLURM finalizer are untouched; <code>repo_dir</code> is retained in the signature for
+compatibility but unused.</p>
+<hr>
+<strong>Children</strong>
+<ol>
+<li><a href="/Dendron-Template/notes/y5xkew19psckx3cbn44a2y7">Artifacts</a></li>
+<li><a href="/Dendron-Template/notes/9ygjp3v7zjoo3112yjfepnn">Init</a></li>
+<li><a href="/Dendron-Template/notes/aifkongui62vsa9yo8nliwv">Main</a></li>
+<li><a href="/Dendron-Template/notes/1tcnxb40cjwf4jpjy56e29g">Markers</a></li>
+<li><a href="/Dendron-Template/notes/uqcxjvq6023dc2jki61oqfp">Orchestrator</a></li>
+<li><a href="/Dendron-Template/notes/e4x5cfkb7372k66e1vxeu88">Source</a></li>
+<li><a href="/Dendron-Template/notes/ixr67khz7wlmpbjw3btdp0d">Targets</a></li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/i9vupzberl2ulptgyeqkt12">Abs_refresh</a></li>
+<li><a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a></li>
+<li><a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+<li><a href="/Dendron-Template/notes/86je3irxsdghpon5i5ffqaz">Zotero</a></li>
+<li><a href="/Dendron-Template/notes/qa6hj5ksj7udscnpq92ufg5">Zotero_client</a></li>
+</ul>

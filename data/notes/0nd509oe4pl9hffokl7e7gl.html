@@ -1,0 +1,140 @@
+<h1 id="8"><a aria-hidden="true" class="anchor-heading icon-link" href="#8"></a>8</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>The SLURM-native per-job path (<code>scripts/swanki_job.sbatch</code>) brings up a Fish Speech TTS server in-job via <code>apptainer exec --nv</code> on the single allocated GPU (lines 87-94), exports its port as <code>SWANKI_FISH_PORTS</code> (line 107), then runs swanki generation + delivery. Fish is launched <strong>once</strong>. There is no supervisor. When the in-job Fish dies mid-generation the port goes dead, swanki's TTS calls fail, and the job exits non-zero — generation never reaches DONE.</p>
+<p>The observed failure is not a transient HTTP blip. Fish gets hard-killed mid-token (SIGKILL/SIGSEGV) after dozens of chunks, silently: no Python traceback, no CUDA OOM, no dmesg OOM-killer line, GPU VRAM flat at ~23-25GB, port simply stops answering. The three LONGEST chapters (CH04/05/07) failed all three batch runs; in the last batch all three died at the <strong>same millisecond across three different GPUs</strong> while CH03 completed at that instant — a shared/node-level kill event, not per-job VRAM flakiness. Root cause is still unknown; this plan makes the job <strong>survive</strong> the kill rather than diagnose it (crash instrumentation is added to feed later diagnosis).</p>
+<p>Commit <code>0d95eaf</code> already added a client-side retry in <code>_tts_fish_speech</code> (<code>swanki/audio/_common.py</code>, lines 1003-1036): on <code>httpx.HTTPError</code> or non-200 it backs off and re-discovers a healthy server on the same port. That is <strong>Layer 1</strong> and is necessary but not sufficient — re-runs showed <code>retries=3</code> then still FAILED, because per-job Fish was launched once with no supervisor: the retry had <strong>nothing to reconnect to</strong>. This plan adds <strong>Layer 2</strong>: a restart-supervisor inside the sbatch (no new process, no daemon, no PID file) that respawns the dead Fish (~30s model reload) on the same port so the Layer-1 retry's re-discovery finds the fresh server and the run continues to DONE. The layers compose by the locked principle of commit <code>0d95eaf</code> — "keep the HTTP/server boundary, harden the client" — with Layer 2 respawning the server behind that boundary while the client retry reconnects across it. Plus crash-time instrumentation (exit code, dmesg tail, <code>nvidia-smi -q</code> Xid) appended to a job-scoped crash log.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>scripts/swanki_job.sbatch</code></td><td>MODIFY</td><td>Add inline unified poll-loop supervisor around the generation step (line 128); export raised <code>SWANKI_FISH_TTS_ATTEMPTS</code>; crash-time capture</td><td>in-flux</td></tr><tr><td><code>notes/scripts.swanki_job.md</code></td><td>MODIFY</td><td>Append dated section documenting the supervisor (convention: ship rationale here)</td><td>in-flux</td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>REFERENCE</td><td>Layer-1 client retry (<code>_tts_fish_speech</code> 1003-1036), discovery (<code>_discover_fish_speech_servers</code> 922-956), reference registration (<code>ensure_fish_speech_reference</code> 1039-1084). NOT edited — it is in-flux from today and owns the HTTP boundary</td><td>in-flux</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>REFERENCE</td><td>Calls <code>ensure_fish_speech_reference</code> ONCE at TTS setup (line 2159), not per-TTS — load-bearing for Open Question 1</td><td>undocumented</td></tr><tr><td><code>notes/swanki.audio._common.md</code></td><td>REFERENCE</td><td>Layer-1 design note; its 2026.06.08 entry forward-references "swanki_job.sbatch needs a restart-supervisor (layer 2)" — this plan</td><td>in-flux</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Supervisor is a single unified poll loop inside the sbatch, not a separate watcher process.</strong> Background swanki (<code>swanki &#x26; ; swanki_pid=$!</code>) and poll every ~2-3s: <code>kill -0 "$swanki_pid"</code> (gone -> <code>wait</code> it, capture exit status, break) and <code>kill -0 "$fish_pid"</code> (gone -> capture crash, reap old PID, respawn same port, re-wait health, continue). Why one loop: a separate background watcher would need IPC to signal the main shell and could orphan swanki or the watcher itself on job teardown. One shell owning both PIDs is the simplest correct shape and keeps the EXIT/TERM/INT trap (line 96) authoritative. Rejected: a sidecar <code>bash watcher.sh &#x26;</code> process (extra teardown surface, no benefit); <code>wait -n</code> on both PIDs (can't re-arm cleanly after a Fish respawn changes <code>$fish_pid</code>).</p>
+</li>
+<li>
+<p><strong>Trap keeps reading the shell variable <code>$fish_pid</code> by name; no PID file.</strong> The trap <code>trap 'kill "$fish_pid" ...' EXIT TERM INT</code> is late-bound — it reads <code>$fish_pid</code> at fire time. Because one shell owns the variable, reassigning <code>fish_pid</code> after each respawn is automatically seen by the trap, so it always reaps the <strong>current</strong> Fish. Why not a PID file: it would be redundant state that could go stale and adds a read/write race for zero gain. Rejected: writing <code>$fish_pid</code> to <code>$QUEUE_DIR/fish.pid</code> and having the trap read the file.</p>
+</li>
+<li>
+<p><strong>Supervisor stays INLINE in the sbatch — no <code>scripts/lib/</code>, no bats harness.</strong> There is no bash test harness in the repo (Python tests only) and no <code>scripts/lib/</code> precedent. A bats harness could not exercise a real Fish/GPU crash anyway, so it would test mocks of the exact thing that matters. Keep the logic where the variables and trap already live. Rejected: extracting a <code>fish_supervisor.sh</code> library + bats tests (net-new infra, untestable core path).</p>
+</li>
+<li>
+<p><strong>Gate behind <code>SWANKI_FISH_RESTART_ENABLED</code> (default ON); bound respawns with <code>SWANKI_FISH_MAX_RESTARTS</code> (default 3).</strong> Default ON means the happy path is a no-op (Fish never dies -> loop just polls until swanki exits). The flag is a kill-switch for crash-loop debugging (set <code>=0</code> to get the old launch-once behavior and a fast failure). The bound prevents an infinite respawn loop from burning unlimited walltime on a node-level kill storm: on exceeding it, do a final crash capture and exit non-zero (stays resumable). Why default ON not OFF: the whole point is unattended batch runs surviving crashes; an opt-in flag would mean the next batch fails the same way. Rejected: unbounded respawns (walltime burn); default OFF (defeats the purpose).</p>
+</li>
+<li>
+<p><strong>Do NOT edit the backoff tuple in <code>_common.py</code>; instead the sbatch EXPORTS a higher <code>SWANKI_FISH_TTS_ATTEMPTS</code> (~8) before launching swanki.</strong> <code>_FISH_TTS_MAX_ATTEMPTS</code> reads that env (line 912, default 4) and the backoff tuple <code>(2,5,15,30)</code> clamps to its last value for attempts beyond index 3 (line 1024). With the default 4 attempts the client's total patience (~52s of sleeps plus up to 60s connect-timeout each) can be tight against a ~30-60s reload+coldstart racing the supervisor's respawn+health-wait. Raising attempts to ~8 stretches the client's reconnect window to comfortably outlast a respawn, with each extra attempt sleeping the clamped 30s. Why via env not code: <code>_common.py</code> is in-flux from today and owns the HTTP boundary; the SLURM path owns its own config. This also keeps the change to card/audio content at exactly zero. Rejected: editing <code>_FISH_TTS_BACKOFF_S</code> / the default in <code>_common.py</code> (touches shared code, would affect the live Docker-fleet path too).</p>
+</li>
+<li>
+<p><strong>Only the GENERATION step (line 128) is wrapped; delivery (130-168) and the exit-75 Anki-deferred path stay outside the loop, untouched.</strong> Per commit <code>4533c9c</code>, the supervisor matters only during generation — that is the only phase issuing TTS. Delivery is short, network-bound to Zotero/Anki/ABS, and not Fish-dependent. Wrapping it would entangle the resumable exit-75 semantics with respawn logic for no benefit. Rejected: a job-wide supervisor spanning delivery.</p>
+</li>
+<li>
+<p><strong>Restructure line 128 into background + <code>wait</code>, preserving exit-1-on-failure under <code>pipefail</code>.</strong> Today: <code>swanki "${args[@]}" || { echo ...; exit 1; }</code>. New shape: <code>swanki "${args[@]}" &#x26; ; swanki_pid=$!</code>, then the poll loop, and on swanki-exit <code>wait "$swanki_pid"; rc=$?</code> -> if non-zero, <code>echo ... >&#x26;2; exit 1</code>. <code>set -uo pipefail</code> is in effect (NOT <code>set -e</code>), so <code>wait</code> returning non-zero will not auto-exit — the explicit <code>exit 1</code> keeps the original semantics and the DONE-invariant (non-zero on unrecoverable failure -> resumable). Rejected: leaving line 128 foreground (cannot concurrently watch Fish).</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>The change is confined to <code>scripts/swanki_job.sbatch</code> between the existing health-wait (line 106) and the generation call (line 128), plus turning line 128 into a backgrounded process the loop supervises.</p>
+<p><strong>Factor the existing launch into a reusable shell function.</strong> Lines 87-106 today launch Fish, set <code>fish_pid</code>, install the trap, and wait for <code>/v1/health</code>. Extract the launch+health-wait into a function (e.g. <code>start_fish</code>) so the supervisor can call the identical code path to respawn. The function reassigns the shell-global <code>fish_pid</code> (so the late-bound trap follows it) and returns non-zero if Fish never goes healthy within its own bounded timeout. The very first call replaces the current inline launch; respawns reuse it. Keep <code>apptainer exec</code> (NOT <code>instance start</code>) on respawn for the same reason as the initial launch (commit <code>8a1416d</code>: a daemon survives scancel and leaks ~22GB VRAM into the next job).</p>
+<p><strong>Reaping before respawn must be complete, then reuse the SAME port.</strong> Before respawning, kill the old <code>fish_pid</code> and <code>wait</code> on it so the process is fully gone and its socket released — the host port may sit in <code>TIME_WAIT</code> (EADDRINUSE) for ~30-60s if reaped sloppily. The supervisor reuses the same <code>$port</code> (it is already derived and exported as <code>SWANKI_FISH_PORTS</code>; changing it would desync the client). A brief settle <code>sleep</code> after the reap, before <code>apptainer exec</code>, avoids the bind race.</p>
+<p><strong>The unified poll loop.</strong> Gate the whole thing on <code>SWANKI_FISH_RESTART_ENABLED</code> (default 1); when 0, fall back to the foreground launch-once-and-fail behavior. When enabled, export <code>SWANKI_FISH_TTS_ATTEMPTS="${SWANKI_FISH_TTS_ATTEMPTS:-8}"</code> before launching swanki (honor a caller override). Launch swanki in the background, then loop:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token assign-left variable">restarts</span><span class="token operator">=</span><span class="token number">0</span>
+<span class="token keyword">while</span> <span class="token boolean">true</span><span class="token punctuation">;</span> <span class="token keyword">do</span>
+    <span class="token keyword">if</span> <span class="token operator">!</span> <span class="token function">kill</span> -0 <span class="token string">"<span class="token variable">$swanki_pid</span>"</span> <span class="token operator"><span class="token file-descriptor important">2</span>></span>/dev/null<span class="token punctuation">;</span> <span class="token keyword">then</span>
+        <span class="token function">wait</span> <span class="token string">"<span class="token variable">$swanki_pid</span>"</span><span class="token punctuation">;</span> <span class="token assign-left variable">gen_rc</span><span class="token operator">=</span><span class="token variable">$?</span>     <span class="token comment"># swanki finished — capture true rc</span>
+        <span class="token builtin class-name">break</span>
+    <span class="token keyword">fi</span>
+    <span class="token keyword">if</span> <span class="token operator">!</span> <span class="token function">kill</span> -0 <span class="token string">"<span class="token variable">$fish_pid</span>"</span> <span class="token operator"><span class="token file-descriptor important">2</span>></span>/dev/null<span class="token punctuation">;</span> <span class="token keyword">then</span>
+        capture_fish_crash <span class="token string">"<span class="token variable">$restarts</span>"</span>     <span class="token comment"># best-effort, never aborts</span>
+        <span class="token function">wait</span> <span class="token string">"<span class="token variable">$fish_pid</span>"</span> <span class="token operator"><span class="token file-descriptor important">2</span>></span>/dev/null        <span class="token comment"># fully reap, free the port</span>
+        <span class="token assign-left variable">restarts</span><span class="token operator">=</span><span class="token variable"><span class="token variable">$((</span> restarts <span class="token operator">+</span> <span class="token number">1</span> <span class="token variable">))</span></span>
+        <span class="token keyword">if</span> <span class="token punctuation">[</span> <span class="token string">"<span class="token variable">$restarts</span>"</span> -gt <span class="token string">"<span class="token variable">${SWANKI_FISH_MAX_RESTARTS<span class="token operator">:-</span>3}</span>"</span> <span class="token punctuation">]</span><span class="token punctuation">;</span> <span class="token keyword">then</span>
+            <span class="token builtin class-name">echo</span> <span class="token string">"ERROR: Fish exceeded max restarts (<span class="token variable">$restarts</span>)"</span> <span class="token operator">></span><span class="token file-descriptor important">&#x26;2</span>
+            capture_fish_crash <span class="token string">"final"</span>
+            <span class="token function">kill</span> <span class="token string">"<span class="token variable">$swanki_pid</span>"</span> <span class="token operator"><span class="token file-descriptor important">2</span>></span>/dev/null
+            <span class="token builtin class-name">exit</span> <span class="token number">1</span>
+        <span class="token keyword">fi</span>
+        <span class="token function">sleep</span> <span class="token string">"<span class="token variable">${SWANKI_FISH_RESPAWN_SETTLE<span class="token operator">:-</span>5}</span>"</span>
+        start_fish <span class="token operator">||</span> <span class="token punctuation">{</span> <span class="token builtin class-name">echo</span> <span class="token string">"ERROR: respawned Fish never healthy"</span> <span class="token operator">></span><span class="token file-descriptor important">&#x26;2</span><span class="token punctuation">;</span> <span class="token punctuation">\</span>
+                        capture_fish_crash <span class="token string">"respawn-unhealthy"</span><span class="token punctuation">;</span> <span class="token punctuation">\</span>
+                        <span class="token function">kill</span> <span class="token string">"<span class="token variable">$swanki_pid</span>"</span> <span class="token operator"><span class="token file-descriptor important">2</span>></span>/dev/null<span class="token punctuation">;</span> <span class="token builtin class-name">exit</span> <span class="token number">1</span><span class="token punctuation">;</span> <span class="token punctuation">}</span>
+    <span class="token keyword">fi</span>
+    <span class="token function">sleep</span> <span class="token string">"<span class="token variable">${SWANKI_FISH_POLL_S<span class="token operator">:-</span>3}</span>"</span>
+<span class="token keyword">done</span>
+<span class="token punctuation">[</span> <span class="token string">"<span class="token variable">$gen_rc</span>"</span> -eq <span class="token number">0</span> <span class="token punctuation">]</span> <span class="token operator">||</span> <span class="token punctuation">{</span> <span class="token builtin class-name">echo</span> <span class="token string">"ERROR: swanki generation failed (rc=<span class="token variable">$gen_rc</span>)"</span> <span class="token operator">></span><span class="token file-descriptor important">&#x26;2</span><span class="token punctuation">;</span> <span class="token builtin class-name">exit</span> <span class="token number">1</span><span class="token punctuation">;</span> <span class="token punctuation">}</span>
+</code></pre>
+<p>Note the subtlety guarded above: under <code>set -u</code> every <code>kill -0</code> is wrapped in <code>2>/dev/null</code> and an explicit <code>if !</code> (decision 2 + gotcha 1) so a transiently-missing PID never trips an unbound-variable or unexpected-exit edge. The <code>wait "$swanki_pid"</code> after the <code>kill -0</code> returns the process's real exit code (not the loop's), preserving the original <code>|| exit 1</code> contract (decision 7).</p>
+<p><strong>Respawn re-health-checks with its OWN bounded timeout.</strong> <code>start_fish</code> already curls <code>/v1/health</code> up to <code>SWANKI_FISH_HEALTH_TIMEOUT</code> (default 300, line 100). On respawn it reuses that bound; if the new Fish never goes healthy it returns non-zero and the loop gives up (counts against the bound, final crash capture, exit non-zero). Do NOT poll health forever inside walltime.</p>
+<p><strong>Crash capture (<code>capture_fish_crash</code>).</strong> Append a timestamped event block to <code>$QUEUE_DIR/logs/swanki-job-$SLURM_JOB_ID-fish-crash.log</code> (fall back to <code>/tmp/</code> if <code>$QUEUE_DIR/logs</code> is not writable — <code>$QUEUE_DIR</code> is under <code>$HOME</code>, not the 69%-full <code>/scratch</code>). Each event records: restart index, wall timestamp, the dead <code>fish_pid</code> and its exit status (from the <code>wait</code>), <code>dmesg | tail -n 50</code> (best-effort; fall back to <code>journalctl -k -n 50</code> or <code>/var/log/messages</code>), and <code>nvidia-smi -q | grep -iA3 xid</code> (unprivileged-OK) to catch GPU Xid errors. Every command in the capture is best-effort and the function always returns 0 — instrumentation must never abort the job (gotcha 9).</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong><code>set -uo pipefail</code> is in effect but NOT <code>set -e</code>.</strong> Don't rely on auto-exit, and guard every <code>kill -0</code> with <code>2>/dev/null</code> inside an explicit <code>if !</code> so a missing PID under <code>set -u</code> neither errors nor silently mis-branches.</li>
+<li><strong>The trap is late-bound on <code>$fish_pid</code> — keep one shell owning it.</strong> Reassign <code>fish_pid</code> (don't <code>local</code>-scope it inside a subshell) on each respawn so the trap reaps the current Fish. A subshell or pipe segment would get a copy and break this.</li>
+<li><strong>Wait-vs-poll deadlock.</strong> Do NOT <code>wait "$swanki_pid"</code> as the loop's blocking primitive — it would block the shell so Fish death goes unwatched. Poll both with <code>kill -0</code> and only <code>wait</code> the swanki PID once <code>kill -0</code> already shows it gone (to harvest the exit code without blocking).</li>
+<li><strong>Port reuse race (EADDRINUSE / TIME_WAIT).</strong> Fully <code>wait</code>-reap the old <code>fish_pid</code> and <code>sleep</code> a few seconds before re-<code>exec</code> on the same port; the socket can linger ~30-60s otherwise. Same port (client targets <code>SWANKI_FISH_PORTS=$port</code>), <code>apptainer exec</code> not <code>instance start</code>.</li>
+<li><strong>Client patience vs reload time.</strong> Default 4 client attempts (~52s sleeps) can be tight against respawn+coldstart; exporting <code>SWANKI_FISH_TTS_ATTEMPTS=8</code> stretches the reconnect window. Verify the math holds against observed reload time during the smoke test (raise further if needed).</li>
+<li><strong><code>/v1/health</code> 200 may precede TTS-readiness.</strong> The model can report healthy before it can serve a TTS request — see Open Question 2; a short post-health grace may be needed.</li>
+<li><strong>SLURM is NOT cut over.</strong> The live box still runs the Docker Fish fleet + bash drainer; <code>squeue --me</code> is empty. Editing <code>swanki_job.sbatch</code> does not disturb the running drainer, so this is safe to land, but it also cannot be smoke-tested against real SLURM scheduling until cutover — test the loop logic standalone.</li>
+<li><strong>No bash test harness exists.</strong> Validate with shellcheck + a standalone harness driving the loop functions against a fake "Fish" (a backgrounded <code>sleep</code>/<code>nc</code> you <code>kill</code> to simulate death). Do not add bats.</li>
+<li><strong>Crash capture must never fail the job.</strong> Wrap every <code>dmesg</code>/<code>journalctl</code>/<code>nvidia-smi</code> in best-effort form; the function returns 0 unconditionally. Log to <code>$HOME</code>-based <code>$QUEUE_DIR/logs</code>, <code>/tmp</code> fallback.</li>
+<li><strong><code>dmesg</code> may be restricted.</strong> <code>kernel.dmesg_restrict=0</code> now, but wrap it best-effort with <code>journalctl -k</code> / <code>/var/log/messages</code> fallbacks; <code>nvidia-smi -q</code> works unprivileged.</li>
+<li><strong>Respawned Fish has fresh memory — the voice reference is GONE.</strong> <code>ensure_fish_speech_reference</code> runs ONCE at setup (<code>pipeline.py:2159</code>), not per-TTS; <code>_tts_fish_speech</code> keeps sending <code>reference_id</code> in its payload to the respawned server that never registered it. See Open Question 1 — this is the highest-risk unknown.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><code>shellcheck scripts/swanki_job.sbatch</code> — must stay clean (existing file already carries targeted <code># shellcheck disable</code> directives; don't regress).</li>
+<li><strong>Standalone loop smoke test (no GPU/SLURM):</strong> define <code>start_fish</code> to background a stub server (<code>python -m http.server $port</code> answering <code>/v1/health</code>, or a <code>sleep</code> + a flag file) and drive the poll loop. Kill the stub mid-loop; assert the supervisor captures a crash event, respawns the stub on the same port, and the loop continues. Then let the "swanki" stub exit 0 and assert the loop breaks with <code>gen_rc=0</code>; exit the stub non-zero and assert the job exits 1.</li>
+<li><strong>Bound test:</strong> force the stub to die immediately on every spawn; assert the job stops after <code>SWANKI_FISH_MAX_RESTARTS+1</code> respawns, writes a <code>final</code> crash event, and exits non-zero.</li>
+<li><strong>Kill-switch test:</strong> <code>SWANKI_FISH_RESTART_ENABLED=0</code> reproduces the old launch-once behavior (no supervisor, fast fail on Fish death).</li>
+<li><strong>Crash-log smoke:</strong> confirm <code>$QUEUE_DIR/logs/swanki-job-&#x3C;id>-fish-crash.log</code> is created and appended per event with timestamps; force <code>$QUEUE_DIR/logs</code> unwritable and confirm <code>/tmp</code> fallback; confirm a <code>dmesg</code>/<code>nvidia-smi</code> failure does not abort.</li>
+<li><strong>Real run (post-cutover or manual <code>sbatch</code>):</strong> re-queue a LONGEST chapter (CH04/05/07) and confirm a mid-run Fish death respawns and the job reaches DONE. Tail the crash log to confirm exit code / dmesg / Xid capture populates.</li>
+<li><strong>No-content-change check:</strong> <code>git diff</code> touches only <code>scripts/swanki_job.sbatch</code> (+ the dendron note); zero diff under <code>swanki/</code> confirms card/audio generation is untouched.</li>
+</ul>
+<h2 id="open-questions-resolved-during-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions-resolved-during-implementation"></a>Open Questions (RESOLVED during implementation)</h2>
+<ol>
+<li><strong>Does the Layer-1 retry re-register the voice reference after a respawn? RESOLVED: no re-registration needed — the reference survives via disk.</strong> <code>ensure_fish_speech_reference</code> runs once at setup (<code>pipeline.py:2159</code>) and <code>_tts_fish_speech</code> sends only <code>reference_id</code>, so a respawned Fish has empty <em>in-memory</em> reference state. But Fish's <code>/v1/references/add</code> persists the reference to <code>references/&#x3C;id>/</code> ON DISK (<code>fish_speech/inference_engine/reference_loader.py:add_reference</code>), and the sbatch bind-mounts that dir from the host (<code>$FISH_REPO/references:/app/references</code>, confirmed populated: <code>british-prof/</code>, <code>hamming/</code>). On the cold process <code>load_by_id</code> re-reads + re-encodes from disk (cache-miss is a re-encode, not a failure). So the supervisor needs NO re-registration and <code>_common.py</code> stays untouched.</li>
+<li><strong>Is <code>/v1/health</code> 200 sufficient on respawn? RESOLVED: yes — the same proven gate as the initial launch.</strong> The initial launch already serves TTS off this exact <code>/v1/health</code> gate, and the first post-respawn TTS's cold reference re-encode fits inside the client's 1800s read timeout (<code>httpx.Timeout(1800.0, connect=60.0)</code>). <code>SWANKI_FISH_RESPAWN_SETTLE</code> (5s) adds margin before re-bind. No extra grace step added; revisit only if a live respawn shows a too-early reconnect.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

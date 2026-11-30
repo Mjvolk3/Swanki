@@ -1,0 +1,55 @@
+<h1 id="02"><a aria-hidden="true" class="anchor-heading icon-link" href="#02"></a>02</h1>
+<h2 id="problem"><a aria-hidden="true" class="anchor-heading icon-link" href="#problem"></a>Problem</h2>
+<p>Fish reads "World War II" as "one one" / "I-I". Confirmed on Hamming ch1 + ch3 lecture cleaned markdown ("World War <strong>I-I</strong>").</p>
+<h2 id="root-cause-scouts-corrected-the-initial-guess"><a aria-hidden="true" class="anchor-heading icon-link" href="#root-cause-scouts-corrected-the-initial-guess"></a>Root cause (scouts corrected the initial guess)</h2>
+<p>NOT the bit-string verbalizer (<code>verbalize_bit_strings</code>, PR #18) — that matches <code>[01]{2,32}</code> DIGITS only, so Hamming codewords are safe and untouched. The culprit is the <strong>acronym expander</strong> <code>expand_acronyms_for_tts</code> (<code>swanki/audio/_common.py:419-464</code>), regex <code>_STANDALONE_ACRONYM_RE = (?&#x3C;![A-Za-z])([A-Z]{2,6})(?![A-Za-z])</code>. It letter-spells any 2-6 uppercase run: <code>MIT</code>-><code>M-I-T</code> (intended) but also <code>II</code>-><code>I-I</code>, <code>III</code>-><code>I-I-I</code> (bug). Fish-only, runs before <code>verbalize_bit_strings</code>. Single-letter <code>I</code> is already safe (floor is 2). A <code>_ROMAN_TO_WORD</code> map already exists in <code>swanki/utils/formatting.py</code> (used by <code>humanize_chapter_slug_spoken</code> for bookend slugs only, not body prose).</p>
+<h2 id="fix-minimal-no-regression"><a aria-hidden="true" class="anchor-heading icon-link" href="#fix-minimal-no-regression"></a>Fix (minimal, no-regression)</h2>
+<p>In <code>expand_acronyms_for_tts</code>, before letter-spelling a matched token, map it to its cardinal word IF it is an UNAMBIGUOUS uppercase Roman numeral. Add a module-level constant in <code>_common.py</code>:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Roman numerals (uppercase, >=2 letters) the acronym expander would otherwise</span>
+<span class="token comment"># letter-spell ("World War II" -> "I-I" -> Fish "one one"). Map the UNAMBIGUOUS</span>
+<span class="token comment"># ones to a cardinal word. Excludes IV (intravenous) and VI (the vi editor),</span>
+<span class="token comment"># which collide with real initialisms and so keep the default letter-spelling</span>
+<span class="token comment"># (NO regression). Single-letter I/V/X never reach the expander (floor is 2).</span>
+_ROMAN_NUMERAL_WORDS <span class="token operator">=</span> <span class="token punctuation">{</span>
+    <span class="token string">"II"</span><span class="token punctuation">:</span> <span class="token string">"two"</span><span class="token punctuation">,</span> <span class="token string">"III"</span><span class="token punctuation">:</span> <span class="token string">"three"</span><span class="token punctuation">,</span> <span class="token string">"VII"</span><span class="token punctuation">:</span> <span class="token string">"seven"</span><span class="token punctuation">,</span> <span class="token string">"VIII"</span><span class="token punctuation">:</span> <span class="token string">"eight"</span><span class="token punctuation">,</span> <span class="token string">"IX"</span><span class="token punctuation">:</span> <span class="token string">"nine"</span><span class="token punctuation">,</span>
+    <span class="token string">"XI"</span><span class="token punctuation">:</span> <span class="token string">"eleven"</span><span class="token punctuation">,</span> <span class="token string">"XII"</span><span class="token punctuation">:</span> <span class="token string">"twelve"</span><span class="token punctuation">,</span> <span class="token string">"XIII"</span><span class="token punctuation">:</span> <span class="token string">"thirteen"</span><span class="token punctuation">,</span> <span class="token string">"XIV"</span><span class="token punctuation">:</span> <span class="token string">"fourteen"</span><span class="token punctuation">,</span>
+    <span class="token string">"XV"</span><span class="token punctuation">:</span> <span class="token string">"fifteen"</span><span class="token punctuation">,</span> <span class="token string">"XVI"</span><span class="token punctuation">:</span> <span class="token string">"sixteen"</span><span class="token punctuation">,</span> <span class="token string">"XVII"</span><span class="token punctuation">:</span> <span class="token string">"seventeen"</span><span class="token punctuation">,</span> <span class="token string">"XVIII"</span><span class="token punctuation">:</span> <span class="token string">"eighteen"</span><span class="token punctuation">,</span>
+    <span class="token string">"XIX"</span><span class="token punctuation">:</span> <span class="token string">"nineteen"</span><span class="token punctuation">,</span> <span class="token string">"XX"</span><span class="token punctuation">:</span> <span class="token string">"twenty"</span><span class="token punctuation">,</span>
+<span class="token punctuation">}</span>
+</code></pre>
+<p><code>_sub</code> becomes:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">_sub</span><span class="token punctuation">(</span>m<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    tok <span class="token operator">=</span> m<span class="token punctuation">.</span>group<span class="token punctuation">(</span><span class="token number">1</span><span class="token punctuation">)</span>
+    <span class="token keyword">if</span> tok <span class="token keyword">in</span> skip<span class="token punctuation">:</span>
+        <span class="token keyword">return</span> tok
+    <span class="token keyword">if</span> tok <span class="token keyword">in</span> _ROMAN_NUMERAL_WORDS<span class="token punctuation">:</span>
+        <span class="token keyword">return</span> _ROMAN_NUMERAL_WORDS<span class="token punctuation">[</span>tok<span class="token punctuation">]</span>
+    <span class="token keyword">return</span> <span class="token string">"-"</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span>tok<span class="token punctuation">)</span>
+</code></pre>
+<p>Why this set / these exclusions:</p>
+<ul>
+<li>Letters are C/D/M-free, so real initialisms like <code>MD</code>, <code>CV</code>, <code>DC</code>, <code>MC</code>, <code>CI</code>, <code>MM</code> are NOT in the map and keep letter-spelling (correct). The only I/V/X collisions are <code>IV</code> (intravenous) and <code>VI</code> (vi editor) — deliberately excluded, so they behave EXACTLY as today (no regression).</li>
+<li>Everything mapped (<code>II, III, VII, VIII, IX, XI..XX</code>) has no common English initialism, so converting to a word is safe and catches "World War II/III", "Part VII", "Henry VIII", "Chapter IX", "Section XV".</li>
+<li>Output is lowercase ("two"); TTS reads it identically to "Two".</li>
+</ul>
+<h2 id="tests--teststest_audio_commonpy-near-the-existing-test_expand_acronyms_"><a aria-hidden="true" class="anchor-heading icon-link" href="#tests--teststest_audio_commonpy-near-the-existing-test_expand_acronyms_"></a>Tests — <code>tests/test_audio_common.py</code> (near the existing <code>test_expand_acronyms_*</code>)</h2>
+<ul>
+<li><code>expand_acronyms_for_tts("World War II")</code> -> <code>"World War two"</code>; <code>"World War III"</code> -> <code>"World War three"</code>.</li>
+<li><code>"Part VII"</code> -> <code>"Part seven"</code>; <code>"Henry VIII"</code> -> <code>"Henry eight"</code>; <code>"Chapter IX"</code> -> <code>"Chapter nine"</code>.</li>
+<li>Acronyms unaffected: <code>"the SAR system"</code> -> <code>"the S-A-R system"</code>; <code>"MIT"</code> -> <code>"M-I-T"</code>; allowlist <code>{"USA"}</code> still skips <code>USA</code>.</li>
+<li>No-regression for ambiguous: <code>"the IV bag"</code> -> <code>"the I-V bag"</code>; <code>"VI"</code> -> <code>"V-I"</code>.</li>
+<li>Initialisms with C/D/M unaffected: <code>"MD"</code> -> <code>"M-D"</code>, <code>"CV"</code> -> <code>"C-V"</code>.</li>
+<li>Codewords still verbalize (separate rule, sanity): <code>verbalize_bit_strings("the codeword 111")</code> -> <code>"the codeword one-one-one"</code>; <code>expand_acronyms_for_tts</code> leaves digits alone.</li>
+<li>Full chain (fish cfg): <code>preprocess_for_tts("World War II ...", fish_tts_kwargs)</code> contains <code>"World War two"</code>, not <code>"I-I"</code>.</li>
+</ul>
+<h2 id="module-note"><a aria-hidden="true" class="anchor-heading icon-link" href="#module-note"></a>Module note</h2>
+<p>Append <code>## 2026.06.02 - Roman-numeral guard in expand_acronyms_for_tts</code> to <code>notes/swanki.audio._common.md</code>: the "World War II"->"I-I" incident, that the acronym expander (not the bit-string verbalizer) was the cause, the unambiguous-roman map with IV/VI excluded (no regression), and that single-letter I/V/X never reach the expander.</p>
+<h2 id="scope"><a aria-hidden="true" class="anchor-heading icon-link" href="#scope"></a>Scope</h2>
+<p>In: <code>_ROMAN_NUMERAL_WORDS</code> const + the <code>_sub</code> change in <code>expand_acronyms_for_tts</code> + tests + module note.
+Out: provider-agnostic roman handling (the bug is the Fish acronym path), context-gating, monarch names beyond the map, <code>IV</code>/<code>VI</code> disambiguation, touching <code>verbalize_bit_strings</code> or <code>humanize_chapter_slug_spoken</code>. The ch1/ch3 lecture audio was already hand-patched today (edit_chunk -> "World War Two"); this stops recurrence pipeline-wide.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

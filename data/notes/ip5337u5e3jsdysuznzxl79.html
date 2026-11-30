@@ -1,0 +1,306 @@
+<h1 id="30"><a aria-hidden="true" class="anchor-heading icon-link" href="#30"></a>30</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Two GLOBAL/structural audio changes driven by Hamming ABS lecture comments.</p>
+<p>(1) <strong>Asymmetric bookend pauses.</strong> Today <code>combine_audio_with_section_pauses</code> uses a
+single <code>bookend_pause_ms</code> (default 500) in two places: after the start bookend
+(<code>_common.py</code> L1286) and before the end bookend (L1345). There is NO silence AFTER
+the end bookend. ABS comments at 53.6m / 65.6m / 75.9m flag bookend pacing: the
+front bookend should play almost immediately, the end bookend wants a distinct break
+before it, and the file should not slam shut on the closing bookend. Split the one
+knob into three: <code>bookend_start_pause_ms</code> (~300), <code>bookend_end_pause_ms</code> (~2000),
+and a NEW <code>bookend_trailing_pause_ms</code> (~1500, silence after the end bookend).</p>
+<p>(2) <strong>Conceptual-strength lecture prompt.</strong> ABS comment at 128.0m flags that the
+closing summary lists takeaways but does not crystallize the single most important
+conceptual idea the worked examples illustrate. Refine the EXISTING conclusion rule
+in <code>book_voice.yaml</code> (Hamming/books only) without adding a section or word budget.</p>
+<p>This note is the PR (worktree) plan. The re-stitch-all execution + ABS republish are
+a POST-MERGE RUNBOOK, captured in
+<code>notes/swanki.audio.hamming-comments-runbook.2026.05.29.md</code>, NOT in the PR.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/audio/_common.py</code></td><td>MODIFY</td><td>3-knob split in <code>combine_audio_with_section_pauses</code> + <code>_accumulate_timeline</code>; trailing-pause site; <code>restitch_from_chunks</code> 3 new overrides + persist-to-manifest</td><td>provisional / core change</td></tr><tr><td><code>swanki/conf/models/fish_speech.yaml</code></td><td>MODIFY</td><td>3 new postprocessor keys (300/2000/1500)</td><td>provisional</td></tr><tr><td><code>swanki/conf/prompts/book_voice.yaml</code></td><td>MODIFY</td><td>refine existing conclusion rule (~L341)</td><td>provisional</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>MODIFY</td><td>read 3 keys from <code>post_cfg</code>, forward to combine, persist in manifest postprocessor (~L987/L1019)</td><td>provisional</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>MODIFY</td><td>same call-site forward + manifest persist (~L470)</td><td>provisional</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>MODIFY</td><td>same call-site forward + manifest persist (~L293)</td><td>stable / YAML-driven, inherits</td></tr><tr><td><code>scripts/regen_hamming_bookends_ch1_10.py</code></td><td>MODIFY</td><td>pass + persist new values on the all-chapter restitch loop</td><td>provisional</td></tr><tr><td><code>swanki/audio/surgical.py</code></td><td>REFERENCE</td><td>must stay safe (L93 asserts postprocessor present, not shape); do NOT add knobs</td><td>reference</td></tr><tr><td><code>swanki/audio/comment_edit.py</code></td><td>REFERENCE</td><td>reads manifest postprocessor + restitches; must stay safe</td><td>reference</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>REFERENCE</td><td>uses <code>combine_audio</code> (no bookends); untouched</td><td>reference</td></tr><tr><td><code>swanki/models/cards.py</code></td><td>REFERENCE</td><td><code>LectureTranscriptFeedback.meets_length_target</code> word-count guardrail for prompt change</td><td>reference</td></tr><tr><td><code>tests/test_audio_common.py</code></td><td>MODIFY</td><td>asymmetric bookend test + keyless-manifest restitch regression</td><td>provisional</td></tr><tr><td><code>tests/test_audio_timeline.py</code></td><td>MODIFY</td><td>check/adjust any <code>bookend_pause_ms</code> timeline assertions</td><td>provisional</td></tr><tr><td><code>notes/swanki.audio._common.md</code></td><td>MODIFY</td><td>dated rationale section</td><td>provisional</td></tr><tr><td><code>notes/swanki.audio.hamming-comments-runbook.2026.05.29.md</code></td><td>REFERENCE</td><td>post-merge runbook extends here</td><td>reference</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Three new knobs, retire the old single <code>bookend_pause_ms</code>.</strong>
+<code>bookend_start_pause_ms</code> (after start bookend), <code>bookend_end_pause_ms</code> (before end
+bookend), <code>bookend_trailing_pause_ms</code> (NEW — after end bookend). Why: the request
+is asymmetric pacing; one symmetric knob cannot express it, and trailing silence
+has no current site at all. The old <code>bookend_pause_ms</code> parameter is removed from
+the public signatures of <code>combine_audio_with_section_pauses</code> and
+<code>_accumulate_timeline</code> (it has no external persisted state to honor — see #2).</p>
+</li>
+<li>
+<p><strong>Resolution precedence: <code>override param > manifest postprocessor key > global default</code>, via <code>.get(key, default)</code> everywhere.</strong> Old manifests have NO bookend key
+(it was never persisted — confirmed: lecture.py manifest postprocessor block omits
+any bookend key), so they resolve to the NEW global defaults (300/2000/1500). NO
+back-compat mapping of the old single <code>bookend_pause_ms</code> is needed because nothing
+was ever stored to honor. Rejected: a legacy <code>bookend_pause_ms -> start/end</code>
+mapping branch — dead code, since no manifest carries that key.</p>
+</li>
+<li>
+<p><strong><code>restitch_from_chunks</code> gains 3 new override params AND persists them into the
+manifest postprocessor block.</strong> When an override is provided, write it into
+<code>manifest["postprocessor"]</code> as part of the restitch (and write the manifest back to
+disk). Why decisive: later <code>edit_chunk</code> / surgical / comment_edit re-stitches read
+the manifest, so the new pauses MUST live in the manifest or precise per-chunk fixes
+silently revert to defaults. Rejected: override-only (manifest keeps stale/absent
+values → precise fixes revert); rejected: separate rewrite-then-plain-restitch step
+(clumsier, bypasses restitch's own override path). NOTE: <code>restitch_from_chunks</code>
+currently does NOT rewrite the manifest at all (it writes the timeline sidecar), so
+persisting the postprocessor block is a new write — add it.</p>
+</li>
+<li>
+<p><strong>One global set of 3 knobs in <code>fish_speech.yaml</code> postprocessor, applied to
+lecture + reading + summary.</strong> NOT per-audio-type. Why: bookend pause semantics are
+about the bookend mechanism, which is type-agnostic; the fact that comments are
+lecture-specific is irrelevant to where the silence sits. <code>card.py</code> uses
+<code>combine_audio</code> (no bookends) — do NOT add knobs there.</p>
+</li>
+<li>
+<p><strong>Prompt change in <code>book_voice.yaml</code> ONLY, refining the existing conclusion rule.</strong>
+NOT <code>default.yaml</code> — that would silently change every paper unvalidated. Refine the
+existing rule (~L341, "CONCLUDE WITH SUMMARY: 3-5 takeaways") into a stronger
+single-concept takeaway after worked examples. Do NOT add a new section or new word
+budget; stay within the existing 3-5 takeaway count and the 50%+10% word budget.
+Word it as a quality/emphasis directive ("the closing takeaways should crystallize
+the single most important conceptual idea the worked examples illustrate") and
+STATE the concept itself — NEVER label it "deep" or "important" (that trips rule 11
+NO META-COMMENTARY ABOUT DEPTH, ~L349, and oscillates the critic loop). Rejected:
+changing <code>reading.py</code> — its system prompt is HARDCODED (not YAML) and reading is not
+the target; leave it.</p>
+</li>
+<li>
+<p><strong>PR vs runbook split.</strong> PR = code + config + prompt + tests. The re-stitch-all
+EXECUTION (all 10 Hamming chapters) + ABS republish + clear/re-mark bookmarks =
+POST-MERGE RUNBOOK. Why: matches prior plans; the heavy artifact regeneration and
+the human ABS step do not belong in a reviewable diff.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><strong>Core (<code>_common.py</code>).</strong> In <code>_accumulate_timeline</code>, replace the single
+<code>bookend_pause_ms</code> parameter with <code>bookend_start_pause_ms</code> and <code>bookend_end_pause_ms</code>,
+and add <code>bookend_trailing_pause_ms</code>. The start-bookend block (L1280–1286) inserts
+<code>bookend_start_pause_ms</code> of silence — already gated on <code>bookend_start</code> existing. The
+end-bookend block (L1344–1351) inserts <code>bookend_end_pause_ms</code> BEFORE the end bookend,
+then after appending the end bookend and computing its Span, appends
+<code>bookend_trailing_pause_ms</code> of silence and re-reads <code>len(combined)</code> into
+<code>timeline.total_duration_ms</code>. The trailing-pause site is gated on <code>bookend_end</code> being
+present (no end bookend → no trailing silence). Mirror the same parameter rename in
+<code>combine_audio_with_section_pauses</code>, which just forwards to <code>_accumulate_timeline</code>,
+and update its docstring (the current <code>bookend_pause_ms</code> doc line at L1386).</p>
+<p>Note <code>total_duration_ms</code> is set AFTER this block (L1353), so trailing silence is
+naturally included — confirm it stays after the trailing append.</p>
+<p><strong>Restitch + persist (<code>restitch_from_chunks</code>).</strong> Replace the <code>bookend_pause_ms</code>
+override param with three: <code>bookend_start_pause_ms</code>, <code>bookend_end_pause_ms</code>,
+<code>bookend_trailing_pause_ms</code> (all <code>int | None = None</code>). Resolve each as
+<code>override if not None else int(post.get(key, &#x3C;default>))</code> with defaults 300/2000/1500.
+Forward the three resolved values into <code>combine_audio_with_section_pauses</code>. Then, when
+ANY of the three overrides was provided, write the resolved values back into
+<code>inp.manifest["postprocessor"]</code> and persist via
+<code>manifest_path.write_text(json.dumps(inp.manifest, indent=2))</code> BEFORE (or alongside)
+the existing sidecar write. This is the new persistence behavior from decision #3.
+Keep <code>_manifest_combine_inputs</code> returning <code>post = manifest.get("postprocessor") or {}</code>
+so a keyless manifest yields <code>{}</code> and every <code>.get</code> falls through to the new defaults.</p>
+<p><strong>Call sites (lecture / reading / summary).</strong> Each already reads
+<code>post_cfg = tts_kwargs.get("postprocessor")</code> (or equivalent) and forwards a cluster of
+keys to <code>combine_audio_with_section_pauses</code>. Add three reads —
+<code>bookend_start_pause_ms = int(post_cfg.get("bookend_start_pause_ms", 300))</code> etc. —
+forward them to the combine call, and add the same three keys to the manifest
+<code>postprocessor</code> dict written via <code>write_chunk_manifest</code> (lecture ~L1019, reading
+~L470, summary ~L293). This persists the bookend pauses on FIRST render so any later
+surgical/comment_edit restitch inherits them with no override needed.</p>
+<p><strong>Config (<code>fish_speech.yaml</code>).</strong> Add to the <code>postprocessor</code> block:
+<code>bookend_start_pause_ms: 300</code>, <code>bookend_end_pause_ms: 2000</code>,
+<code>bookend_trailing_pause_ms: 1500</code>. <code>fish_speech_hamming.yaml</code> does not override
+<code>postprocessor</code>, so it inherits these — no edit there.</p>
+<p><strong>Prompt (<code>book_voice.yaml</code>).</strong> Reword the existing conclusion rule per decision #5.
+Keep the 3-5 count and the 50%+10% budget; make it an emphasis directive that names
+the concept and forbids depth meta-commentary implicitly by construction.</p>
+<p><strong>Driver (<code>regen_hamming_bookends_ch1_10.py</code>).</strong> The existing loop regenerates bookend
+mp3s then calls <code>restitch_from_chunks(man_path, final)</code> with no overrides. Update the
+call to pass the three new values explicitly (300/2000/1500) so the runbook re-stitch
+persists them into each chapter manifest. Re-stitch is pure pydub, NO Fish; bookend
+TEXT is unchanged so <code>generate_bookend_audio</code> is not re-invoked for the pause change.</p>
+<p><strong>Notes.</strong> Append a dated rationale section to <code>notes/swanki.audio._common.md</code>
+covering the knob split, the persist-on-override behavior, and the precedence rule.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>Old manifests lack bookend keys</strong> — <code>restitch</code> / <code>surgical</code> / <code>comment_edit</code> must
+not crash. Sidestep: <code>.get(key, default)</code> everywhere (decision #2); <code>post</code> already
+defaults to <code>{}</code> in <code>_manifest_combine_inputs</code>. Add a regression test: restitch a
+keyless OLD manifest → no crash, resolves to the new defaults.</p>
+</li>
+<li>
+<p>Plain restitch of an old manifest yielding the new defaults is intended; the runbook
+passes overrides that PERSIST (decision #3) so later precise fixes read the same values.</p>
+</li>
+<li>
+<p><strong><code>chunk_timeline.json</code> + ABS bookmark drift.</strong> Re-stitching shifts every offset
+and the bookend Spans. Do NOT migrate timestamps. Clear + re-mark bookmarks
+(<code>scripts/abs_clear_bookmarks.py</code>). The ch1-9 per-chunk comments are content-matched
+and captured in the runbook note, so offset drift does not lose them.</p>
+</li>
+<li>
+<p>Keep the trailing append INSIDE the <code>if bookend_end</code> block (both pause sites gated on
+bookend existence — see Approach). One global set, all 3 types (decision #4); <code>card.py</code> untouched.</p>
+</li>
+<li>
+<p><strong>Prompt budget + rule 11.</strong> Stay within the 50%+10% word budget
+(<code>LectureTranscriptFeedback.meets_length_target</code>: <code>word_count &#x3C;= target*1.1</code> in
+<code>models/cards.py</code>) and the 3-5 takeaway count; book_voice only; refine the existing
+rule, no new section; state the concept, never its importance. Verifying a sample
+chapter regen stays within budget / critic <code>done=True</code> is a RUNBOOK check (needs an
+LLM call) — NOT a PR unit test.</p>
+</li>
+<li>
+<p><strong>Commit-before-sync for the republish</strong> (runbook step) — <code>sync_to_zotero</code> embeds
+the git HEAD short hash as provenance; commit the post-rebase HEAD first.</p>
+</li>
+<li>
+<p><strong>No open GH issues touch this; one unrelated worktree active.</strong> Keep new keys
+additive so concurrent worktree restitches stay safe.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><code>~/opt/miniconda3/envs/swanki/bin/Swanki python -m pytest tests/test_audio_common.py tests/test_audio_timeline.py -q</code> passes.</li>
+<li>New asymmetric test: build sections with both bookends, call
+<code>combine_audio_with_section_pauses</code> with start=300/end=2000/trailing=1500, assert via
+<code>ChunkTimeline</code> Spans that (a) <code>bookend_start.end_ms</code> + 300 == first section start,
+(b) gap between last section end and <code>bookend_end.offset_ms</code> == 2000, and (c)
+<code>total_duration_ms - bookend_end.end_ms</code> == 1500. Mirror the existing
+<code>test_combine_audio_with_section_pauses_bookends</code> (~L265).</li>
+<li>New keyless-manifest regression: write a manifest whose <code>postprocessor</code> block has NO
+bookend keys (or is absent), call <code>restitch_from_chunks</code> with no overrides → no crash;
+resolved pauses equal 300/2000/1500.</li>
+<li>New persist test: call <code>restitch_from_chunks</code> WITH the three overrides, reload the
+manifest JSON, assert the three keys are now present with the override values.</li>
+<li><code>ruff check</code> + <code>mypy</code> clean on the changed Python files (signature change is
+source-compatible: the only caller passing <code>bookend_pause_ms</code> was <code>restitch_from_chunks</code>
+itself; grep to confirm no other caller passes the retired kwarg).</li>
+<li>Manual: regenerate one short lecture with <code>models=fish_speech</code>, confirm front bookend
+plays almost immediately, a distinct break precedes the end bookend, and silence
+follows it before the file ends. (Runbook-level, optional in PR.)</li>
+</ul>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li><strong>Default values 300/2000/1500</strong> are starting points, tunable after listening (the
+existing <code>section_pause_ms</code> is already 5000, a different regime — bookend pauses are
+deliberately shorter). Adjust in <code>fish_speech.yaml</code> post-merge if the ABS listen
+suggests otherwise.</li>
+<li><strong>No manifest schema-version field exists.</strong> New keys are additive + defaulted, so
+no version bump. Note for future readers: manifests written before 2026.05.30 lack
+the three bookend keys and resolve to the new global defaults.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li><a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li><a href="/Dendron-Template/notes/3efb827648a14ff3aac6e6a">Summary</a></li>
+<li><a href="/Dendron-Template/notes/hamming-comments-runbook-20260529">Hamming Comment Runbook (Round 2, 2026-05-29)</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

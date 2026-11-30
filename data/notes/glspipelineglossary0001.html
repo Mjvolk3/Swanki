@@ -1,0 +1,20 @@
+<h1 id="glossary-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#glossary-pipeline"></a>Glossary Pipeline</h1>
+<h2 id="20260521---initial-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260521---initial-implementation"></a>2026.05.21 - Initial implementation</h2>
+<p><code>run_glossary_override</code> is the whole-document runner for <code>mode=glossary</code>, mirroring <a href="/Dendron-Template/notes/fdrhn9xj7mabuv9r5olalvz">Problem Set Pipeline</a> minus the statement/solution pairing and reference resolution — a glossary term and its definition are co-located, so there is nothing to pair.</p>
+<p>Functions:</p>
+<ol>
+<li><code>enumerate_glossary</code> — LLM-assisted (not regex). Concatenates the per-page markdown and asks <code>glossary_enumeration_agent</code> for one <code>GlossaryUnit</code> per headword. LLM-assisted because MinerU's per-page layout for a dense two-column wordlist is not regex-stable (and OCR is always-on, default <code>ocr=mineru</code>).</li>
+<li><code>classify_definition_plan</code> — heuristic, returns one <code>definition_main</code> card per term in v1. <code>long_entry_chars</code> is the hook for the future encyclopedia elaboration upgrade; GRE entries are short and map to a single card.</li>
+<li><code>generate_cards_for_terms</code> — batches <code>batch_size</code> terms per <code>definition_card_gen_agent</code> call (each term needs no shared context). Stamps <code>card_subtype="definition_main"</code> and the canonical <code>GlossaryTag</code> from CODE after the LLM call (the LLM defaults <code>card_subtype</code> to "regular" and does not know the tag scheme — trust the structure, not the LLM), and drops surplus cards so nothing untagged ships. Card shape: front <code>**term**</code>; back = definition sentence + an <code>*e.g.*</code> usage-example line; back capped at 500 chars by <code>CardContent</code>.</li>
+<li><code>audit_coverage</code> — hard-fail. Exactly one <code>definition_main</code> card per enumerated term, keyed via <code>GlossaryTag.parse</code> and counted with <code>Counter</code> so it catches missing, duplicate, AND extra term slugs. Reuses <code>CoverageError</code> from problem_set.</li>
+<li><code>run_glossary_override</code> — enumerate -> plan -> generate -> dump <code>glossary-units.yaml</code> + <code>cards-debug.yaml</code> BEFORE the audit (so a hard-fail preserves the evidence) -> audit -> return cards.</li>
+</ol>
+<p>Wired into <code>Pipeline.process_full</code> as a new <code>elif mode == "glossary":</code> dispatch branch parallel to <code>solution_manual</code>; the classifier is bypassed. Hydra groups: <code>pipeline=glossary</code>, <code>prompts=glossary</code>, <code>output=glossary</code> (<code>-vocab</code> apkg suffix). Audio and apkg export are card-format-agnostic and unchanged.</p>
+<p>Scope: GRE wordlist only. The encyclopedia profile (length-driven short-def + elaboration cards) and a <code>glossary</code> SectionKind for <code>mode=full</code> routing of glossary sections inside mixed documents are deferred. See <a href="/Dendron-Template/notes/glsdefcardgrewl20260521">Glossary Definition Cards - GRE Wordlist</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a></li>
+<li><a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+</ul>

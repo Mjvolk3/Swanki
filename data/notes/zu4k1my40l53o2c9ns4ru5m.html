@@ -1,0 +1,84 @@
+<h1 id="formatting"><a aria-hidden="true" class="anchor-heading icon-link" href="#formatting"></a>Formatting</h1>
+<h2 id="20260312---type-annotation-modernization-and-ruff-formatting"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---type-annotation-modernization-and-ruff-formatting"></a>2026.03.12 - Type annotation modernization and ruff formatting</h2>
+<p>Replaced <code>typing.List</code> with <code>list</code>. Applied ruff formatting: double quotes, Google-style docstring headers, raw docstrings for backslash-containing functions. No behavioral changes.</p>
+<h2 id="20260315---rewrite-humanize_citation_key-for-proper-tts-rendering"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260315---rewrite-humanize_citation_key-for-proper-tts-rendering"></a>2026.03.15 - Rewrite humanize_citation_key for proper TTS rendering</h2>
+<p>The old implementation produced unnatural output like "Bunne, How Build Virtual2024" -- year glued to last word, no comma separation, hyphenated authors broken. Rewrote with three fixes:</p>
+<ul>
+<li><strong>Year extraction</strong>: Regex strips trailing 4-digit year before camelCase splitting, then re-adds it as a comma-separated segment. "bunneHowBuildVirtual2024" -> "Bunne, How Build Virtual, 2024".</li>
+<li><strong>Hyphenated author names</strong>: Detects <code>lowercase-lowercase</code> pattern at start of key (e.g., "ahlmann-eltze", "moreno-paz", "espinel-rios") and preserves the hyphen while capitalizing each part. "Ahlmann-Eltze, Deep Learning Based Gene Perturbation, 2025".</li>
+<li><strong>"et al" handling</strong>: "johnsonEtAl2022" now produces "Johnson et al, 2022" without extra comma before "et al".</li>
+</ul>
+<p>Extracted <code>_split_camel_case()</code> helper for reuse across the author and title splitting paths. Also handles digit/letter boundaries ("50MCells" -> "50 M Cells").</p>
+<h2 id="20260506---humanize_card_text_for_tts-problem-set-label-expansion"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260506---humanize_card_text_for_tts-problem-set-label-expansion"></a>2026.05.06 - humanize_card_text_for_tts (problem-set label expansion)</h2>
+<p>Added a regex-based pre-LLM transcript pass that expands abbreviated tokens which Fish Speech tokenizes as letter sequences and reads as garble. Two label patterns:</p>
+<ul>
+<li><strong>Short form</strong> (canonical, enforced by the card-gen prompt): <code>MC 13:</code> / <code>T/F 12:</code> → <code>Multiple choice 13:</code> / <code>True or false 12:</code>. Matching and Completion are already full words so they pass through unchanged.</li>
+<li><strong>Long form</strong> (defense-in-depth for LLM regressions to the canonical problem_id): <code>MC-CH1-13:</code> / <code>TF-CH1-12:</code> / <code>MAT-CH1-3:</code> / <code>CMP-CH2-9:</code> → expanded same as short form.</li>
+</ul>
+<p>Plus general scaffolding:</p>
+<ul>
+<li><code>Ch. 1</code> / <code>Chapter 1</code> / <code>CH3</code> (word-bounded) → <code>chapter 1</code> / <code>chapter 3</code> (leading zeros stripped via <code>int()</code> so <code>CH01</code> reads as <code>chapter 1</code>, not <code>chapter oh one</code>).</li>
+<li><code>Sec. 4</code> / <code>Section 4</code> / <code>SEC2</code> → <code>section 4</code> / <code>section 2</code>.</li>
+</ul>
+<p>Critical safety property: a negative lookbehind <code>(?&#x3C;![A-Za-z0-9_\-])</code> precedes every chapter/section pattern so identifier-like tokens (<code>MC-CH1-13</code>, <code>alcamo2010_CH01.problem.MC-CH1-13</code>) are NOT mangled. <code>\b</code> alone matches between <code>-</code> and <code>CH</code>, which would have corrupted tag strings.</p>
+<p><code>P</code> / <code>Pt.</code> (part) was deliberately excluded from the table — too many false positives in chemistry/biology body text where <code>P</code> is a single letter (phosphorus, probability).</p>
+<p>Wired into <code>swanki/audio/card.py:generate_card_transcript</code> between citation-prefix attachment and the LaTeX humanization step.</p>
+<h2 id="20260514---humanize_chapter_slug-for-theme-8-chapter-intro-humanization"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---humanize_chapter_slug-for-theme-8-chapter-intro-humanization"></a>2026.05.14 - humanize_chapter_slug for Theme 8 (chapter intro humanization)</h2>
+<p><code>humanize_citation_key</code> rendered chapter content_keys like <code>hammingArtDoingScience2020_03_history-of-computers-hardware</code> as "Hamming, Art Doing Science, 2020, 03, history of computers hardware" — the listener heard "zero three" and reported (Theme 8) that chapter intros should read "Chapter 3: history of computers hardware" instead.</p>
+<p><code>humanize_chapter_slug(citation_key) -> str | None</code> is the additive helper. Match: <code>^(?P&#x3C;base>[A-Za-z][A-Za-z0-9]+)_(?P&#x3C;num>\d{1,3})_(?P&#x3C;slug>[a-z][a-z0-9-]+)$</code>. Returns <code>f"Chapter {int(num)}: {slug.replace('-', ' ')}"</code> (drops leading zeros via <code>int()</code>) or <code>None</code> for non-chapter inputs so callers can fall back to <code>humanize_citation_key</code>. The <code>@</code> prefix is stripped to match the base helper's contract.</p>
+<p>Wired into <code>swanki/audio/_common.py:generate_bookend_audio</code>: when the citation<em>key matches the chapter pattern AND <code>audio_type == "lecture"</code>, the announcement template becomes <code>"Chapter 3: history of computers hardware. From Hamming, Art Doing Science, 2020. &#x3C;paper_title>."</code> instead of the prior <code>"Today's lecture is posted as: hammingArtDoingScience2020, 03, history of computers hardware."</code>. The "From <base>" segment is built by re-calling `humanize_citation_key(citation_key.split("</em>", 1)[0])` to humanize just the base. End-of-lecture announcement becomes "And with that we conclude Chapter 3: history of computers hardware."</p>
+<h2 id="20260514---parse_chapter_key--chapter_number_spoken-drives-new-bookend-format"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---parse_chapter_key--chapter_number_spoken-drives-new-bookend-format"></a>2026.05.14 - parse_chapter_key + chapter_number_spoken (drives new bookend format)</h2>
+<p>Two new helpers extracted from <code>humanize_chapter_slug</code> to support the rewritten lecture bookend format. The bookend now reads <code>"This lecture is posted as: &#x3C;base humanized>, &#x3C;chapter number spoken>, &#x3C;slug humanized>. Let's begin chapter &#x3C;N>, &#x3C;slug>."</code> (and the symmetric end form), per direct user spec — listener wanted the audio to read the citation key "exactly as written" with the chapter number rendered as <code>"o one"</code> for <code>01</code> rather than the prior <code>"Chapter 3: history of computers hardware. From Hamming, Art Doing Science, 2020."</code> form which dropped the leading zero.</p>
+<ul>
+<li><code>parse_chapter_key(citation_key) -> (base, num_str, slug_humanized) | None</code> — single source of truth for the <code>&#x3C;base>_&#x3C;NN>_&#x3C;slug></code> parse. Preserves the leading zero in <code>num_str</code> (returns <code>"03"</code> not <code>3</code>) so callers decide rendering: bookends render <code>"o three"</code>, the existing <code>Chapter 3:</code> form renders cardinal-int. <code>humanize_chapter_slug</code> is now implemented in terms of this.</li>
+<li><code>chapter_number_spoken(num_str) -> str</code> — renders chapter numbers per spoken convention. Single-digit with leading zero -> <code>"o N"</code> (matches how listeners read the slug aloud); plain int up to 20 -> cardinal word; above 20 -> digit-by-digit spelling.</li>
+</ul>
+<h2 id="20260517---strip-choice-label-parens-for-fish-speech"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260517---strip-choice-label-parens-for-fish-speech"></a>2026.05.17 - Strip choice-label parens for Fish Speech</h2>
+<p>Extended <code>humanize_card_text_for_tts</code> with one more line-anchored pattern: <code>(?m)^\(([a-z])\)\s+</code> -> <code>&#x3C;UPPERCASE>.</code>. Fish Speech tokenized <code>(a)</code> / <code>(b)</code> / <code>(c)</code> / <code>(d)</code> as phonetic glyphs (sounds like "pee a oh", or in some cards just "e"), and in worse failure modes the TTS skipped or duplicated choices entirely (e.g. MC 2 said "a milk" twice and skipped "b"). Stripping the parens and uppercasing the letter gives Fish Speech <code>A. milk</code> / <code>B. ham</code> etc., which reads as natural lettered list items with a period-induced pause.</p>
+<p>The line-anchor (<code>(?m)^</code>) is deliberate: inline back-references in body prose like "compare option (a) above" should stay readable as-is. New tests in <code>tests/test_card_text_humanizer.py::TestChoiceLabels</code> cover MC stems, Matching options, and the inline-preserve case.</p>
+<h2 id="20260518---choice-letter-pause-tag--inline-paren-strip"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260518---choice-letter-pause-tag--inline-paren-strip"></a>2026.05.18 - Choice-letter pause tag + inline-paren strip</h2>
+<p>Two follow-on fixes triggered by listening to the regen v5 audio:</p>
+<ul>
+<li><strong>Pause tag after choice letter.</strong> The bare <code>A. milk</code> / <code>B. ham</code> rendering ran the letter into the option text too fast. <code>humanize_card_text_for_tts</code> now takes a <code>provider</code> arg and injects a mid-chunk pause tag after the letter — <code>A. [short pause] milk</code> for fish, <code>A. &#x3C;break time="0.3s" /> milk</code> for elevenlabs. Mid-chunk pause tags are preserved by <code>append_chunk_pause</code> (which only strips chunk-boundary tags), so this is safe. Wired through by extending <code>generate_card_transcript(...)</code> with the same <code>provider</code> arg and reading <code>tts_kwargs.get("provider", "fish_speech")</code> at the <code>generate_card_audio</code> call site.</li>
+<li><strong>Inline prose parens -> commas.</strong> Image summaries appended to card audio contained patterns like <code>(a rod-shaped bacterium)</code> or <code>(German microbiologist)</code>, and Fish Speech literally spoke "open parenthesis" / "close parenthesis" instead of treating them as parenthetical asides. New <code>_INLINE_PAREN = r"\(([A-Za-z][^()]{1,})\)"</code> matches multi-char content starting with a letter; the substitution function additionally skips content containing <code>_</code> or <code>^</code> so math identifiers like <code>(x_1)</code> / <code>(W^T)</code> survive. Single-letter inline <code>(a)</code> and digit-leading <code>(2x+1)</code> are preserved by the regex shape itself.</li>
+</ul>
+<p>Tests added in <code>TestChoiceLabels::test_mc_choices_stripped_with_{fish_speech,elevenlabs}_pause</code> and a new <code>TestInlineParens</code> class covering image-summary, prose aside, math subscript/superscript, digit-leading, and single-letter cases.</p>
+<h2 id="20260519---shorthandexpansions-dict--parse_chapter_key-accepts-_ch"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260519---shorthandexpansions-dict--parse_chapter_key-accepts-_ch"></a>2026.05.19 - SHORTHAND<em>EXPANSIONS dict + parse_chapter_key accepts _CH<nn></nn></em></h2>
+<p>Two small additive changes closing the gap between <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">feedback_book_chapter_slug (Private)</a>
+(documented <code>&#x3C;citation>_CH##_&#x3C;slug></code> convention) and the code (which only
+accepted bare <code>_&#x3C;NN>_&#x3C;slug></code> for chapter keys).</p>
+<ul>
+<li><strong><code>SHORTHAND_EXPANSIONS</code></strong> — canonical dict mapping uppercase short tokens
+to their spoken expansions: <code>CH -> Chapter</code>, <code>SI -> Supplementary Information</code>, <code>S -> Section</code>, <code>SEC -> Section</code>, <code>PART -> Part</code>,
+<code>APP -> Appendix</code>. Placed next to <code>_LABEL_EXPANSION</code> so both lookups live
+in one place. Intentionally NOT routed through <code>humanize_citation_key</code> --
+the per-card scaffolding path (<code>MC-CH1-13:</code> -> prose expander) depends on
+<code>CH</code> surviving until <code>humanize_card_text_for_tts</code> runs, and the 8+ other
+callers expect literal-segment behavior. The dict is consumed by the
+bookend chapter branch in <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (<code>CH</code> -> "Chapter") and
+is the canonical lookup that the inert <code>_llm_guess_shorthand</code> stub will
+fall back to once wired.</li>
+<li><strong><code>_CHAPTER_KEY_PATTERN</code></strong> now matches both <code>&#x3C;base>_&#x3C;NN>_&#x3C;slug></code> and
+<code>&#x3C;base>_CH&#x3C;NN>_&#x3C;slug></code>. Non-capturing <code>(?:CH)?</code> keeps the <code>num</code>/<code>slug</code>
+groups identical, so <code>parse_chapter_key</code> returns the same
+<code>(base, num_str, slug)</code> tuple for both forms -- adopting the documented
+prefix is a no-op for the rest of the pipeline. The equivalence is
+pinned by <code>test_build_bookend_text_legacy_and_ch_prefix_keys_are_equivalent</code>
+in <a href="/Dendron-Template/notes/ndyydakbszf4csxvpkepy71">Test_audio_common</a>.</li>
+<li><strong><code>_llm_guess_shorthand(token) -> None</code></strong> stub for the user's
+2026-05-19 request: prepopulate the known cases in <code>SHORTHAND_EXPANSIONS</code>,
+fall back to a small LLM (Haiku / GPT-nano) for unknowns. Returns <code>None</code>
+today with a <code>TODO</code> comment; call sites can be wired now without
+depending on the LLM being live.</li>
+</ul>
+<p>No directory rename of the existing Hamming chapter content_keys -- the
+regex extension closes the convention gap without churning ~60 chunk mp3
+filenames + manifests. If/when content_keys are migrated to the CH prefix
+later, the equivalence test guards the transition.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

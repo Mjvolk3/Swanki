@@ -1,0 +1,87 @@
+<h1 id="summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#summary"></a>Summary</h1>
+<h2 id="20260310---document-summary-narration-with-ssml-pauses"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260310---document-summary-narration-with-ssml-pauses"></a>2026.03.10 - Document summary narration with SSML pauses</h2>
+<p>Extracted from monolithic audio module. Generates narration-style audio from document summaries with citation announcements, SSML <code>&#x3C;break></code> tags for pauses, and cleaned markdown transcripts saved alongside the audio.</p>
+<h2 id="20260312---migrate-from-openai-client-to-pydantic-ai-agents"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---migrate-from-openai-client-to-pydantic-ai-agents"></a>2026.03.12 - Migrate from OpenAI client to pydantic-ai agents</h2>
+<p>Replaced direct <code>OpenAI</code> client call with shared <code>text_agent</code> from <code>swanki.llm.agents</code>. Removed <code>openai_client</code> parameter from <code>generate_summary_audio</code> -- now accepts <code>model: str</code> in pydantic-ai format. Manual retry loop replaced by agent-level <code>retries=3</code>. Part of Step 5 (<a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>).</p>
+<h2 id="20260313---section-aware-assembly-bookends-acronym-injection"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260313---section-aware-assembly-bookends-acronym-injection"></a>2026.03.13 - Section-aware assembly, bookends, acronym injection</h2>
+<p>Replaced SSML <code>&#x3C;break time="1.0s"/></code> tags with <code>---SECTION_BREAK---</code> markers for real silence between summary points. Added START/END bookend announcements via <code>generate_bookend_audio</code>. Acronyms extracted from source text and injected into the LLM prompt for reliable first-use expansion.</p>
+<h2 id="20260315---summary-length-cap-anti-pause-prompt-flash-tts-ssml-pauses"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260315---summary-length-cap-anti-pause-prompt-flash-tts-ssml-pauses"></a>2026.03.15 - Summary length cap, anti-pause prompt, flash TTS, SSML pauses</h2>
+<p>Four changes to improve summary audio quality and reduce costs.</p>
+<ul>
+<li><strong>Length cap</strong>: Added "STRICT LENGTH LIMIT: Keep under 1200 words" instruction and reduced <code>max_tokens</code> from 1500 to 1200. Ensures summaries stay under 10 minutes.</li>
+<li><strong>Anti-pause/spelling prompt</strong>: Explicitly bans <code>[pause]</code>, <code>[Pause]</code>, <code>Pause.</code> and letter-by-letter spelling in the system prompt. Old summaries literally said these words aloud.</li>
+<li><strong>Flash TTS model</strong>: Now uses <code>eleven_flash_v2_5</code> (default) instead of <code>eleven_multilingual_v2</code> -- 0.5x credit cost.</li>
+<li><strong>SSML pauses</strong>: <code>add_tts_pauses()</code> inserts <code>&#x3C;break></code> tags at paragraph boundaries for natural pacing, replacing the old approach of writing pause instructions in the transcript.</li>
+</ul>
+<h2 id="20260403---fish-speech-tts_kwargs-passthrough-and-provider-aware-pauses"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260403---fish-speech-tts_kwargs-passthrough-and-provider-aware-pauses"></a>2026.04.03 - Fish Speech tts_kwargs passthrough and provider-aware pauses</h2>
+<p>Added <code>**tts_kwargs</code> parameter to <code>generate_summary_audio()</code> for Fish Speech provider support. All <code>text_to_speech()</code>, <code>generate_bookend_audio()</code>, and <code>add_tts_pauses()</code> calls now forward provider info. Pause insertion uses <code>[pause]</code>/<code>[short pause]</code> tags for Fish Speech instead of SSML <code>&#x3C;break></code>.</p>
+<ul>
+<li><strong>Proportional length cap</strong>: Summary word limit now scales with source length (20%, floor 200, cap 800) instead of fixed 1200 words. Prompt reinforces "shorter than lecture" constraint. Prevents summary from exceeding lecture length on short papers.</li>
+<li><strong>Paragraph-only chunking for Fish Speech</strong>: Switches to <code>chunk_text_paragraphs()</code> with 2000 char max when using Fish Speech. Section pauses increased to 3s.</li>
+</ul>
+<h2 id="20260415---parallel-chunk-dispatch-across-fish-speech-servers"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260415---parallel-chunk-dispatch-across-fish-speech-servers"></a>2026.04.15 - Parallel chunk dispatch across Fish Speech servers</h2>
+<p>Summary audio now flattens chunks across all sections into one job list and dispatches via <code>tts_chunks_parallel()</code> for Fish Speech, regrouping paths by section index afterwards. Mirrors lecture and reading so summary generation also benefits from multi-server parallelism.</p>
+<h2 id="20260416---summary-chunks-retained-in-summary_chunks-with-manifest"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260416---summary-chunks-retained-in-summary_chunks-with-manifest"></a>2026.04.16 - Summary chunks retained in <code>summary_chunks/</code> with manifest</h2>
+<p>Summary audio chunks now live under <code>summary_chunks/</code> and are kept after combination, paired with a <code>chunk_manifest.json</code> so individual chunks can be re-TTS'd and restitched via <code>restitch_from_chunks()</code>. Mirrors lecture and reading.</p>
+<ul>
+<li>Each chunk gets <code>append_chunk_pause(text, provider)</code> before TTS so direct concatenation (no crossfade) sounds seamless.</li>
+<li>Bookends are written into <code>summary_chunks/</code>, co-located with the chunks they bracket.</li>
+<li><code>combine_audio_with_section_pauses()</code> is invoked with <code>chunk_crossfade_ms=0</code> explicitly. The cleanup <code>unlink()</code> block is gone.</li>
+</ul>
+<h2 id="20260417---target-3-10-minute-audio-with-explicit-floorceiling-raise-max_tokens-for-reasoning-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260417---target-3-10-minute-audio-with-explicit-floorceiling-raise-max_tokens-for-reasoning-models"></a>2026.04.17 - Target 3-10 minute audio with explicit floor/ceiling; raise max_tokens for reasoning models</h2>
+<p>Previous summary cap was 200-800 words (aim 20% of source), which produced 1-5 minute narrations — too thin for the summary to stand on its own. Bumped target to <strong>500-1650 words</strong> (3-10 min at ~165 wpm with the 1.1x speed multiplier), with explicit floor and ceiling in the prompt. Also bumped <code>max_tokens</code> because gpt-5 reasoning models were exhausting the old budget before emitting any output.</p>
+<ul>
+<li><strong>Explicit floor and ceiling in prompt</strong>: "TARGET LENGTH: between {floor} and {ceiling} words (aim near {word_cap}). Below the floor feels thin; above the ceiling stops being a summary." Matches the symmetric bounds approach now used in <code>swanki.audio.lecture</code>.</li>
+<li><strong>Soft aim scales with source</strong>: <code>word_cap = clamp(source_words * 0.35, 500, 1650)</code> — longer source papers get a summary closer to the ceiling, shorter ones stay near the floor.</li>
+<li><strong><code>max_tokens = max(word_cap * 4, 4000)</code></strong>: Previous <code>max(word_cap * 2, 1000)</code> was causing <code>Model token limit (1776) exceeded before any response was generated</code> on gpt-5 reasoning models, which consume budget on hidden reasoning tokens. Bumped multiplier to 4x and floor to 4000.</li>
+<li><strong>Educational-context preamble</strong>: Prepended to the system prompt (same text as lecture/reading) to help safety filters clear on biosecurity-adjacent content.</li>
+<li><strong><code>model: str</code> required</strong>: No more hardcoded <code>gpt-5-mini</code> fallback — caller must pass the configured LLM.</li>
+</ul>
+<h2 id="20260422---constant-4-5-minute-target-drop-source-scaled-cap"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260422---constant-4-5-minute-target-drop-source-scaled-cap"></a>2026.04.22 - Constant 4-5 minute target; drop source-scaled cap</h2>
+<p>Evaluation on zvyagin + thornburg + bishop CH01/CH02 showed summaries varying from 2 min to 10 min depending on source length — the <code>source_words * 0.35</code> scaling was making long papers produce overlong summaries. User wants summaries to feel consistent: the summary is its own artifact, not a proportional excerpt.</p>
+<ul>
+<li><code>word_floor = 500</code>, <code>word_ceiling = 700</code>, <code>word_cap = 600</code> (constant, no scaling with source length). At the measured ~130 wpm for <a href="mailto:fish_speech@1.1x">fish_speech@1.1x</a> that's roughly 4-5 minutes regardless of paper size.</li>
+<li>Dropped the <code>source_words = len(summary_text.split())</code> variable and the <code>word_cap = clamp(source_words * 0.35, ...)</code> line.</li>
+<li>Prompt rule #9 updated to "This produces roughly 4-5 minutes of audio and should stay constant regardless of source length."</li>
+<li>Known gap: prompt is guidance only — the summary generator has no post-hoc word-count enforcement (unlike lecture's critique/refine loop). Observed summaries landed at ~800-1100 words / 6.6-7.7 min across the regen batch, over the 700 ceiling but at least consistent. Enforcement loop deferred; user to decide when to tighten.</li>
+</ul>
+<h2 id="20260514---mirror-lecturepy-audio-fixes-for-consistency-across-types"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---mirror-lecturepy-audio-fixes-for-consistency-across-types"></a>2026.05.14 - Mirror lecture.py audio fixes for consistency across types</h2>
+<p>The Hamming-PR fixes (chunker tightening, pre-TTS scrubbers, postprocessor knobs) only landed in <code>swanki/audio/lecture.py</code> initially. Listener correctly observed that the same fixes are generically valuable across reading / summary / card audio. Mirrored here:</p>
+<ul>
+<li><strong>Pre-TTS scrubber pipeline</strong> between <code>clean_markdown_for_tts</code> and <code>add_tts_pauses</code>: <code>strip_chapter_filename_slug</code> -> <code>expand_acronyms_for_tts</code> (fish only) -> <code>apply_pronunciation_overrides</code> -> <code>strip_forbidden_fish_tags</code> (fish only). Same order and gating as lecture.py. Driven by <code>tts_kwargs.get("preprocessor")</code> sub-tree from hydra.</li>
+<li><strong>YAML-driven chunking</strong>: <code>chunk_text_paragraphs(max_chars=...)</code> reads from <code>tts_kwargs.get("chunking", {}).get("max_chars", ...)</code>. Fish_speech*.yaml ships <code>max_chars=700</code> so summary chunks no longer exceed Fish's quality-decay threshold.</li>
+<li><strong>YAML-driven postprocessor knobs</strong>: <code>combine_audio_with_section_pauses</code> now receives <code>chunk_pause_ms</code>, <code>chunk_tail_trim_ms</code>, <code>chunk_crossfade_ms</code>, <code>gain_match_target_dbfs</code> from <code>tts_kwargs.get("postprocessor")</code>. Summary previously had NONE of these; now consistent with lecture for fish providers (700 / 250 / 50 / -25.0 defaults match the Apr-30 boundary-fix bundle).</li>
+</ul>
+<p>Defaults preserve prior behavior when sub-trees absent — no regression for elevenlabs callers.</p>
+<h2 id="20260529---wired-verbalize_bit_strings-into-the-scrubber-chain"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260529---wired-verbalize_bit_strings-into-the-scrubber-chain"></a>2026.05.29 - Wired <code>verbalize_bit_strings</code> into the scrubber chain</h2>
+<p>Added the provider-agnostic, default-on bit-string verbalizer step (binary
+codewords -> hyphenated digit-words) immediately after acronym expansion and
+before pronunciation overrides. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (2026.05.29) for
+the function, regex, gating, and rationale. Plan:
+<a href="/Dendron-Template/notes/rz2nv62o4zk4epm59yztqxm">29</a>.</p>
+<h2 id="20260530---forward--persist-asymmetric-bookend-pauses"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260530---forward--persist-asymmetric-bookend-pauses"></a>2026.05.30 - Forward + persist asymmetric bookend pauses</h2>
+<p>Reads <code>bookend_start/end/trailing_pause_ms</code> from <code>post_cfg</code> (fish defaults
+300/2000/1500; elevenlabs keeps the prior 500/500/0), forwards them to
+<code>combine_audio_with_section_pauses</code>, and records them in the manifest
+postprocessor so restitch reproduces them. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>
+(2026.05.30). Plan: <a href="/Dendron-Template/notes/ip5337u5e3jsdysuznzxl79">30</a>.</p>
+<h2 id="20260606---bit-string-scrubber-opt-in-add-scoped-codeword-rule"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---bit-string-scrubber-opt-in-add-scoped-codeword-rule"></a>2026.06.06 - Bit-string scrubber opt-in; add scoped codeword rule</h2>
+<p>Flipped the summary call-site <code>verbalize_bit_strings</code> default (<code>:159</code>) to <code>False</code> (opt-in).
+Summary previously had NO binary-codeword prompt rule at all (relied solely on the now-off
+scrubber), so added a scoped rule 10 to the hardcoded system prompt: digit-spell genuine
+codewords (<code>e.g. 0, 110, 1011</code>) but keep ordinary quantities like <code>10, 100, 1000</code> as
+numerals. Rationale + CH10 evidence in <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (same date) and
+<a href="/Dendron-Template/notes/ed7rb0xje9hn0j0vkio63nk">06</a>.</p>
+<h2 id="20261117---drop-chunks-with-nothing-to-speak"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261117---drop-chunks-with-nothing-to-speak"></a>2026.11.17 - Drop chunks with nothing to speak</h2>
+<p>After <code>append_chunk_pause</code>, a chunk that was only a pause tag is empty. S2-Pro
+hallucinated noise on it; Drama 3 rejects it with HTTP 400, which killed a
+one-hour run on its 72nd reading chunk. Jobs whose text is empty once bracket
+tags are stripped are now filtered out before TTS (<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+<li><a href="/Dendron-Template/notes/ctvyty0ac2uwuefo2r5qtf9">16</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

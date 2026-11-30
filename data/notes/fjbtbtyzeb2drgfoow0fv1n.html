@@ -1,0 +1,269 @@
+<h1 id="bookend-shorthand-dict--chapter-n-rendering"><a aria-hidden="true" class="anchor-heading icon-link" href="#bookend-shorthand-dict--chapter-n-rendering"></a>Bookend Shorthand Dict + "Chapter N" Rendering</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Bookend audio for chapter-form citation keys currently funnels the chapter
+number through <code>chapter_number_spoken</code>, which renders <code>"07"</code> as <code>"o seven"</code>
+so listeners hear <em>"Hamming, Art Doing Science, 2020, o seven, artificial
+intelligence two"</em>. The user wants the bookend to read <code>"Chapter 7"</code>
+instead: the leading zero is a filesystem-sort convenience, not a thing
+humans say aloud. The <code>chapter_number_spoken</code> helper has four other
+consumers locked to the legacy <code>"o N"</code> form (its own unit tests assert it)
+so we cannot rewrite it in place; the bookend branch must bypass it.</p>
+<p>Two adjacent gaps fall out of the same review pass. First, the canonical
+shorthand vocabulary used across the codebase (<code>CH</code>, <code>SI</code>, <code>S</code>/<code>SEC</code>,
+<code>PART</code>, <code>APP</code>) is implicit -- scattered as inline regex callbacks in
+<code>humanize_card_text_for_tts</code> -- with no single source of truth. We add a
+<code>SHORTHAND_EXPANSIONS</code> dict in <code>swanki/utils/formatting.py</code> as that
+canonical reference; only the <code>CH -> Chapter</code> entry is wired in this PR
+(into the bookend chapter branch), the rest land as documented expansions
+for future callers, especially the inert <code>_llm_guess_shorthand(token)</code>
+stub we also add. Second, <code>parse_chapter_key</code> only matches the legacy
+<code>_&#x3C;NN>_&#x3C;slug></code> form even though <code>feedback_book_chapter_slug.md</code> calls for
+accepting <code>_CH&#x3C;NN>_&#x3C;slug></code> going forward. Renaming 30 ABS-published mp3s
+and their parent dirs is disruptive; extending the regex to accept both
+forms with identical output is the cheap win.</p>
+<p>Why now: the 30 Hamming ch1-10 bookends already landed on AudiobookShelf
+at commit <code>7a686f7</code> with the simple frame (lecture / summary / reading x
+start / end). Pass-2 re-TTS will swap the <code>"o seven"</code> segment for
+<code>"Chapter 7"</code> in-place; everything else (non-bookend chunk mp3s,
+filenames, chunk-timeline structure) stays byte-identical so BookPlayer
+just refreshes the affected items. We sequence the regen after the PR
+merges so the embedded <code>_git_short_hash()</code> in the published zip metadata
+points at the canonical merged SHA on <code>origin/main</code> rather than a branch
+SHA that might shift under a rebase-merge.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+<ul>
+<li><code>swanki/utils/formatting.py</code> MODIFY -- add <code>SHORTHAND_EXPANSIONS</code> dict
+near <code>_LABEL_EXPANSION</code> at :461, extend <code>_CHAPTER_KEY_PATTERN</code> at :300
+to accept an optional <code>CH</code> prefix, add <code>_llm_guess_shorthand</code> stub.
+<code>parse_chapter_key</code> body at :305 stays untouched (the regex extension
+drives both forms). <code>chapter_number_spoken</code> at :337 and
+<code>humanize_chapter_slug_spoken</code> at :404 stay invariant.</li>
+<li><code>swanki/audio/_common.py</code> MODIFY -- <code>build_bookend_text</code> chapter branch
+at :1629-1647; replace the <code>num_spoken = chapter_number_spoken(num_str)</code>
+line at :1639 with the inline <code>f"Chapter {int(num_str)}"</code> rendering.
+Drop the <code>chapter_number_spoken</code> import at :1620 only if no other
+call survives in the file (see Gotchas).</li>
+<li><code>tests/test_audio_common.py</code> MODIFY -- <code>_CH_EXACT</code> at :620 flips wording;
+the 6 chapter-form bookend assertions at :623-652 update; the two
+roman-numeral cases at :655-676 update; add accept-both equivalence
+tests for <code>_NN_</code> vs <code>_CH&#x3C;NN>_</code> for lecture / summary / reading.</li>
+<li><code>tests/test_utils_formatting.py</code> MODIFY -- add <code>parse_chapter_key</code> tests
+for <code>_CH&#x3C;NN>_&#x3C;slug></code> form, <code>SHORTHAND_EXPANSIONS</code> shape tests,
+<code>_llm_guess_shorthand</code> returns-<code>None</code> test.</li>
+<li><code>scripts/regen_hamming_bookends_ch1_10.py</code> REFERENCE -- no code change;
+re-run post-merge from <code>main</code>. Idempotent: re-TTSes bookend mp3s
+in-place (filenames preserved), restitches (non-bookend chunks remain
+sha256-identical), <code>sync_to_zotero</code> uploads new versioned zip, then
+<code>abs_refresh</code> reflows the AudiobookShelf items.</li>
+<li><code>scripts/abs_refresh.sh</code> REFERENCE -- final ABS sweep; honor the
+<code>/tmp/abs-refresh.lock</code> flock to avoid silent contention with the
+hourly cron run.</li>
+<li><code>notes/swanki.utils.formatting.md</code> MODIFY -- append
+<code>## 2026.05.19 - SHORTHAND_EXPANSIONS + parse_chapter_key accepts _CH&#x3C;NN>_</code>
+dated section recording the regex extension, the dict's canonical role,
+and the deliberate scope (<code>humanize_citation_key</code> is NOT routed through
+it).</li>
+<li><code>notes/swanki.audio._common.md</code> MODIFY -- append
+<code>## 2026.05.19 - Bookend "Chapter N" rendering + SHORTHAND_EXPANSIONS</code>
+dated section explaining why the bookend branch bypasses
+<code>chapter_number_spoken</code>.</li>
+<li><code>notes/user.mjvolk3.swanki.tasks.weekly.2026.17.md</code> MODIFY -- flip the
+pending bullet linking this plan note to completed when <code>wt-implement</code>
+lands the change; add a one-sentence summary before the link per the
+weekly-notes convention.</li>
+</ul>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<p><strong>Bookend chapter number renders as <code>f"Chapter {int(num_str)}"</code>, bypassing
+<code>chapter_number_spoken</code>.</strong> Reason: the legacy <code>"o N"</code> form has four
+existing unit tests in <code>test_utils_formatting.py</code> locking it for other
+callers; rewriting the helper would silently change unrelated audio. The
+inline <code>int(num_str)</code> drops the leading zero (<code>"07" -> 7</code>) which is what
+Fish Speech reads naturally as <code>"seven"</code>. Add a code comment at the
+bookend call site spelling out the choice so a future reader does not
+funnel it back through the helper.</p>
+<p><strong><code>SHORTHAND_EXPANSIONS</code> is canonical reference + bookend wiring only.</strong>
+The dict (<code>CH -> Chapter</code>, <code>SI -> Supplementary Information</code>, <code>S</code> /
+<code>SEC -> Section</code>, <code>PART -> Part</code>, <code>APP -> Appendix</code>) lives near
+<code>_LABEL_EXPANSION</code> so the two label vocabularies sit side by side. The
+bookend branch reads the <code>CH</code> entry indirectly via the rendered string;
+we do NOT route <code>humanize_citation_key</code> through it. That function has
+8+ callers and the per-card prefix path
+(<code>"MC-CH1-13:"</code> -> <code>humanize_card_text_for_tts</code>'s <code>_CHAPTER_BARE.sub</code>)
+depends on the <code>CH</code> token surviving until the prose expander. The other
+dict entries are documented expansions for the <code>_llm_guess_shorthand</code>
+stub once it is wired, plus future callers who want a one-stop reference
+instead of inventing their own mappings.</p>
+<p><strong><code>_CHAPTER_KEY_PATTERN</code> gains a non-capturing <code>(?:CH)?</code> group.</strong> The
+single regex stays the source of truth and both forms produce the same
+<code>(base, num_str, slug)</code> tuple, so every downstream consumer of
+<code>parse_chapter_key</code> (<code>build_bookend_text</code>, <code>humanize_chapter_slug</code>, the
+restitch metadata path) accepts both forms with no further plumbing.
+This closes the convention gap from <code>feedback_book_chapter_slug.md</code>
+without touching the 30 published asset paths or the Hamming directory
+names. Single-pattern regex extension is preferred over an alternation
+branch so future captures (named groups, ordering) stay aligned.</p>
+<p><strong><code>_llm_guess_shorthand(token: str) -> str | None</code> is an intentional
+stub.</strong> Returns <code>None</code> today; docstring records the TODO with the user's
+<code>2026.05.19</code> request to wire a Haiku / GPT-nano fallback for unknown
+shorthand tokens. Stubbing it now means the dict and the fallback hook
+ship together as a coherent surface, and future PRs do not have to
+re-introduce the dict alongside the LLM call.</p>
+<p><strong>Regen runs post-merge from <code>main</code>.</strong> Rationale matches the generalized
+<code>feedback_zotero_sync_commit_hash</code> lesson: the embedded <code>_git_short_hash</code>
+in the published zip metadata should match what <code>origin/main</code> reports,
+not a branch SHA that might shift under a rebase-merge. The regen
+sequence is: land code + tests on a worktree branch, open PR, merge to
+main, <code>git checkout main &#x26;&#x26; git pull</code>, run
+<code>python scripts/regen_hamming_bookends_ch1_10.py</code>, then
+<code>scripts/abs_refresh.sh</code> (waiting on the flock).</p>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>The mechanical surface area is small. Add the dict, extend the regex by
+two characters, replace one line in the bookend branch, add a four-line
+stub, update the test assertions to match the new wording, append two
+dated dendron sections.</p>
+<p>In <code>swanki/utils/formatting.py</code>, place <code>SHORTHAND_EXPANSIONS</code> immediately
+after <code>_LABEL_EXPANSION</code> at :461 (the two are conceptually sibling
+vocabularies). Keys are uppercase tokens, values are the spoken /
+human-readable expansion. <code>_llm_guess_shorthand</code> lives next to it.
+Extend <code>_CHAPTER_KEY_PATTERN</code> at :300 to:</p>
+<pre class="language-python"><code class="language-python">_CHAPTER_KEY_PATTERN <span class="token operator">=</span> re<span class="token punctuation">.</span><span class="token builtin">compile</span><span class="token punctuation">(</span>
+    <span class="token string">r"^(?P&#x3C;base>[A-Za-z][A-Za-z0-9]+)_(?:CH)?(?P&#x3C;num>\d{1,3})_(?P&#x3C;slug>[a-z][a-z0-9-]+)$"</span>
+<span class="token punctuation">)</span>
+</code></pre>
+<p>In <code>swanki/audio/_common.py</code> at :1639, replace
+<code>num_spoken = chapter_number_spoken(num_str)  # e.g. "01" -> "o one"</code>
+with:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># context_key uses int(num_str) directly; do NOT funnel through</span>
+<span class="token comment"># chapter_number_spoken -- it returns "o seven" for legacy callers.</span>
+num_spoken <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"Chapter </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">int</span><span class="token punctuation">(</span>num_str<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string">"</span></span>
+</code></pre>
+<p>The rest of the chapter branch (<code>context_key</code> assembly, <code>spoken_type</code>
+mapping, start / end string templates) stays verbatim. The import of
+<code>chapter_number_spoken</code> at :1620 can drop if no other code path in this
+file calls it; verify with <code>rg "chapter_number_spoken" swanki/audio/_common.py</code>
+before removing.</p>
+<p>Test updates in <code>tests/test_audio_common.py</code>:
+the <code>_CH_EXACT</code> constant at :620 changes from
+<code>"Hamming, Art Doing Science, 2020, o three, history of computers hardware"</code>
+to <code>"Hamming, Art Doing Science, 2020, Chapter 3, history of computers hardware"</code>.
+The six bookend assertions at :623-652 then pick up the new wording via
+the constant. The roman-numeral cases at :655-676 update their inline
+strings from <code>"o seven, artificial intelligence two"</code> to
+<code>"Chapter 7, artificial intelligence two"</code> (and <code>"o eight"</code> ->
+<code>"Chapter 8"</code>). Add three new equivalence tests showing
+<code>build_bookend_text(legacy_key, ...) == build_bookend_text(ch_prefixed_key, ...)</code>
+for lecture / summary / reading.</p>
+<p>Test additions in <code>tests/test_utils_formatting.py</code>: a basic
+<code>parse_chapter_key("hammingArtDoingScience2020_CH03_history-of-computers-hardware")</code>
+returning <code>('hammingArtDoingScience2020', '03', 'history of computers hardware')</code>;
+an at-prefix variant (<code>"@..."</code>); an identical-to-legacy invariant test
+asserting both forms yield the same tuple. <code>SHORTHAND_EXPANSIONS</code> shape
+tests check the five expected keys map to the expected values.
+<code>_llm_guess_shorthand("WAT")</code> returns <code>None</code>.</p>
+<p>Dendron note updates record the rationale in the two affected module
+notes per the project's "decision history" convention. The weekly note
+gets the pending bullet flipped when the merge lands.</p>
+<p>Post-merge regen sequence on <code>main</code>:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token function">git</span> checkout main <span class="token operator">&#x26;&#x26;</span> <span class="token function">git</span> pull --ff-only origin main
+conda activate swanki
+python scripts/regen_hamming_bookends_ch1_10.py
+flock -w <span class="token number">300</span> <span class="token number">200</span> <span class="token operator">&#x3C;</span> /tmp/abs-refresh.lock <span class="token operator">||</span> <span class="token boolean">true</span>
+scripts/abs_refresh.sh
+</code></pre>
+<p>The regen script preflights Fish via <code>swanki.audio.surgical.fish_speech_healthy</code>
+and uses the <code>hamming-20260428T1135-science-vs-engineering</code> reference voice
+matching the original render so re-TTSed bookends do not voice-shift.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<p><strong>Equivalence invariant is non-negotiable.</strong> A test must assert
+<code>build_bookend_text(legacy_key, ...) == build_bookend_text(ch_prefixed_key, ...)</code>
+for at least one chapter per audio type. Without this, a future regex
+tweak (<code>(?:CH)?</code> -> <code>(?:CH_)?</code> or similar) silently desyncs the two paths
+and only manual listening would catch it.</p>
+<p><strong><code>SHORTHAND_EXPANSIONS</code> scope is bookend + stub only.</strong> Do not route
+<code>humanize_citation_key</code> through it; the per-card prefix path
+(<code>humanize_card_text_for_tts</code>'s <code>_CHAPTER_BARE</code> and <code>_SECTION_BARE</code>
+callbacks at :475-479) is the only other <code>CH</code> / <code>SEC</code> consumer and
+already uses inline <code>int(...)</code> rendering. A future cleanup PR could
+route those through the dict; that is explicitly out of scope here.</p>
+<p><strong><code>chapter_number_spoken</code> stays invariant.</strong> Four existing test cases at
+<code>tests/test_utils_formatting.py</code> lock the legacy <code>"o N"</code> form for the
+helper's other callers. The bookend branch bypasses it via the inline
+<code>int(num_str)</code> rendering. Code comment at the call site spells the
+choice out.</p>
+<p><strong>Commit-before-sync.</strong> The regen runs from <code>main</code> AFTER merge so the
+embedded <code>_git_short_hash()</code> in the published zip metadata is the
+canonical merged SHA. Running from the worktree pre-merge would leave
+the zip tagged with a branch SHA that may not match <code>origin/main</code> after
+a rebase-merge -- not a functional break, but it muddies provenance.</p>
+<p><strong><code>abs_refresh</code> flock contention.</strong> The hourly cron run holds
+<code>/tmp/abs-refresh.lock</code> while sweeping. Use <code>flock -w 300 200 &#x3C; /tmp/abs-refresh.lock</code>
+before invoking <code>scripts/abs_refresh.sh</code> manually so a concurrent run
+does not cause the manual call to exit silently.</p>
+<p><strong>Pre-existing test failures.</strong> <code>test_humanize_latex</code> and
+<code>test_generate_reading_audio_mocked</code> fail on <code>main</code> today; both are
+unrelated to this change. Exclude from judgment when running the suite.</p>
+<p><strong>Drop the <code>chapter_number_spoken</code> import only if no other call survives
+in <code>_common.py</code>.</strong> Quick <code>rg</code> check before deleting. If anything else
+still uses it (e.g. a chunk-naming helper), keep the import.</p>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p><strong>Unit (no Fish, no ABS).</strong> Run
+<code>pytest tests/test_audio_common.py tests/test_utils_formatting.py -x</code>:</p>
+<ul>
+<li>The six chapter-form bookend assertions for <code>_CH_KEY</code> pass with
+<code>"Chapter 3"</code> wording.</li>
+<li>The two roman-numeral cases for ch07 / ch08 pass with <code>"Chapter 7"</code>
+/ <code>"Chapter 8"</code> plus the trailing roman-numeral word still spelled
+via <code>humanize_chapter_slug_spoken</code>.</li>
+<li>Three new accept-both equivalence tests for lecture / summary / reading
+pass.</li>
+<li><code>parse_chapter_key</code> tests for <code>_CH&#x3C;NN>_&#x3C;slug></code> and the identical-to-legacy
+invariant pass.</li>
+<li><code>SHORTHAND_EXPANSIONS</code> shape test passes (five keys, expected values).</li>
+<li><code>_llm_guess_shorthand</code> stub returns-<code>None</code> test passes.</li>
+<li>Existing <code>chapter_number_spoken</code> and <code>humanize_chapter_slug_spoken</code>
+tests stay green (invariants).</li>
+</ul>
+<p><strong>Full suite.</strong> <code>pytest -x</code> green except the two documented pre-existing
+failures (<code>test_humanize_latex</code>, <code>test_generate_reading_audio_mocked</code>).</p>
+<p><strong>Lint and types.</strong> <code>ruff check swanki/utils/formatting.py swanki/audio/_common.py tests/</code>
+plus <code>mypy swanki/utils/formatting.py swanki/audio/_common.py</code> per the
+project's lint and type-checking strategies.</p>
+<p><strong>Post-merge regen pass-2.</strong> 30 mp3s re-stitched (10 chapters x 3 audio
+types). Only the bookend mp3s + the final stitched per-type mp3 + the
+<code>chunk_timeline.json</code> sidecar change; non-bookend chunk mp3s stay
+sha256-identical (assert via <code>sha256sum</code> against a snapshot of the
+pass-1 chunks dir). Zotero sync prints 30+ uploads at the new merged
+main hash. <code>abs_refresh</code> logs <code>"boundaries shifted"</code> for Lecture /
+Reading / Summary item <code>updatedAt</code> bumps and the chapters count stays
+10 across all three audio types.</p>
+<p><strong>Manual listen on BookPlayer (pull-to-refresh).</strong> ch07 lecture START
+reads <em>"This lecture is posted as Hamming, Art Doing Science, 2020,
+Chapter 7, artificial intelligence two. Let's Begin."</em>; ch08 summary
+END reads <em>"This concludes the summary. It is posted as Hamming, Art
+Doing Science, 2020, Chapter 8, artificial intelligence three."</em></p>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li><code>SHORTHAND_EXPANSIONS</code> is canonical reference; only the <code>CH -> Chapter</code>
+entry is consumed by the bookend branch in this PR. <code>SI</code>, <code>S</code> / <code>SEC</code>,
+<code>PART</code>, <code>APP</code> land as documented expansions for future callers --
+especially <code>_llm_guess_shorthand</code> once wired. The inline regex
+callbacks <code>_CHAPTER_BARE</code> and <code>_SECTION_BARE</code> in
+<code>humanize_card_text_for_tts</code> keep the per-card prose path on <code>int(...)</code>
+rendering; a future cleanup could route them through the dict and is
+explicitly out of scope here. Assumption: documented expansions are
+not dead weight given the imminent stub-wiring follow-up.</li>
+<li><code>_llm_guess_shorthand</code> is intentionally inert. Wiring a Haiku /
+GPT-nano fallback for unknown shorthand tokens is a separate follow-up;
+the TODO comment cites the user's <code>2026.05.19</code> request verbatim.</li>
+<li>The concurrent solution-manual worktree is assumed not to touch
+Hamming dirs / manifests during the regen. True today: solution-manual
+is a different paper batch, ABS items differ, Zotero rate limits are
+the only theoretical contention and have been fine in prior pass-1
+regens. If a future batch overlaps, gate the regen on the other
+worktree's job completion.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

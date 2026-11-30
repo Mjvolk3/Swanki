@@ -1,0 +1,231 @@
+<h1 id="29"><a aria-hidden="true" class="anchor-heading icon-link" href="#29"></a>29</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Hamming-chapter audio (citation key <code>hammingArtDoingScience2020</code>) is built around coding theory: error-correcting codes, parity, and codewords expressed as bare binary strings ("11", "0110", "1011010"). The TTS path has no rule for isolated binary tokens, so Fish/ElevenLabs read them as cardinal numbers: "11" becomes "eleven", "0110" becomes "one hundred ten", "1011010" becomes a seven-digit number. This destroys the per-digit codeword semantics that the lecture is explaining — a listener cannot follow a Hamming-distance argument when the codewords are read as base-ten integers. Annotation review of the existing Hamming audio found 8 of 21 lecture chunks and 18 of 43 reading chunks in chapter 10 (the coding-theory chapter) corrupted this way; chapters 1-9 have only scattered surgical issues.</p>
+<p>The fix is a deterministic pre-TTS scrubber that rewrites isolated binary tokens into hyphenated digit-words ("110" -> "one-one-zero"), which every TTS engine reads cleanly digit-by-digit. It must be pipeline-wide and default-on so no existing or future paper silently mis-reads bit strings, with a length cap (32) so genuinely long numeric IDs are left alone.</p>
+<p>Two deliverables:</p>
+<ol>
+<li><strong>Verbalizer code</strong> (executed in the worktree): new pure-text function <code>verbalize_bit_strings</code> in <code>swanki/audio/_common.py</code>, wired into the four audio-module scrubber chains AFTER acronym expansion and BEFORE pronunciation overrides, a config mirror in <code>fish_speech.yaml</code>, prompt addenda in <code>default.yaml</code> (lecture) and <code>reading.py</code> (reading), and tests in <code>tests/test_audio_common.py</code>.</li>
+<li><strong>Hamming annotation runbook</strong> (executed from <code>main</code> AFTER the verbalizer merges): a documented plan of action — NOT code in this worktree — to extract/triage orange annotations for chapters 1-10, apply surgical edits to ch1-9 via the <code>audio-fix-from-annotations</code> skill, and do a full audio regen of ch10 (which depends on the verbalizer being present) with the ABS bookmark clear-and-remark step.</li>
+</ol>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/audio/_common.py</code></td><td>MODIFY</td><td>Home of <code>verbalize_bit_strings</code> (~after L429, next to <code>apply_pronunciation_overrides</code>)</td><td>provisional — active scrubber module</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>MODIFY</td><td>Insert verbalizer in scrubber chain at ~L855 (after acronym, before pronunciations)</td><td>in-flux — scrubber chain live since 2026.05.14</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>MODIFY</td><td>Insert verbalizer at ~L338; add reading prompt addendum in hardcoded system prompt (~L243)</td><td>provisional — mirrors lecture + holds hardcoded reading prompt</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>MODIFY</td><td>Insert verbalizer at ~L156 (after acronym, before pronunciations)</td><td>provisional — mirrors lecture</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>MODIFY</td><td>Insert verbalizer in <code>_preprocess_for_tts</code> at ~L63 (after acronym, before pronunciations)</td><td>stable — <code>_preprocess_for_tts</code> feeds 5 TTS sites</td></tr><tr><td><code>swanki/conf/models/fish_speech.yaml</code></td><td>MODIFY</td><td>Add <code>verbalize_bit_strings: true</code> + <code>bit_strings_max_len: 32</code> under <code>preprocessor:</code> (~L31)</td><td>stable — has <code>preprocessor:</code> block</td></tr><tr><td><code>swanki/conf/prompts/default.yaml</code></td><td>MODIFY</td><td>Lecture prompt addendum inside <code>lecture_system</code> (block ends ~L384)</td><td>stable</td></tr><tr><td><code>tests/test_audio_common.py</code></td><td>MODIFY</td><td>Verbalizer unit tests, mirroring acronym/pronunciation patterns</td><td>stable</td></tr><tr><td><code>notes/swanki.audio._common.md</code></td><td>MODIFY</td><td>Dated rationale section for the new function</td><td>provisional — dendron decision log</td></tr><tr><td><code>.claude/skills/audio-fix-from-annotations/SKILL.md</code></td><td>REFERENCE</td><td>Runbook tooling for ch1-9 surgical edits</td><td>reference only</td></tr><tr><td><code>.claude/skills/zotero-annotations/SKILL.md</code></td><td>REFERENCE</td><td>Extract orange annotations by citation key + color</td><td>reference only</td></tr><tr><td><code>scripts/abs_clear_bookmarks.py</code></td><td>REFERENCE</td><td>Clear ABS bookmarks before ch10 full regen</td><td>reference only</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Function lives in <code>_common.py</code> with the same shape as the existing scrubbers.</strong> <code>verbalize_bit_strings(text, max_len=32) -> str</code> sits next to <code>expand_acronyms_for_tts</code> (~L377) and <code>apply_pronunciation_overrides</code> (~L410): a module-level compiled regex, a pure-text body, fail-fast (no try/except), a Google-style docstring. <em>Why:</em> consistency with the existing scrubber API makes the four wiring sites uniform and the tests trivially parallel to the acronym tests.</p>
+</li>
+<li>
+<p><strong>Placement: AFTER acronym expansion, BEFORE pronunciation overrides</strong> (follows the user's request). <em>Why:</em> the passes are functionally orthogonal — <code>expand_acronyms_for_tts</code> only matches <code>[A-Z]{2,6}</code> uppercase letter runs and never touches digits, so the verbalizer cannot collide with it in either order. Placing the verbalizer before pronunciations preserves the documented "overrides win last" invariant (<code>apply_pronunciation_overrides</code> docstring, L415-417): a per-paper override is still the final word on any token. <strong>Rejected:</strong> placing before acronym expansion — no functional benefit, and it visually breaks the established "acronym then overrides" reading order.</p>
+</li>
+<li>
+<p><strong>Gated on the TOGGLE ONLY, provider-agnostic — NOT gated on <code>is_fish_for_prep</code>.</strong> Read <code>prep_cfg.get("verbalize_bit_strings", True)</code> and <code>prep_cfg.get("bit_strings_max_len", 32)</code>. <em>Why:</em> binary-token-as-cardinal is wrong on every engine, not just Fish — the precedent is <code>apply_pronunciation_overrides</code>, which is already provider-agnostic. The default of <code>True</code> (not <code>False</code>) is what makes "pipeline-wide default-on" truthful: the ElevenLabs <code>default.yaml</code> has NO <code>preprocessor:</code> block, so <code>prep_cfg</code> is <code>{}</code> there and only a <code>True</code> default fires the pass. The <code>fish_speech.yaml</code> keys are an explicit, documentable mirror of the defaults, not the activation gate. <strong>Rejected:</strong> fish-only gating (<code>is_fish and ...</code>) — would leave ElevenLabs papers mis-reading bit strings and contradicts "pipeline-wide".</p>
+</li>
+<li>
+<p><strong>Regex: lookaround-bounded runs of <code>[01]</code> of length 2..max_len, mapped to hyphen-joined digit-words.</strong> Pattern <code>(?&#x3C;![A-Za-z0-9_.,/:-])[01]{2,N}(?![A-Za-z0-9_.,/:-])</code> with <code>N = max_len</code>. <em>Why each piece:</em> the min length 2 leaves bare single "0"/"1" untouched (they read fine as words and appear constantly in prose); the exclusion sets on both sides (letters, digits, <code>_ . , / : -</code>) protect decimals (<code>1.5</code>, <code>0.01</code>), thousands-commas (<code>1,000</code>), years and integers containing a non-binary digit (<code>2020</code> contains "2", never matches), identifiers (<code>v01</code>, <code>chunk0</code>, <code>H110N</code>), paths/times (<code>a/01</code>, <code>10:01</code>); the hyphen in the exclusion set is what makes the substitution <strong>idempotent</strong> — the emitted "one-one-zero" cannot re-match because every digit-word now abuts a hyphen. Bare "00"/"11"/"01" (length >= 2) DO expand by design — that is exactly the codeword case. <strong>Rejected:</strong> matching any digit run (would mangle every number); word-boundary <code>\b</code> only (would still fire inside <code>1.5</code> and re-match its own output).</p>
+</li>
+<li>
+<p><strong><code>SECTION_BREAK_MARKER</code> needs NO masking.</strong> The acronym pass masks <code>---SECTION_BREAK---</code> (L401-407) because "BREAK" is a 5-letter run it would letter-spell. The verbalizer only matches <code>[01]</code> runs; the marker is uppercase letters + hyphens with no binary run of length >= 2, so the lookaround exclusion already protects it. <em>Why this matters:</em> replicating the mask/restore dance here would be dead code — explicitly omit it.</p>
+</li>
+<li>
+<p><strong>Prompt addenda are belt-and-suspenders, added as generic TTS guidance.</strong> The deterministic verbalizer is the real guarantee; the prompt nudge reduces the chance the LLM emits a verbalize-unfriendly form (e.g. spacing out digits oddly) upstream. The lecture system prompt lives in <code>default.yaml</code> (<code>lecture_system</code>, L230-384) — addendum goes there. The reading system prompt is HARDCODED in <code>reading.py</code> (~L201-249), NOT in YAML — addendum goes into that string (~after L243). Summary and card transcripts get no prompt addendum (the verbalizer covers them; their prompts are elsewhere and the LLM rarely emits bare bit strings into them). <em>See Open Questions</em> re: the request's "reading addendum in default.yaml" wording.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<h3 id="part-a--verbalizer-code-worktree-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#part-a--verbalizer-code-worktree-implementation"></a>Part A — Verbalizer code (worktree implementation)</h3>
+<p><strong>The function.</strong> Add to <code>swanki/audio/_common.py</code> after <code>apply_pronunciation_overrides</code> (~L429). Module-level constants then the function:</p>
+<pre class="language-python"><code class="language-python">_BIT_WORDS <span class="token operator">=</span> <span class="token punctuation">{</span><span class="token string">"0"</span><span class="token punctuation">:</span> <span class="token string">"zero"</span><span class="token punctuation">,</span> <span class="token string">"1"</span><span class="token punctuation">:</span> <span class="token string">"one"</span><span class="token punctuation">}</span>
+
+<span class="token keyword">def</span> <span class="token function">verbalize_bit_strings</span><span class="token punctuation">(</span>text<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span> max_len<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">32</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Rewrite isolated binary tokens as hyphenated digit-words for TTS.
+    ...
+    "110" -> "one-one-zero" so a TTS engine reads codewords digit-by-digit
+    instead of as the cardinal "one hundred ten".
+    """</span>
+</code></pre>
+<p>The substitution callback maps each matched run <code>m.group(0)</code> to <code>"-".join(_BIT_WORDS[c] for c in run)</code>. The pattern embeds <code>max_len</code>, so it can't be a fixed module constant — compile it inside the function (see Gotcha 3).</p>
+<p>Idempotency and safety follow from Decision 4's regex; verify both in tests, do not add runtime guards.</p>
+<p><strong>The four wirings.</strong> Each site already reads <code>prep_cfg</code> defensively (<code>_prep_raw = tts_kwargs.get("preprocessor"); prep_cfg = _prep_raw if isinstance(_prep_raw, dict) else {}</code>). Insert the verbalizer step immediately after the acronym block and before the <code>pronunciations</code> block, in all four:</p>
+<ul>
+<li><code>lecture.py</code> ~L852-853 (between <code>expand_acronyms_for_tts</code> and <code>pronunciations = ...</code>)</li>
+<li><code>reading.py</code> ~L338-339</li>
+<li><code>summary.py</code> ~L156-157</li>
+<li><code>card.py</code> <code>_preprocess_for_tts</code> ~L63-64</li>
+</ul>
+<p>The inserted block in each (operating on the local var — <code>cleaned</code> in lecture/reading/summary, <code>out</code> in card):</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">if</span> prep_cfg<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"verbalize_bit_strings"</span><span class="token punctuation">,</span> <span class="token boolean">True</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    cleaned <span class="token operator">=</span> verbalize_bit_strings<span class="token punctuation">(</span>
+        cleaned<span class="token punctuation">,</span> max_len<span class="token operator">=</span><span class="token builtin">int</span><span class="token punctuation">(</span>prep_cfg<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"bit_strings_max_len"</span><span class="token punctuation">,</span> <span class="token number">32</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+<p>Note: NOT gated on <code>is_fish_for_prep</code> (Decision 3). Add <code>verbalize_bit_strings</code> to each module's import from <code>._common</code> (the import lists already pull <code>expand_acronyms_for_tts</code>, <code>apply_pronunciation_overrides</code>, etc.). Update the order-rationale comment at each site to name the new step ("acronym -> verbalize bit strings -> pronunciation overrides -> ...").</p>
+<p><strong>Config mirror.</strong> In <code>swanki/conf/models/fish_speech.yaml</code>, under <code>preprocessor:</code> (after <code>acronym_allowlist</code>, ~L31), add with explanatory comments:</p>
+<pre class="language-yaml"><code class="language-yaml">      <span class="token comment"># Rewrite isolated binary tokens ("110") as digit-words ("one-one-zero")</span>
+      <span class="token comment"># so TTS reads codewords digit-by-digit, not as cardinals ("one hundred</span>
+      <span class="token comment"># ten"). Provider-agnostic; default-on pipeline-wide. Cap skips long IDs.</span>
+      <span class="token key atrule">verbalize_bit_strings</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+      <span class="token key atrule">bit_strings_max_len</span><span class="token punctuation">:</span> <span class="token number">32</span>
+</code></pre>
+<p>These are an explicit mirror of the in-code defaults, NOT the activation gate (Decision 3).</p>
+<p><strong>Prompt addenda.</strong> In <code>default.yaml</code> <code>lecture_system</code> block, add a short rule (e.g. as a new numbered item alongside the NO LATEX / NO CITATIONS rules) instructing: when reading binary codewords or bit strings, read each digit separately ("one, one, zero"), never as a single number. In <code>reading.py</code>'s hardcoded <code>system_prompt</code> string (~after rule 8, L243), add one sentence with the same instruction. Keep both generic — beneficial for any document, not Hamming-specific.</p>
+<p><strong>Tests</strong> in <code>tests/test_audio_common.py</code>, mirroring the <code>expand_acronyms_for_tts</code> test block. Import <code>verbalize_bit_strings</code>. Cover: basic expansion ("110" -> "one-one-zero", "11" -> "one-one", "0110" -> "zero-one-one-zero"); min-length 2 (bare "0"/"1" untouched); idempotency (running twice == running once); decimals/commas/years protected ("1.5", "0.01", "1,000", "2020", "v01", "chunk0" unchanged); <code>max_len</code> cap (a 33-char binary run with default cap left alone, expanded when within cap); mixed sentence with codewords and prose; <code>SECTION_BREAK_MARKER</code> survives untouched. Use plain <code>assert</code>, no fixtures needed.</p>
+<p><strong>Notes.</strong> Append a dated section to <code>notes/swanki.audio._common.md</code> recording the function, the regex rationale, and the placement/gating decisions (this is the codebase's decision log per CLAUDE.md).</p>
+<h3 id="part-b--hamming-comment-runbook-post-merge-from-main"><a aria-hidden="true" class="anchor-heading icon-link" href="#part-b--hamming-comment-runbook-post-merge-from-main"></a>Part B — Hamming comment runbook (post-merge, from <code>main</code>)</h3>
+<p>Documented plan of action to execute AFTER the verbalizer PR merges; the worktree PR ships ONLY Part A. The real comments are <strong>13 ABS Lecture bookmarks</strong> (<code>citation_key = hammingArtDoingScience2020</code>, item <code>3d4a9ce9-...</code>), created 2026-05-24 to 05-26 against the 2026-05-19 audio currently on ABS — NOT Zotero orange annotations. (Round 1: 45 bookmarks Apr 27 - May 20 were addressed by the 05-19 regen and archived in <code>notes/swanki.audio.hamming-bookmarks-archive.2026.05.21.md</code>; these 13 are Round 2, all unaddressed.) Fetch them with <code>scripts/abs_bookmarks.py</code> (the <code>note</code> field is the comment; <code>time</code> lags the issue by minutes, so map to chapter via the lecture-concat boundaries and content-match the chunk).</p>
+<p><strong>Decision: ch10 = full regen; everything else = surgical.</strong> The ch10 "100"-as-cardinal spam is pervasive (verbalizer fixes it wholesale) AND the ch10 notes ask for structural/conceptual changes a transcript regen handles — chunk surgery can't. The other chapters' comments are localized.</p>
+<ol>
+<li>
+<p><strong>Land Part A first.</strong> Merge the verbalizer PR. Ch10 regen depends on the verbalizer being active or it reproduces the bug.</p>
+</li>
+<li>
+<p><strong>Chapter 10 — full audio regen (lecture + reading + summary + cards)</strong> against <code>main</code>, gilahyper defaults (<code>audio=all anki=default models=fish_speech</code>, <code>confirm_before_generation=false</code>). This regen carries THREE coupled fixes, not just the verbalizer:</p>
+<ul>
+<li><strong>Codewords</strong> (118.7m "111 repeated", 125.2m + 126.8m "100 spamming over 100 times"): the verbalizer renders <code>100</code>->"one-zero-zero", <code>111</code>->"one-one-one".</li>
+<li><strong>"zero" -> "Jairo" Fish mispronunciation</strong> (120.0m): the verbalizer EMITS many "zero" tokens, so this quirk is amplified, not fixed, by Part A. Add a per-paper pronunciation override (phonetic respelling of "zero") under <code>preprocessor.pronunciations</code> in <code>fish_speech_hamming.yaml</code> BEFORE regenerating. This is the one Part-A-adjacent code change Part B introduces.</li>
+<li><strong>Conceptual strength / prosody</strong> (128.0m "examples confusing, want concept points stronger", 127.4m question up-tone on "exact symbols I utter"): regenerate the ch10 lecture transcript and lean on the critic/refine pass to land a stronger conceptual takeaway after each worked example.</li>
+</ul>
+<p>Full regen produces new chunk timings, so ABS bookmarks do NOT auto-migrate: run <code>scripts/abs_clear_bookmarks.py</code> for the ch10 item, then re-mark by hand after the new audio lands. Do NOT build a timestamp-migration tool.</p>
+</li>
+<li>
+<p><strong>All other chapters — surgical edits via <code>audio-fix-from-annotations</code></strong> (maps a bookmark to its exact chunk via the chunk_timeline, re-TTS's only that chunk, restitches, republishes after one review gate; does NOT touch ABS bookmarks). One chapter at a time, review, proceed:</p>
+<ul>
+<li>ch3 (29.1m) "light as a human dimension" — surgical transcript edit + re-TTS of that chunk.</li>
+<li>ch5 (62.7m) Jack Kane anecdotes split/disorganized — surgical transcript edit (or accept if it mirrors the source).</li>
+<li>ch9 (104.0m) "dimensional space" jammed together — surgical re-TTS (spacing).</li>
+<li>ch9 (112.3m) theory-vs-practice example needs more depth — surgical transcript edit + re-TTS.</li>
+<li><strong>Bookend pause/gap cluster</strong> (53.6m larger pause after "this concludes the lecture"; 65.6m ~2s gap on bookend back-end for the autoplay break; 75.9m small gap before the bookend): these are NOT per-chunk re-TTS — they are a bookend/stitch pause-config change that applies to ALL lectures. Adjust the bookend trailing/leading pause in the postprocessor/stitch config and re-stitch the affected chapter boundaries (no re-TTS). Track as its own small task, not a per-chapter surgical edit.</li>
+</ul>
+</li>
+<li>
+<p><strong>Verify</strong> by spot-listening the ch10 codeword chunks (confirm digit-by-digit + no "Jairo") and each surgically-edited chunk. Tag the Zotero parent item with the fox emoji on successful re-upload.</p>
+</li>
+</ol>
+<p>Record this runbook in a dated dendron note (e.g. <code>notes/swanki.audio.hamming-comments-runbook.2026.05.29.md</code>) so it is executable from <code>main</code> independently of the worktree.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong><code>humanize_latex</code> runs before the preprocessor pipeline</strong> (cards: after humanize_latex; lecture/reading: after transcript generation). Math already expanded to words is plain prose by the time the verbalizer sees it, and the regex won't re-touch it — the idempotency boundary protects it. <em>Sidestep:</em> no special handling; just confirm a test with a math-expanded sentence is unchanged.</p>
+</li>
+<li>
+<p><strong><code>default.yaml</code> (ElevenLabs) has no <code>preprocessor:</code> block.</strong> If the verbalizer defaulted to <code>False</code> it would never fire for ElevenLabs. <em>Sidestep:</em> default <code>True</code> in every <code>.get("verbalize_bit_strings", True)</code> call (Decision 3) — this is the entire reason the default is <code>True</code>, not a stylistic choice.</p>
+</li>
+<li>
+<p><strong>Per-call <code>re.compile</code> with a variable <code>max_len</code>.</strong> Because the pattern embeds <code>max_len</code>, you cannot compile a single module constant unless you fix <code>max_len</code>. <em>Sidestep:</em> compile inside the function (the <code>re</code> module caches recent patterns and these are tiny) or cache by <code>max_len</code> in a dict — do NOT hardcode 32 into a module constant, since callers may override the cap via config.</p>
+</li>
+<li>
+<p><strong>Idempotency depends on the hyphen being in the lookaround exclusion set.</strong> Drop the hyphen and "one-one-zero" re-matches the trailing "...zero" boundary oddly and a second pass corrupts output. <em>Sidestep:</em> keep <code>-</code> in BOTH lookbehind and lookahead exclusion sets; assert idempotency in tests.</p>
+</li>
+<li>
+<p><strong>Default-on flips behavior for ALL existing callers/papers.</strong> Every already-generated paper that re-runs audio will now verbalize bit strings. This is intended ("pipeline-wide default-on") but means any paper containing legitimate bare binary-looking tokens of length 2-31 (rare: e.g. a deliberately-written "10" meaning the number ten and NOT a codeword) will read as "one-zero". <em>Sidestep:</em> the cap and the digit-must-be-binary constraint already minimize this; if a specific paper needs it off, set <code>verbalize_bit_strings: false</code> in its <code>fish_speech_&#x3C;paper>.yaml</code>. Note this in the PR description.</p>
+</li>
+<li>
+<p><strong>Comment drift at the four wiring sites.</strong> Each site has a multi-line order-rationale comment naming the pass sequence. <em>Sidestep:</em> update all four comments to include the verbalize step, or the next reader will think the chain skips it.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p>Run from the worktree with the conda env (<code>~/miniconda3/envs/swanki</code>):</p>
+<ol>
+<li><strong>Unit tests:</strong> <code>pytest tests/test_audio_common.py -q</code> — all green, including the new verbalizer cases.</li>
+<li><strong>Lint:</strong> <code>ruff check</code> on the five changed <code>.py</code> files (<code>_common.py</code>, <code>lecture.py</code>, <code>reading.py</code>, <code>summary.py</code>, <code>card.py</code>) — clean.</li>
+<li><strong>Types:</strong> <code>mypy</code> on the same five files — clean (the function is <code>str -> str</code> with an <code>int</code> kwarg; no new typing surface).</li>
+<li><strong>Import check:</strong> <code>python -c "from swanki.audio._common import verbalize_bit_strings; print(verbalize_bit_strings('the codeword 1011010 has parity 11'))"</code> — confirm output reads <code>one-zero-one-one-zero-one-zero</code> and <code>one-one</code>.</li>
+<li><strong>Dry-run on the real transcript:</strong> locate the ch10 lecture cleaned transcript (<code>*_transcript_cleaned_markdown.md</code> under the Hamming ch10 output dir in <code>SWANKI_DATA</code>), pipe it through <code>verbalize_bit_strings</code>, and eyeball a diff (<code>difflib</code>/<code>git diff --no-index</code>): every changed line should be a bit-string -> digit-words rewrite, with NO decimals, years, or identifiers touched. This is the load-bearing real-data check before relying on it for the ch10 regen.</li>
+<li><strong>Config sanity:</strong> confirm Hydra still composes with the new <code>fish_speech.yaml</code> keys — a quick <code>swanki ... --cfg job</code> (or the existing config-load test) shows <code>verbalize_bit_strings: true</code> and <code>bit_strings_max_len: 32</code> present and the rest of the tree intact.</li>
+</ol>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li><strong>Reading prompt location deviation.</strong> The request says "reading addendum in default.yaml", but the reading system prompt is HARDCODED in <code>reading.py</code> (~L201-249), not in any YAML file (<code>default.yaml</code> has only <code>lecture_system</code>, no <code>reading_system</code>). The plan resolves this by editing the hardcoded string in <code>reading.py</code>. Flagging so the user is aware the reading addendum landed in <code>reading.py</code>, not <code>default.yaml</code> — the lecture addendum did go to <code>default.yaml</code> as requested.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/eec275051e774ac494ab386">Card</a></li>
+<li><a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li><a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li><a href="/Dendron-Template/notes/3efb827648a14ff3aac6e6a">Summary</a></li>
+<li><a href="/Dendron-Template/notes/hamming-comments-runbook-20260529">Hamming Comment Runbook (Round 2, 2026-05-29)</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

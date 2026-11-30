@@ -1,0 +1,453 @@
+<h1 id="audio-chunk-retention-and-pause-based-transitions"><a aria-hidden="true" class="anchor-heading icon-link" href="#audio-chunk-retention-and-pause-based-transitions"></a>Audio Chunk Retention and Pause-Based Transitions</h1>
+<p>Plan: Audio Chunk Retention and Pause-Based Transitions</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Listening to Bishop Deep Learning CH01 lecture audio reveals two problems:</p>
+<ol>
+<li>
+<p><strong>Abrupt voice shifts between TTS chunks.</strong> Each chunk is synthesized independently by Fish Speech. When chunks are joined with 200ms crossfade (<code>combine_audio_with_section_pauses</code> line 712), the overlap clips sentence endings and the timbre mismatch is audible -- an uncanny valley effect. Fish Speech already supports <code>[pause]</code>, <code>[short pause]</code>, and <code>[long pause]</code> inline tags that generate natural pauses as part of the audio. The <code>add_tts_pauses()</code> function already inserts these at paragraph boundaries. If we concatenate chunks directly (0 crossfade) instead of overlapping, the generated pauses handle spacing natively.</p>
+</li>
+<li>
+<p><strong>Intermediate chunk files are deleted.</strong> After combining, all chunk <code>.mp3</code> files are immediately unlinked (lecture.py:744-750, reading.py:230-236, summary.py:216-222, card.py:455-479). This means any quality issue requires full regeneration of all chunks + TTS. Keeping chunks enables surgical regeneration: re-TTS one bad chunk, restitch from the manifest, done.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<h3 id="three-changes-one-principle-let-fish-speech-handle-pacing-keep-the-evidence"><a aria-hidden="true" class="anchor-heading icon-link" href="#three-changes-one-principle-let-fish-speech-handle-pacing-keep-the-evidence"></a>Three changes, one principle: let Fish Speech handle pacing, keep the evidence.</h3>
+<p><strong>1. Direct concatenation instead of crossfade.</strong>
+Change <code>chunk_crossfade_ms</code> default from 200 to 0 in <code>combine_audio_with_section_pauses()</code>. Change <code>crossfade_ms</code> default from 200 to 0 in <code>combine_audio()</code>. This applies to both Fish Speech and ElevenLabs -- ElevenLabs uses SSML <code>&#x3C;break></code> tags which serve the same role. The <code>[pause]</code> tags (Fish Speech) and <code>&#x3C;break></code> tags (ElevenLabs) already exist in the text from <code>add_tts_pauses()</code>, so the generated audio already contains natural pauses at its boundaries.</p>
+<p><strong>2. Append <code>[long pause]</code> to each chunk before TTS.</strong>
+After chunking but before TTS dispatch, append <code>[long pause]</code> (Fish Speech) or <code>&#x3C;break time="1.0s" /></code> (ElevenLabs) to the end of each chunk's text. This ensures every chunk's audio ends with a generous pause, making direct concatenation seamless. This is provider-aware but trivial: one line per module in the TTS dispatch loop.</p>
+<p><strong>3. Keep chunks in subdirectories with a manifest.</strong>
+Instead of deleting chunk files, move them to a <code>{type}_chunks/</code> subdirectory (e.g., <code>lecture_chunks/</code>, <code>reading_chunks/</code>, <code>summary_chunks/</code>, <code>complementary_chunks/</code>). Write a JSON manifest alongside them that maps chunk index to section, text, and file path. This enables:</p>
+<ul>
+<li>Re-running TTS on a single chunk</li>
+<li>Restitching from existing chunks without any TTS</li>
+<li>Debugging which chunk sounds wrong</li>
+</ul>
+<p>A new <code>restitch_from_chunks()</code> function reads the manifest and reassembles the final audio, enabling the surgical workflow.</p>
+<h2 id="file-specifications"><a aria-hidden="true" class="anchor-heading icon-link" href="#file-specifications"></a>File Specifications</h2>
+<h3 id="swankiaudio_commonpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudio_commonpy-modify"></a><code>swanki/audio/_common.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Contains <code>combine_audio()</code> (line 487) and <code>combine_audio_with_section_pauses()</code> (line 674) with crossfade defaults of 200ms. Contains <code>add_tts_pauses()</code> (line 50) which inserts <code>[pause]</code>/<code>[short pause]</code> for Fish Speech.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li>
+<p><strong>Change <code>combine_audio()</code> crossfade default</strong> (line 490): <code>crossfade_ms: int = 200</code> -> <code>crossfade_ms: int = 0</code></p>
+</li>
+<li>
+<p><strong>Change <code>combine_audio_with_section_pauses()</code> crossfade default</strong> (line 678): <code>chunk_crossfade_ms: int = 200</code> -> <code>chunk_crossfade_ms: int = 0</code></p>
+</li>
+<li>
+<p><strong>Add <code>append_chunk_pause()</code> helper function</strong> after <code>add_tts_pauses()</code>:</p>
+</li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">append_chunk_pause</span><span class="token punctuation">(</span>text<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span> provider<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> <span class="token string">"elevenlabs"</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Append a pause tag to the end of a TTS chunk.
+
+    Ensures each chunk's audio ends with a natural pause so that
+    direct concatenation of chunks sounds seamless.
+
+    Args:
+        text: Chunk text to append pause to.
+        provider: TTS provider name.
+
+    Returns:
+        Text with trailing pause tag appended.
+    """</span>
+    text <span class="token operator">=</span> text<span class="token punctuation">.</span>rstrip<span class="token punctuation">(</span><span class="token punctuation">)</span>
+    <span class="token keyword">if</span> provider <span class="token operator">==</span> <span class="token string">"fish_speech"</span><span class="token punctuation">:</span>
+        <span class="token keyword">if</span> <span class="token keyword">not</span> text<span class="token punctuation">.</span>endswith<span class="token punctuation">(</span><span class="token string">"[long pause]"</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            text <span class="token operator">+=</span> <span class="token string">" [long pause]"</span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        <span class="token keyword">if</span> <span class="token keyword">not</span> text<span class="token punctuation">.</span>endswith<span class="token punctuation">(</span><span class="token string">"/>"</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+            text <span class="token operator">+=</span> <span class="token string">' &#x3C;break time="1.0s" />'</span>
+    <span class="token keyword">return</span> text
+</code></pre>
+<ol start="4">
+<li><strong>Add <code>write_chunk_manifest()</code> function:</strong></li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">write_chunk_manifest</span><span class="token punctuation">(</span>
+    chunks_dir<span class="token punctuation">:</span> Path<span class="token punctuation">,</span>
+    audio_type<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span>
+    output_file<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span>
+    chunks<span class="token punctuation">:</span> <span class="token builtin">list</span><span class="token punctuation">[</span><span class="token builtin">dict</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+    bookend_start<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">|</span> <span class="token boolean">None</span> <span class="token operator">=</span> <span class="token boolean">None</span><span class="token punctuation">,</span>
+    bookend_end<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">|</span> <span class="token boolean">None</span> <span class="token operator">=</span> <span class="token boolean">None</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> Path<span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Write a chunk manifest JSON for surgical regeneration.
+
+    Args:
+        chunks_dir: Directory containing chunk files.
+        audio_type: One of "lecture", "reading", "summary", "card".
+        output_file: Filename of the combined output.
+        chunks: List of dicts with keys: index, section, text, file.
+        bookend_start: Filename of start bookend, if any.
+        bookend_end: Filename of end bookend, if any.
+
+    Returns:
+        Path to the written manifest file.
+    """</span>
+    manifest <span class="token operator">=</span> <span class="token punctuation">{</span>
+        <span class="token string">"audio_type"</span><span class="token punctuation">:</span> audio_type<span class="token punctuation">,</span>
+        <span class="token string">"output_file"</span><span class="token punctuation">:</span> output_file<span class="token punctuation">,</span>
+        <span class="token string">"bookend_start"</span><span class="token punctuation">:</span> bookend_start<span class="token punctuation">,</span>
+        <span class="token string">"bookend_end"</span><span class="token punctuation">:</span> bookend_end<span class="token punctuation">,</span>
+        <span class="token string">"chunks"</span><span class="token punctuation">:</span> chunks<span class="token punctuation">,</span>
+    <span class="token punctuation">}</span>
+    manifest_path <span class="token operator">=</span> chunks_dir <span class="token operator">/</span> <span class="token string">"chunk_manifest.json"</span>
+    manifest_path<span class="token punctuation">.</span>write_text<span class="token punctuation">(</span>json<span class="token punctuation">.</span>dumps<span class="token punctuation">(</span>manifest<span class="token punctuation">,</span> indent<span class="token operator">=</span><span class="token number">2</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    logger<span class="token punctuation">.</span>info<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Wrote chunk manifest: </span><span class="token interpolation"><span class="token punctuation">{</span>manifest_path<span class="token punctuation">}</span></span><span class="token string"> (</span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">len</span><span class="token punctuation">(</span>chunks<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> chunks)"</span></span><span class="token punctuation">)</span>
+    <span class="token keyword">return</span> manifest_path
+</code></pre>
+<ol start="5">
+<li><strong>Add <code>restitch_from_chunks()</code> function:</strong></li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">restitch_from_chunks</span><span class="token punctuation">(</span>
+    manifest_path<span class="token punctuation">:</span> Path<span class="token punctuation">,</span>
+    output_path<span class="token punctuation">:</span> Path<span class="token punctuation">,</span>
+    section_pause_ms<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">2000</span><span class="token punctuation">,</span>
+    bookend_pause_ms<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">500</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Reassemble final audio from chunk files using a manifest.
+
+    Reads the chunk manifest JSON, loads each chunk file, and
+    combines them with section pauses. Used for surgical
+    regeneration: re-TTS one chunk, then restitch.
+
+    Args:
+        manifest_path: Path to chunk_manifest.json.
+        output_path: Path for the reassembled output MP3.
+        section_pause_ms: Silence between sections.
+        bookend_pause_ms: Silence after start / before end bookend.
+    """</span>
+    manifest <span class="token operator">=</span> json<span class="token punctuation">.</span>loads<span class="token punctuation">(</span>manifest_path<span class="token punctuation">.</span>read_text<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    chunks_dir <span class="token operator">=</span> manifest_path<span class="token punctuation">.</span>parent
+
+    <span class="token comment"># Group chunks by section</span>
+    sections<span class="token punctuation">:</span> <span class="token builtin">dict</span><span class="token punctuation">[</span><span class="token builtin">int</span><span class="token punctuation">,</span> <span class="token builtin">list</span><span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token punctuation">{</span><span class="token punctuation">}</span>
+    <span class="token keyword">for</span> chunk <span class="token keyword">in</span> manifest<span class="token punctuation">[</span><span class="token string">"chunks"</span><span class="token punctuation">]</span><span class="token punctuation">:</span>
+        sec <span class="token operator">=</span> chunk<span class="token punctuation">[</span><span class="token string">"section"</span><span class="token punctuation">]</span>
+        <span class="token keyword">if</span> sec <span class="token keyword">not</span> <span class="token keyword">in</span> sections<span class="token punctuation">:</span>
+            sections<span class="token punctuation">[</span>sec<span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        chunk_path <span class="token operator">=</span> chunks_dir <span class="token operator">/</span> chunk<span class="token punctuation">[</span><span class="token string">"file"</span><span class="token punctuation">]</span>
+        <span class="token keyword">assert</span> chunk_path<span class="token punctuation">.</span>exists<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token string-interpolation"><span class="token string">f"Chunk file missing: </span><span class="token interpolation"><span class="token punctuation">{</span>chunk_path<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+        sections<span class="token punctuation">[</span>sec<span class="token punctuation">]</span><span class="token punctuation">.</span>append<span class="token punctuation">(</span>chunk_path<span class="token punctuation">)</span>
+
+    section_lists <span class="token operator">=</span> <span class="token punctuation">[</span>sections<span class="token punctuation">[</span>k<span class="token punctuation">]</span> <span class="token keyword">for</span> k <span class="token keyword">in</span> <span class="token builtin">sorted</span><span class="token punctuation">(</span>sections<span class="token punctuation">.</span>keys<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">]</span>
+
+    bookend_start <span class="token operator">=</span> <span class="token boolean">None</span>
+    bookend_end <span class="token operator">=</span> <span class="token boolean">None</span>
+    <span class="token keyword">if</span> manifest<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"bookend_start"</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        bookend_start <span class="token operator">=</span> chunks_dir <span class="token operator">/</span> manifest<span class="token punctuation">[</span><span class="token string">"bookend_start"</span><span class="token punctuation">]</span>
+    <span class="token keyword">if</span> manifest<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"bookend_end"</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        bookend_end <span class="token operator">=</span> chunks_dir <span class="token operator">/</span> manifest<span class="token punctuation">[</span><span class="token string">"bookend_end"</span><span class="token punctuation">]</span>
+
+    combine_audio_with_section_pauses<span class="token punctuation">(</span>
+        section_lists<span class="token punctuation">,</span>
+        output_path<span class="token punctuation">,</span>
+        section_pause_ms<span class="token operator">=</span>section_pause_ms<span class="token punctuation">,</span>
+        chunk_crossfade_ms<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span>
+        bookend_start<span class="token operator">=</span>bookend_start<span class="token punctuation">,</span>
+        bookend_end<span class="token operator">=</span>bookend_end<span class="token punctuation">,</span>
+        bookend_pause_ms<span class="token operator">=</span>bookend_pause_ms<span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+    logger<span class="token punctuation">.</span>info<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Restitched audio from </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">sum</span><span class="token punctuation">(</span><span class="token builtin">len</span><span class="token punctuation">(</span>s<span class="token punctuation">)</span> <span class="token keyword">for</span> s <span class="token keyword">in</span> section_lists<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> chunks -> </span><span class="token interpolation"><span class="token punctuation">{</span>output_path<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+</code></pre>
+<ol start="6">
+<li><strong>Add <code>import json</code></strong> at top of file (not currently imported).</li>
+</ol>
+<h3 id="swankiaudiolecturepy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudiolecturepy-modify"></a><code>swanki/audio/lecture.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Chunks created at lines 705-713, parallel TTS at 715-727, combine at 735-741, cleanup at 744-750.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li><strong>Append pause to each chunk before TTS</strong> (after line 713, before TTS dispatch):</li>
+</ol>
+<pre class="language-python"><code class="language-python">    <span class="token comment"># Append trailing pause to each chunk for clean concatenation</span>
+    provider <span class="token operator">=</span> <span class="token builtin">str</span><span class="token punctuation">(</span>tts_kwargs<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"provider"</span><span class="token punctuation">,</span> <span class="token string">"elevenlabs"</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    all_jobs <span class="token operator">=</span> <span class="token punctuation">[</span>
+        <span class="token punctuation">(</span>sec_idx<span class="token punctuation">,</span> append_chunk_pause<span class="token punctuation">(</span>text<span class="token punctuation">,</span> provider<span class="token punctuation">)</span><span class="token punctuation">,</span> chunk_path<span class="token punctuation">)</span>
+        <span class="token keyword">for</span> sec_idx<span class="token punctuation">,</span> text<span class="token punctuation">,</span> chunk_path <span class="token keyword">in</span> all_jobs
+    <span class="token punctuation">]</span>
+</code></pre>
+<p>Add import: <code>from ._common import append_chunk_pause</code></p>
+<ol start="2">
+<li><strong>Move chunks to subdirectory</strong> -- change chunk path generation (line 711):</li>
+</ol>
+<pre class="language-python"><code class="language-python">    chunks_dir <span class="token operator">=</span> output_path<span class="token punctuation">.</span>parent <span class="token operator">/</span> <span class="token string">"lecture_chunks"</span>
+    chunks_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>parents<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+    <span class="token comment"># ...</span>
+    chunk_path <span class="token operator">=</span> chunks_dir <span class="token operator">/</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>prefix<span class="token punctuation">}</span></span><span class="token string">_chunk</span><span class="token interpolation"><span class="token punctuation">{</span>chunk_counter<span class="token punctuation">}</span></span><span class="token string">.mp3"</span></span>
+</code></pre>
+<ol start="3">
+<li><strong>Move bookend files to chunks_dir</strong> -- update <code>generate_bookend_audio</code> calls (around lines 655-670) to write bookends into <code>chunks_dir</code>:</li>
+</ol>
+<pre class="language-python"><code class="language-python">    bookend_start <span class="token operator">=</span> generate_bookend_audio<span class="token punctuation">(</span>
+        citation_key<span class="token punctuation">,</span> <span class="token string">"lecture"</span><span class="token punctuation">,</span> <span class="token string">"start"</span><span class="token punctuation">,</span> chunks_dir<span class="token punctuation">,</span>  <span class="token comment"># was output_path.parent</span>
+        elevenlabs_api_key<span class="token punctuation">,</span> voice_id<span class="token punctuation">,</span> speed<span class="token punctuation">,</span> paper_title<span class="token operator">=</span>paper_title<span class="token punctuation">,</span> <span class="token operator">**</span>tts_kwargs<span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+<ol start="4">
+<li><strong>Write chunk manifest and keep files</strong> -- replace cleanup block (lines 744-750) with:</li>
+</ol>
+<pre class="language-python"><code class="language-python">    <span class="token comment"># Write chunk manifest for surgical regeneration</span>
+    chunk_entries <span class="token operator">=</span> <span class="token punctuation">[</span>
+        <span class="token punctuation">{</span><span class="token string">"index"</span><span class="token punctuation">:</span> i<span class="token punctuation">,</span> <span class="token string">"section"</span><span class="token punctuation">:</span> sec_idx<span class="token punctuation">,</span> <span class="token string">"text"</span><span class="token punctuation">:</span> text<span class="token punctuation">,</span> <span class="token string">"file"</span><span class="token punctuation">:</span> Path<span class="token punctuation">(</span>chunk_path<span class="token punctuation">)</span><span class="token punctuation">.</span>name<span class="token punctuation">}</span>
+        <span class="token keyword">for</span> i<span class="token punctuation">,</span> <span class="token punctuation">(</span>sec_idx<span class="token punctuation">,</span> text<span class="token punctuation">,</span> chunk_path<span class="token punctuation">)</span> <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>all_jobs<span class="token punctuation">)</span>
+    <span class="token punctuation">]</span>
+    write_chunk_manifest<span class="token punctuation">(</span>
+        chunks_dir<span class="token punctuation">,</span> <span class="token string">"lecture"</span><span class="token punctuation">,</span> output_path<span class="token punctuation">.</span>name<span class="token punctuation">,</span> chunk_entries<span class="token punctuation">,</span>
+        bookend_start<span class="token operator">=</span>bookend_start<span class="token punctuation">.</span>name <span class="token keyword">if</span> bookend_start <span class="token keyword">else</span> <span class="token boolean">None</span><span class="token punctuation">,</span>
+        bookend_end<span class="token operator">=</span>bookend_end<span class="token punctuation">.</span>name <span class="token keyword">if</span> bookend_end <span class="token keyword">else</span> <span class="token boolean">None</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+    <span class="token comment"># Chunk files are intentionally kept for surgical regeneration</span>
+</code></pre>
+<ol start="5">
+<li><strong>Update combine call</strong> (line 735) to pass <code>chunk_crossfade_ms=0</code> explicitly (belt-and-suspenders with the default change):</li>
+</ol>
+<pre class="language-python"><code class="language-python">    combine_audio_with_section_pauses<span class="token punctuation">(</span>
+        all_section_chunks<span class="token punctuation">,</span>
+        output_path<span class="token punctuation">,</span>
+        section_pause_ms<span class="token operator">=</span>lecture_pause<span class="token punctuation">,</span>
+        chunk_crossfade_ms<span class="token operator">=</span><span class="token number">0</span><span class="token punctuation">,</span>
+        bookend_start<span class="token operator">=</span>bookend_start<span class="token punctuation">,</span>
+        bookend_end<span class="token operator">=</span>bookend_end<span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+<h3 id="swankiaudioreadingpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudioreadingpy-modify"></a><code>swanki/audio/reading.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Same pattern as lecture. Chunks at 196-206, TTS at 208-214, combine at 221-227, cleanup at 230-236.</p>
+<p><strong>Changes:</strong> Mirror lecture.py changes:</p>
+<ol>
+<li><strong>Append pause</strong> to each chunk text before TTS dispatch (after line 206).</li>
+<li><strong>Chunks subdirectory</strong>: change chunk path to <code>output_path.parent / "reading_chunks" / f"{prefix}_chunk{chunk_counter}.mp3"</code>.</li>
+<li><strong>Bookends to chunks_dir</strong>: update <code>generate_bookend_audio</code> calls (around lines 163-183) to write into <code>reading_chunks/</code>.</li>
+<li><strong>Replace cleanup with manifest write</strong> (lines 230-236).</li>
+<li><strong>Pass <code>chunk_crossfade_ms=0</code></strong> to <code>combine_audio_with_section_pauses</code>.</li>
+<li><strong>Add imports</strong>: <code>append_chunk_pause</code>, <code>write_chunk_manifest</code> from <code>._common</code>.</li>
+</ol>
+<h3 id="swankiaudiosummarypy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudiosummarypy-modify"></a><code>swanki/audio/summary.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Same pattern. Chunks at 179-189, TTS at 193-199, combine at 207-213, cleanup at 216-222.</p>
+<p><strong>Changes:</strong> Mirror lecture.py changes:</p>
+<ol>
+<li><strong>Append pause</strong> to each chunk text before TTS dispatch (after line 189).</li>
+<li><strong>Chunks subdirectory</strong>: <code>output_path.parent / "summary_chunks" / ...</code>.</li>
+<li><strong>Bookends to chunks_dir</strong>: update <code>generate_bookend_audio</code> calls (around lines 140-160).</li>
+<li><strong>Replace cleanup with manifest write</strong> (lines 216-222).</li>
+<li><strong>Pass <code>chunk_crossfade_ms=0</code></strong> to <code>combine_audio_with_section_pauses</code>.</li>
+<li><strong>Add imports</strong>: <code>append_chunk_pause</code>, <code>write_chunk_manifest</code> from <code>._common</code>.</li>
+</ol>
+<h3 id="swankiaudiocardpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudiocardpy-modify"></a><code>swanki/audio/card.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Uses <code>combine_audio()</code> (not section-aware). Front chunks at lines 441-457, back chunks at 463-479. Cleanup at 455-457 and 479.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li><strong>Append pause</strong> to each chunk text before TTS (before lines 449 and 473):</li>
+</ol>
+<pre class="language-python"><code class="language-python">    <span class="token keyword">from</span> <span class="token punctuation">.</span>_common <span class="token keyword">import</span> append_chunk_pause
+    provider <span class="token operator">=</span> <span class="token builtin">str</span><span class="token punctuation">(</span>tts_kwargs<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"provider"</span><span class="token punctuation">,</span> <span class="token string">"elevenlabs"</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+    <span class="token comment"># In the front chunk loop:</span>
+    chunk <span class="token operator">=</span> append_chunk_pause<span class="token punctuation">(</span>chunk<span class="token punctuation">,</span> provider<span class="token punctuation">)</span>
+    <span class="token comment"># In the back chunk loop:</span>
+    chunk <span class="token operator">=</span> append_chunk_pause<span class="token punctuation">(</span>chunk<span class="token punctuation">,</span> provider<span class="token punctuation">)</span>
+</code></pre>
+<ol start="2">
+<li><strong>Chunks subdirectory</strong>: change chunk paths to write into <code>audio_dir / "card_chunks"</code>:</li>
+</ol>
+<pre class="language-python"><code class="language-python">    chunks_subdir <span class="token operator">=</span> audio_dir <span class="token operator">/</span> <span class="token string">"card_chunks"</span>
+    chunks_subdir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>parents<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+    chunk_path <span class="token operator">=</span> chunks_subdir <span class="token operator">/</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>prefix<span class="token punctuation">}</span></span><span class="token string">_</span><span class="token interpolation"><span class="token punctuation">{</span>card_index<span class="token punctuation">}</span></span><span class="token string">_front_chunk</span><span class="token interpolation"><span class="token punctuation">{</span>i<span class="token punctuation">}</span></span><span class="token string">.mp3"</span></span>
+</code></pre>
+<ol start="3">
+<li>
+<p><strong>Pass <code>crossfade_ms=0</code></strong> to <code>combine_audio()</code> calls at lines 453 and 477.</p>
+</li>
+<li>
+<p><strong>Remove <code>.unlink()</code> calls</strong> at lines 455-457 and 479. Keep chunk files.</p>
+</li>
+<li>
+<p><strong>Write card chunk manifest</strong> -- after generating both sides, write manifest to <code>card_chunks/</code>:</p>
+</li>
+</ol>
+<pre class="language-python"><code class="language-python">    <span class="token comment"># Write chunk manifest per card for surgical regeneration</span>
+    card_chunk_entries <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+    <span class="token comment"># ... build entries from front_chunks and back_chunks ...</span>
+    write_chunk_manifest<span class="token punctuation">(</span>
+        chunks_subdir<span class="token punctuation">,</span> <span class="token string">"card"</span><span class="token punctuation">,</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>front_filename<span class="token punctuation">}</span></span><span class="token string">+</span><span class="token interpolation"><span class="token punctuation">{</span>back_filename<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">,</span>
+        card_chunk_entries<span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+<p>Note: Card chunk manifest is simpler -- no sections, no bookends. Each card has its own set of front/back chunks. A single manifest per card or one manifest for all cards in the directory. One manifest for the whole directory is simpler: append entries per card, keyed by card_id.</p>
+<p><strong>Revised approach for card manifest:</strong> Instead of per-card manifests, write one <code>card_chunks/chunk_manifest.json</code> for all cards, with each entry keyed by card_id and side (front/back). This matches how <code>generate_audio()</code> in pipeline.py processes all cards together.</p>
+<h3 id="swankiaudio__init__py-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudio__init__py-modify"></a><code>swanki/audio/__init__.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Re-exports the four <code>generate_*_audio</code> functions.</p>
+<p><strong>Changes:</strong> Add re-export for <code>restitch_from_chunks</code>:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> <span class="token punctuation">.</span>_common <span class="token keyword">import</span> restitch_from_chunks
+
+__all__ <span class="token operator">=</span> <span class="token punctuation">[</span>
+    <span class="token string">"generate_card_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_lecture_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_reading_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"generate_summary_audio"</span><span class="token punctuation">,</span>
+    <span class="token string">"restitch_from_chunks"</span><span class="token punctuation">,</span>
+<span class="token punctuation">]</span>
+</code></pre>
+<h3 id="teststest_audio_commonpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_audio_commonpy-modify"></a><code>tests/test_audio_common.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Tests <code>combine_audio</code> and <code>combine_audio_with_section_pauses</code> but not crossfade values, <code>add_tts_pauses</code>, or chunk manifests.</p>
+<p><strong>Changes:</strong> Add test cases:</p>
+<ul>
+<li><code>test_combine_audio_zero_crossfade</code> -- verify <code>combine_audio(crossfade_ms=0)</code> produces concatenation (output duration = sum of inputs, no overlap)</li>
+<li><code>test_combine_sections_zero_crossfade</code> -- same for <code>combine_audio_with_section_pauses(chunk_crossfade_ms=0)</code></li>
+<li><code>test_append_chunk_pause_fish_speech</code> -- verify <code>append_chunk_pause("Hello.", "fish_speech")</code> returns <code>"Hello. [long pause]"</code></li>
+<li><code>test_append_chunk_pause_elevenlabs</code> -- verify SSML break tag appended</li>
+<li><code>test_append_chunk_pause_idempotent</code> -- verify no double-append if already has pause</li>
+<li><code>test_write_chunk_manifest</code> -- verify JSON structure and file creation</li>
+<li><code>test_restitch_from_chunks</code> -- create chunk files, write manifest, restitch, verify output exists and has correct duration</li>
+</ul>
+<h2 id="edge-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#edge-cases"></a>Edge Cases</h2>
+<ol>
+<li>
+<p><strong>Chunk text already ends with <code>[pause]</code> or <code>[long pause]</code>.</strong> The <code>append_chunk_pause()</code> function checks for existing trailing tags to avoid doubling. Only appends if not already present.</p>
+</li>
+<li>
+<p><strong>Single chunk per section (no stitching needed).</strong> <code>combine_audio_with_section_pauses</code> handles this -- a section with one chunk just gets that chunk's audio directly. The manifest still records it for completeness.</p>
+</li>
+<li>
+<p><strong>Card chunks with citation audio.</strong> Citation audio is prepended as the first chunk but is NOT a TTS-generated chunk -- it should not get a <code>[long pause]</code> appended. The citation audio file is already generated separately. In the manifest, mark it with <code>"type": "citation"</code> vs <code>"type": "tts"</code>.</p>
+</li>
+<li>
+<p><strong>ElevenLabs provider.</strong> The <code>&#x3C;break time="1.0s" /></code> SSML tag is appended instead of <code>[long pause]</code>. The crossfade change to 0 applies to both providers. ElevenLabs already generates breaks from SSML tags in <code>add_tts_pauses()</code>.</p>
+</li>
+<li>
+<p><strong>Disk space from retained chunks.</strong> A 30-minute lecture with 2000-char chunks generates roughly 30-50 chunk files at ~200KB each = ~10MB. Negligible compared to the final combined audio (~30MB). No cleanup needed.</p>
+</li>
+<li>
+<p><strong>Re-running the pipeline on the same paper.</strong> The pipeline already auto-increments output directories (<code>_0</code>, <code>_1</code>, etc.). Chunk subdirectories are inside these, so no collision.</p>
+</li>
+<li>
+<p><strong><code>restitch_from_chunks()</code> with missing chunk files.</strong> Assert that each chunk file exists before assembly. Fail fast with a clear error naming the missing file.</p>
+</li>
+<li>
+<p><strong>Parallel TTS dispatch compatibility.</strong> <code>tts_chunks_parallel()</code> takes <code>(text, path)</code> pairs. The <code>append_chunk_pause()</code> is applied to the text before building the pairs, so parallel dispatch sees the paused text. No change to <code>tts_chunks_parallel()</code> needed.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li>
+<p><strong>Unit tests:</strong></p>
+<pre><code>pytest tests/test_audio_common.py -xvs -k "crossfade or chunk_pause or manifest or restitch"
+</code></pre>
+</li>
+<li>
+<p><strong>Type check:</strong></p>
+<pre><code>mypy swanki/audio/_common.py swanki/audio/lecture.py swanki/audio/reading.py swanki/audio/summary.py swanki/audio/card.py
+</code></pre>
+</li>
+<li>
+<p><strong>Lint:</strong></p>
+<pre><code>ruff check swanki/audio/
+</code></pre>
+</li>
+<li>
+<p><strong>Integration test (lecture on test paper):</strong></p>
+<pre class="language-bash"><code class="language-bash">swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>/scratch/projects/torchcell-scratch/Swanki_Data/luoWhenCausalInference2020/luoWhenCausalInference2020.pdf <span class="token punctuation">\</span>
+  <span class="token assign-left variable">citation_key</span><span class="token operator">=</span>luoWhenCausalInference2020 <span class="token punctuation">\</span>
+  <span class="token assign-left variable">models</span><span class="token operator">=</span>fish_speech <span class="token punctuation">\</span>
+  <span class="token assign-left variable">audio</span><span class="token operator">=</span>lecture
+</code></pre>
+<p>Then verify:</p>
+<ul>
+<li><code>lecture_chunks/</code> directory exists with chunk <code>.mp3</code> files</li>
+<li><code>lecture_chunks/chunk_manifest.json</code> exists with correct structure</li>
+<li>Final lecture audio plays without crossfade clipping</li>
+<li>Listen for natural pause-based transitions between chunks</li>
+</ul>
+</li>
+<li>
+<p><strong>Surgical regeneration test:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> swanki<span class="token punctuation">.</span>audio <span class="token keyword">import</span> restitch_from_chunks
+<span class="token keyword">from</span> pathlib <span class="token keyword">import</span> Path
+restitch_from_chunks<span class="token punctuation">(</span>
+    Path<span class="token punctuation">(</span><span class="token string">"...lecture_chunks/chunk_manifest.json"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    Path<span class="token punctuation">(</span><span class="token string">"...restitched-lecture.mp3"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+</code></pre>
+<p>Compare restitched audio to original combined audio -- should be identical.</p>
+</li>
+</ol>
+<h2 id="execution"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution"></a>Execution</h2>
+<p>To implement, start a new Claude Code session:</p>
+<pre><code>/read-codebase audio
+</code></pre>
+<p>Then:</p>
+<pre><code>Implement the plan at notes/plan.audio-chunk-retention-pause-transitions.2026.04.16.md. Read the plan first, then implement each file specification in order. Run verification after each file. Commit with /update-notes -> /stage -> /commit after each logical unit.
+</code></pre>
+<p><strong>Implementation order (respects dependencies):</strong></p>
+<ol>
+<li><code>swanki/audio/_common.py</code> -- crossfade defaults, <code>append_chunk_pause()</code>, <code>write_chunk_manifest()</code>, <code>restitch_from_chunks()</code>, <code>import json</code></li>
+<li><code>tests/test_audio_common.py</code> -- new test cases for above</li>
+<li><code>swanki/audio/lecture.py</code> -- chunks subdir, pause append, manifest write, remove cleanup</li>
+<li><code>swanki/audio/reading.py</code> -- same pattern</li>
+<li><code>swanki/audio/summary.py</code> -- same pattern</li>
+<li><code>swanki/audio/card.py</code> -- same pattern (uses <code>combine_audio</code>, not section-aware)</li>
+<li><code>swanki/audio/__init__.py</code> -- re-export <code>restitch_from_chunks</code></li>
+</ol>
+<h2 id="critic-review"><a aria-hidden="true" class="anchor-heading icon-link" href="#critic-review"></a>Critic Review</h2>
+<p>A full-codebase critic review was performed. All findings addressed below.</p>
+<h3 id="feasibility-issues-all-resolved"><a aria-hidden="true" class="anchor-heading icon-link" href="#feasibility-issues-all-resolved"></a>Feasibility Issues (all resolved)</h3>
+<p><strong>F1. Card.py inline import style.</strong> The plan showed <code>from ._common import append_chunk_pause</code> inline inside the function body. Card.py already has a top-level import block from <code>._common</code> at lines 19-25. <strong>Fix:</strong> add <code>append_chunk_pause</code> and <code>write_chunk_manifest</code> to the existing top-level import at lines 19-25, not as inline imports.</p>
+<p><strong>F2. <code>append_chunk_pause</code> ElevenLabs idempotency check.</strong> The <code>text.endswith("/>")</code> check matches any SSML self-closing tag, not just <code>&#x3C;break></code>. This is intentional -- we don't want to stack any trailing SSML tags. Documented as expected behavior.</p>
+<p><strong>No blocking feasibility issues.</strong></p>
+<h3 id="completeness-gaps-all-resolved"><a aria-hidden="true" class="anchor-heading icon-link" href="#completeness-gaps-all-resolved"></a>Completeness Gaps (all resolved)</h3>
+<p><strong>C1. Card.py manifest race condition with parallel processing.</strong> Pipeline.py line 1978 dispatches card audio in parallel via <code>ThreadPoolExecutor</code>. Writing to a shared <code>card_chunks/chunk_manifest.json</code> from parallel workers would corrupt the file. <strong>Fix:</strong> Use per-card manifest files instead of one shared manifest. Each card writes <code>card_chunks/{card_uuid}_manifest.json</code>. A card manifest has no sections or bookends -- just <code>{"card_id": "...", "side": "front"|"back", "chunks": [...]}</code>. Alternatively, the card manifest can be written after the parallel loop completes in <code>pipeline.py:generate_audio()</code>, since all cards and their transcripts/paths are available there. <strong>Recommended approach:</strong> skip manifest writing inside <code>generate_card_audio()</code>. Instead, after the parallel card processing loop in <code>pipeline.py:1983</code>, build and write one <code>card_chunks/chunk_manifest.json</code> sequentially from the completed card data. This avoids all race conditions.</p>
+<p><strong>C2. Citation audio path for card chunks.</strong> Citation audio is written to <code>audio_dir</code> (not <code>card_chunks/</code>). It should stay in <code>audio_dir</code> since it's a shared file reused across cards (pipeline.py pre-generates it at line 1963 to avoid races). The card manifest should reference it by relative path <code>../citation_key_citation.mp3</code> or just note the citation path separately. <strong>Fix:</strong> In the card manifest, add a top-level <code>"citation_audio"</code> field with the path relative to <code>audio_dir</code>.</p>
+<p><strong>C3. Reading/summary manifest bookend fields.</strong> The plan says "mirror lecture.py" for reading and summary but only shows bookend manifest fields for lecture. <strong>Fix:</strong> Explicitly note that reading.py and summary.py manifests also include <code>bookend_start</code> and <code>bookend_end</code> fields, exactly as in lecture.py. Reading uses audio_type <code>"transcript"</code> for bookends, summary uses <code>"summary"</code>.</p>
+<p><strong>C4. Existing <code>manifest.py</code> vs new chunk manifests.</strong> These are separate systems. <code>manifest.py</code> tracks paper-level metadata (<code>_audio_manifest.json</code>). The new chunk manifests (<code>chunk_manifest.json</code>) track per-audio-file chunk-level data for surgical regeneration. No collision. The distinction is clear from filename and location (chunk manifest lives inside <code>*_chunks/</code> subdirectories).</p>
+<h3 id="specification-quality-summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#specification-quality-summary"></a>Specification Quality Summary</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File Spec</th><th>Rating</th><th>Notes</th></tr></thead><tbody><tr><td><code>swanki/audio/_common.py</code></td><td>GREEN</td><td>Complete implementations shown</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>GREEN</td><td>Detailed code snippets for all 5 changes</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>GREEN (upgraded from YELLOW)</td><td>Same pattern as lecture, differences noted in C3</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>GREEN (upgraded from YELLOW)</td><td>Same pattern as lecture, differences noted in C3</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>GREEN (upgraded from RED)</td><td>Race condition resolved via C1, citation path via C2, imports via F1</td></tr><tr><td><code>swanki/audio/__init__.py</code></td><td>GREEN</td><td>Simple re-export</td></tr><tr><td><code>tests/test_audio_common.py</code></td><td>GREEN</td><td>Test cases clear, setup patterns match existing tests</td></tr></tbody></table>
+<p>All RED ratings resolved. No remaining gaps.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+</ul>

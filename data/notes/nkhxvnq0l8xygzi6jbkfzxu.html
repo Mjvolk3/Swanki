@@ -1,0 +1,1151 @@
+<h1 id="self-refine-refactor"><a aria-hidden="true" class="anchor-heading icon-link" href="#self-refine-refactor"></a>Self Refine Refactor</h1>
+<h1 id="actor-critic-refactor-plan-for-swanki-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#actor-critic-refactor-plan-for-swanki-pipeline"></a>Actor-Critic Refactor Plan for Swanki Pipeline</h1>
+<h2 id="executive-summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#executive-summary"></a>Executive Summary</h2>
+<p>This document outlines the implementation of a Self-Refine system for Swanki that iteratively improves card quality through LLM-based feedback and refinement. The system addresses 9 categories of quality issues identified through user testing.</p>
+<h3 id="key-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-decisions"></a>Key Decisions</h3>
+<ul>
+<li><strong>Pattern</strong>: Self-Refine (not Self-Verification) for iterative improvement</li>
+<li><strong>Default</strong>: Refinement OFF to maintain backward compatibility  </li>
+<li><strong>Configuration</strong>: Fully configurable via Hydra configs</li>
+<li><strong>Scope</strong>: Covers all content types (regular/cloze/image cards, all audio types)</li>
+</ul>
+<h3 id="quick-start-after-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#quick-start-after-implementation"></a>Quick Start (After Implementation)</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Default (no refinement)</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf
+
+<span class="token comment"># Enable refinement</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf <span class="token assign-left variable">refinement</span><span class="token operator">=</span>strict
+
+<span class="token comment"># Custom refinement</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf refinement.enabled<span class="token operator">=</span>true refinement.max_iterations<span class="token operator">=</span><span class="token number">2</span>
+</code></pre>
+<h2 id="overview"><a aria-hidden="true" class="anchor-heading icon-link" href="#overview"></a>Overview</h2>
+<p>This plan implements an LLM-based quality improvement system using Instructor's Self-Refine pattern. The system iteratively refines generated content based on structured feedback, replacing rigid regex validation with intelligent critique and improvement.</p>
+<h2 id="card-quality-issues-identified"><a aria-hidden="true" class="anchor-heading icon-link" href="#card-quality-issues-identified"></a>Card Quality Issues Identified</h2>
+<p>Based on user feedback and testing, the following card quality issues have been identified:</p>
+<h3 id="1-external-references"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-external-references"></a>1. External References</h3>
+<ul>
+<li>Cards contain references like "[1]", "[12]", "According to Smith et al."</li>
+<li>References to figures/tables: "As shown in Figure 3"</li>
+<li>Author-centric questions: "What is Lachapelle et al.'s method?"</li>
+</ul>
+<h3 id="2-insufficient-context"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-insufficient-context"></a>2. Insufficient Context</h3>
+<ul>
+<li>Vague phrases: "this framework", "the model", "this approach"</li>
+<li>Missing definitions for variables: h(W), g_j, f_j</li>
+<li>Cards assume access to external content</li>
+</ul>
+<h3 id="3-generic-tags"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-generic-tags"></a>3. Generic Tags</h3>
+<ul>
+<li>Using tags like <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">#equation (Private)</a>, <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">#formula (Private)</a>, <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">#definition (Private)</a></li>
+<li>Should use conceptual tags: <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">#causal-inference.dag (Private)</a></li>
+</ul>
+<h3 id="4-rote-memorization"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-rote-memorization"></a>4. Rote Memorization</h3>
+<ul>
+<li>Simple acronym expansion: "What does SEM stand for?"</li>
+<li>Should ask what SEM IS or HOW it works</li>
+</ul>
+<h3 id="5-mathematical-issues"><a aria-hidden="true" class="anchor-heading icon-link" href="#5-mathematical-issues"></a>5. Mathematical Issues</h3>
+<ul>
+<li>Undefined symbols in equations</li>
+<li>Math notation outside cloze markers in cloze cards</li>
+<li>Poor LaTeX to speech conversion</li>
+</ul>
+<h3 id="6-cloze-card-problems"><a aria-hidden="true" class="anchor-heading icon-link" href="#6-cloze-card-problems"></a>6. Cloze Card Problems</h3>
+<ul>
+<li>Multiple cloze deletions making cards too difficult</li>
+<li>Math equations split across cloze markers</li>
+<li>Entire equations hidden instead of parts</li>
+</ul>
+<h3 id="7-image-card-issues"><a aria-hidden="true" class="anchor-heading icon-link" href="#7-image-card-issues"></a>7. Image Card Issues</h3>
+<ul>
+<li>Image summaries giving away answers</li>
+<li>Poor question quality for visual content</li>
+<li>Math notation not humanized in audio</li>
+</ul>
+<h3 id="8-audio-generation-problems"><a aria-hidden="true" class="anchor-heading icon-link" href="#8-audio-generation-problems"></a>8. Audio Generation Problems</h3>
+<ul>
+<li>Complementary audio cut off</li>
+<li>Citation key errors propagating to all cards</li>
+<li>Poor math notation pronunciation</li>
+</ul>
+<h3 id="9-undefined-acronyms"><a aria-hidden="true" class="anchor-heading icon-link" href="#9-undefined-acronyms"></a>9. Undefined Acronyms</h3>
+<ul>
+<li>Using NAS, DAG, etc. without expansion</li>
+<li>Not providing full forms on first use</li>
+</ul>
+<h2 id="system-architecture-overview"><a aria-hidden="true" class="anchor-heading icon-link" href="#system-architecture-overview"></a>System Architecture Overview</h2>
+<div class="mermaid">
+  flowchart TB
+    subgraph "Input"
+        PDF[PDF Document]
+        Config[Hydra Config]
+    end
+    
+    subgraph "Generation Phase"
+        PDF --> Gen[Card Generator]
+        Config --> Gen
+        Gen --> RC[Regular Cards]
+        Gen --> CC[Cloze Cards]
+        Gen --> IC[Image Cards]
+    end
+    
+    subgraph "Self-Refine Phase"
+        RC --> FB1[Feedback Generator]
+        CC --> FB2[Feedback Generator]
+        IC --> FB3[Feedback Generator]
+        
+        FB1 --> Check1{Quality OK?}
+        FB2 --> Check2{Quality OK?}
+        FB3 --> Check3{Quality OK?}
+        
+        Check1 -->|No| Ref1[Refiner]
+        Check2 -->|No| Ref2[Refiner]
+        Check3 -->|No| Ref3[Refiner]
+        
+        Ref1 --> FB1
+        Ref2 --> FB2
+        Ref3 --> FB3
+        
+        Check1 -->|Yes| Final1[Final Cards]
+        Check2 -->|Yes| Final2[Final Cards]
+        Check3 -->|Yes| Final3[Final Cards]
+    end
+    
+    subgraph "Audio Phase"
+        Final1 --> Audio[Audio Generator]
+        Final2 --> Audio
+        Final3 --> Audio
+        
+        Audio --> AudioFB[Audio Feedback]
+        AudioFB --> AudioCheck{Audio OK?}
+        AudioCheck -->|No| AudioRef[Audio Refiner]
+        AudioRef --> AudioFB
+        AudioCheck -->|Yes| FinalAudio[Final Audio]
+    end
+    
+    subgraph "Output"
+        Final1 --> Out[Markdown Files]
+        Final2 --> Out
+        Final3 --> Out
+        FinalAudio --> Out
+        Out --> Anki[Anki Deck]
+    end
+    
+    style PDF fill:#e1f5fe
+    style Config fill:#e1f5fe
+    style Out fill:#c8e6c9
+    style Anki fill:#c8e6c9
+</div>
+<h2 id="self-refine-architecture-using-instructor"><a aria-hidden="true" class="anchor-heading icon-link" href="#self-refine-architecture-using-instructor"></a>Self-Refine Architecture (Using Instructor)</h2>
+<h3 id="components"><a aria-hidden="true" class="anchor-heading icon-link" href="#components"></a>Components</h3>
+<ol>
+<li>
+<p><strong>Generator</strong> (Initial Response)</p>
+<ul>
+<li>Current LLM-based card generation</li>
+<li>Produces initial cards using CardGenerationResponse model</li>
+</ul>
+</li>
+<li>
+<p><strong>Feedback Generator</strong> (Critic)</p>
+<ul>
+<li>Uses same LLM to evaluate card quality</li>
+<li>Returns structured feedback with specific issues</li>
+<li>Indicates if refinement is needed with <code>done</code> flag</li>
+</ul>
+</li>
+<li>
+<p><strong>Refiner</strong> (Same LLM)</p>
+<ul>
+<li>Takes original cards + feedback</li>
+<li>Generates improved cards addressing feedback</li>
+<li>Returns refined CardGenerationResponse</li>
+</ul>
+</li>
+</ol>
+<h3 id="flow-self-refine-pattern"><a aria-hidden="true" class="anchor-heading icon-link" href="#flow-self-refine-pattern"></a>Flow (Self-Refine Pattern)</h3>
+<p>The Self-Refine flow follows this iterative pattern:</p>
+<div class="mermaid">
+  flowchart TD
+    A[Generate Initial Cards] --> B[Generate Feedback]
+    B --> C{Done = True?}
+    C -->|Yes| D[Final Cards]
+    C -->|No| E[Refine Cards]
+    E --> B
+    
+    style A fill:#e1f5e1
+    style D fill:#e1f5e1
+    style B fill:#fff3cd
+    style E fill:#fff3cd
+</div>
+<p>Key Points:</p>
+<ul>
+<li>Single LLM handles all steps</li>
+<li>Clear stopping condition (done flag)</li>
+<li>History tracking for debugging</li>
+<li>Maximum iteration limit as safety</li>
+</ul>
+<h2 id="implementation-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#implementation-plan"></a>Implementation Plan</h2>
+<h3 id="phase-1-self-refine-models-with-instructor"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-1-self-refine-models-with-instructor"></a>Phase 1: Self-Refine Models with Instructor</h3>
+<ol>
+<li>
+<p><strong>Define Feedback Model</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> pydantic <span class="token keyword">import</span> BaseModel<span class="token punctuation">,</span> Field
+<span class="token keyword">from</span> typing <span class="token keyword">import</span> Literal
+
+<span class="token keyword">class</span> <span class="token class-name">CardFeedback</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Structured feedback for card quality issues."""</span>
+    feedback<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>
+        description<span class="token operator">=</span><span class="token string">"List of specific issues to fix in the cards"</span>
+    <span class="token punctuation">)</span>
+    done<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>
+        description<span class="token operator">=</span><span class="token string">"True if cards meet quality standards, False if refinement needed"</span>
+    <span class="token punctuation">)</span>
+    
+<span class="token keyword">class</span> <span class="token class-name">CardIssue</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Individual issue found in a card."""</span>
+    card_index<span class="token punctuation">:</span> <span class="token builtin">int</span>
+    issue_type<span class="token punctuation">:</span> Literal<span class="token punctuation">[</span>
+        <span class="token string">"external_reference"</span><span class="token punctuation">,</span> <span class="token string">"insufficient_context"</span><span class="token punctuation">,</span> <span class="token string">"generic_tags"</span><span class="token punctuation">,</span>
+        <span class="token string">"rote_memorization"</span><span class="token punctuation">,</span> <span class="token string">"math_formatting"</span><span class="token punctuation">,</span> <span class="token string">"cloze_problem"</span><span class="token punctuation">,</span>
+        <span class="token string">"undefined_acronym"</span><span class="token punctuation">,</span> <span class="token string">"author_centric"</span>
+    <span class="token punctuation">]</span>
+    description<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    example<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>description<span class="token operator">=</span><span class="token string">"Example from the card showing the issue"</span><span class="token punctuation">)</span>
+    suggestion<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>description<span class="token operator">=</span><span class="token string">"How to fix this issue"</span><span class="token punctuation">)</span>
+</code></pre>
+</li>
+<li>
+<p><strong>Enhanced CardGenerationResponse</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">CardGenerationResponse</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Response with quality tracking."""</span>
+    cards<span class="token punctuation">:</span> List<span class="token punctuation">[</span>PlainCard<span class="token punctuation">]</span>
+    skipped_sections<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    quality_score<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">float</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>
+        <span class="token boolean">None</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Self-assessed quality score 0-1"</span>
+    <span class="token punctuation">)</span>
+    iteration<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">int</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>
+        <span class="token boolean">None</span><span class="token punctuation">,</span> description<span class="token operator">=</span><span class="token string">"Refinement iteration number"</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+</li>
+</ol>
+<h3 id="phase-2-content-specific-requirements"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-2-content-specific-requirements"></a>Phase 2: Content-Specific Requirements</h3>
+<p>Based on the extensive prompts in <code>generator.py</code>, each content type has specific requirements:</p>
+<h4 id="1-regular-card-requirements"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-regular-card-requirements"></a>1. Regular Card Requirements</h4>
+<ul>
+<li>✅ Self-contained questions with complete context</li>
+<li>❌ No external references ([1], "According to X", "Figure 3")</li>
+<li>❌ No vague phrases ("this framework", "the model")</li>
+<li>✅ Specific conceptual tags (#optimization.gradient-descent)</li>
+<li>✅ Mathematical symbols defined ("where h is a smooth function")</li>
+<li>✅ Concept-focused, not author-focused</li>
+</ul>
+<h4 id="2-cloze-card-requirements"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-cloze-card-requirements"></a>2. Cloze Card Requirements</h4>
+<ul>
+<li>✅ Maximum 2 cloze deletions per card</li>
+<li>✅ Entire equations inside cloze markers when referenced</li>
+<li>❌ No split math expressions across cloze boundaries</li>
+<li>✅ Test understanding, not memorization</li>
+<li>✅ Include tags just like regular cards</li>
+<li>Example: <code>The equation {{c1::\\(E = mc^2\\)}} demonstrates...</code></li>
+</ul>
+<h4 id="3-image-card-requirements"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-image-card-requirements"></a>3. Image Card Requirements</h4>
+<ul>
+<li>✅ Questions test understanding of visual content</li>
+<li>❌ Image summary must not reveal the answer</li>
+<li>✅ Reference "the image" or "this figure" naturally</li>
+<li>✅ No image markdown in text (handled separately)</li>
+<li>✅ Respect placement strategy (front/back/smart)</li>
+</ul>
+<h4 id="4-audio-generation-requirements"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-audio-generation-requirements"></a>4. Audio Generation Requirements</h4>
+<p><strong>Complementary Audio (Card Audio):</strong></p>
+<ul>
+<li>Convert math notation to natural language</li>
+<li>Expand acronyms on first use</li>
+<li>Pronounce citation key correctly</li>
+<li>For cloze cards: say "blank" for hidden content</li>
+<li>Include image summaries when cards have images</li>
+</ul>
+<p><strong>Summary Audio:</strong></p>
+<ul>
+<li>Professional, informative tone</li>
+<li>Focus on key contributions and findings</li>
+<li>Natural mention of citation key</li>
+</ul>
+<p><strong>Reading Audio:</strong></p>
+<ul>
+<li>Full document narration</li>
+<li>Math notation humanized</li>
+<li>Clear pronunciation of technical terms</li>
+</ul>
+<p><strong>Lecture Audio:</strong></p>
+<ul>
+<li>Educational presentation style</li>
+<li>Direct start without lengthy intro</li>
+<li>Avoid theatrical language</li>
+</ul>
+<h3 id="phase-3-configurable-refinement-system"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-3-configurable-refinement-system"></a>Phase 3: Configurable Refinement System</h3>
+<p>Add a new <code>refinement</code> config group to the Hydra structure:</p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token comment"># In .swanki_config/refinement/default.yaml</span>
+<span class="token key atrule">refinement</span><span class="token punctuation">:</span>
+  <span class="token key atrule">enabled</span><span class="token punctuation">:</span> <span class="token boolean important">false</span>  <span class="token comment"># Off by default to maintain backward compatibility</span>
+  <span class="token key atrule">max_iterations</span><span class="token punctuation">:</span> <span class="token number">3</span>
+  
+  <span class="token comment"># Feedback prompts for different content types</span>
+  <span class="token key atrule">feedback_prompts</span><span class="token punctuation">:</span>
+    <span class="token key atrule">regular_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Check these regular cards for quality issues:
+      1. External references ([1], "According to X", "Figure 3")
+      2. Vague context ("this framework", "the model")
+      3. Generic tags (#equation vs #calculus.derivatives)
+      4. Author-centric questions ("What is Smith's method?")
+      5. Undefined mathematical symbols
+      6. Rote memorization questions</span>
+      
+      If ALL cards meet quality standards<span class="token punctuation">,</span> set done=True.
+      Otherwise list specific issues with card numbers.
+    
+    <span class="token key atrule">cloze_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Check these cloze cards for issues:
+      1. More than 2 cloze deletions per card
+      2. Math equations split across cloze markers
+      3. Entire equations not inside cloze when referenced
+      4. Testing memorization instead of understanding
+      5. Missing or generic tags</span>
+      
+      <span class="token key atrule">Example of correct math cloze</span><span class="token punctuation">:</span>
+      <span class="token string">"The equation {{c1::\\(E = mc^2\\)}} shows..."</span>
+      
+      If ALL cards are correct<span class="token punctuation">,</span> set done=True.
+    
+    <span class="token key atrule">image_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Check these image-based cards:
+      1. Questions that just ask to describe the image
+      2. Image summaries that give away the answer
+      3. Image markdown included in text
+      4. Not testing understanding of concepts</span>
+      
+      Good questions test WHY/HOW<span class="token punctuation">,</span> not just WHAT is shown.
+      If ALL cards meet standards<span class="token punctuation">,</span> set done=True.
+    
+    <span class="token key atrule">audio_transcript</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Check this audio transcript for:
+      1. Math notation not converted to natural language
+      2. Unexpanded acronyms
+      3. Missing or mispronounced citation key
+      4. For cloze: hidden content not replaced with "blank"
+      5. Technical terms without pronunciation guides</span>
+      
+      If transcript is clear for audio<span class="token punctuation">,</span> set done=True.
+  
+  <span class="token comment"># Refinement prompts for fixing issues</span>
+  <span class="token key atrule">refinement_prompts</span><span class="token punctuation">:</span>
+    <span class="token key atrule">regular_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Fix ALL the issues identified in the feedback.
+      Maintain the same number of cards.
+      Ensure every card is self-contained.
+      Use specific conceptual tags.</span>
+    
+    <span class="token key atrule">cloze_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Fix ALL cloze card issues:
+      - Reduce to max 2 cloze deletions
+      - Keep math equations together
+      - Ensure understanding-based questions
+      - Add proper hierarchical tags</span>
+    
+    <span class="token key atrule">image_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Improve image cards to:
+      - Test conceptual understanding
+      - Avoid revealing answers in summaries
+      - Remove any image markdown
+      - Focus on WHY/HOW questions</span>
+    
+    <span class="token key atrule">audio_transcript</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Rewrite for clear audio:
+      - Convert all math to words
+      - Expand all acronyms
+      - Add pronunciation guides
+      - Replace cloze with "blank"</span>
+</code></pre>
+<pre class="language-yaml"><code class="language-yaml"><span class="token comment"># In .swanki_config/refinement/strict.yaml</span>
+<span class="token key atrule">refinement</span><span class="token punctuation">:</span>
+  <span class="token key atrule">enabled</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">max_iterations</span><span class="token punctuation">:</span> <span class="token number">5</span>  <span class="token comment"># More iterations for higher quality</span>
+  <span class="token key atrule">early_exit_on_quality</span><span class="token punctuation">:</span> <span class="token number">0.9</span>  <span class="token comment"># Exit early if quality score is high</span>
+  
+  <span class="token key atrule">feedback_prompts</span><span class="token punctuation">:</span>
+    <span class="token comment"># More detailed checking prompts...</span>
+</code></pre>
+<pre class="language-yaml"><code class="language-yaml"><span class="token comment"># In .swanki_config/config.yaml (add to defaults)</span>
+<span class="token key atrule">defaults</span><span class="token punctuation">:</span>
+  <span class="token punctuation">-</span> _self_
+  <span class="token punctuation">-</span> <span class="token key atrule">pipeline</span><span class="token punctuation">:</span> default
+  <span class="token punctuation">-</span> <span class="token key atrule">prompts</span><span class="token punctuation">:</span> default
+  <span class="token punctuation">-</span> <span class="token key atrule">models</span><span class="token punctuation">:</span> default
+  <span class="token punctuation">-</span> <span class="token key atrule">audio</span><span class="token punctuation">:</span> default
+  <span class="token punctuation">-</span> <span class="token key atrule">output</span><span class="token punctuation">:</span> default
+  <span class="token punctuation">-</span> <span class="token key atrule">anki</span><span class="token punctuation">:</span> default
+  <span class="token punctuation">-</span> <span class="token key atrule">refinement</span><span class="token punctuation">:</span> default  <span class="token comment"># Add this line</span>
+</code></pre>
+<h3 id="phase-4-pipeline-integration-with-self-refine"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-4-pipeline-integration-with-self-refine"></a>Phase 4: Pipeline Integration with Self-Refine</h3>
+<h4 id="integration-points-in-existing-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#integration-points-in-existing-pipeline"></a>Integration Points in Existing Pipeline</h4>
+<p>The self-refine system integrates at these key points:</p>
+<div class="mermaid">
+  flowchart LR
+    A[generate_cards_with_window] --> B{Refinement\nEnabled?}
+    B -->|No| C[Return Cards]
+    B -->|Yes| D[Regular Cards\nSelf-Refine]
+    B -->|Yes| E[Cloze Cards\nSelf-Refine]
+    B -->|Yes| F[Image Cards\nSelf-Refine]
+    
+    D --> G[Refined Regular]
+    E --> H[Refined Cloze]
+    F --> I[Refined Image]
+    
+    G --> J[generate_audio]
+    H --> J
+    I --> J
+    
+    J --> K{Audio\nRefinement?}
+    K -->|Yes| L[Refine Transcripts]
+    K -->|No| M[Final Output]
+    L --> M
+</div>
+<ol>
+<li>
+<p><strong>Implement Self-Refine in Pipeline</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">generate_cards_with_self_refine</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> content<span class="token punctuation">,</span> doc_summary<span class="token punctuation">,</span> num_cards<span class="token punctuation">,</span> num_cloze<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Generate cards using self-refine pattern."""</span>
+    
+    <span class="token comment"># Step 1: Generate initial cards</span>
+    response <span class="token operator">=</span> self<span class="token punctuation">.</span>_generate_initial_cards<span class="token punctuation">(</span>
+        content<span class="token punctuation">,</span> doc_summary<span class="token punctuation">,</span> num_cards<span class="token punctuation">,</span> num_cloze
+    <span class="token punctuation">)</span>
+    
+    <span class="token comment"># Step 2: Self-refine loop</span>
+    history <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+    max_iterations <span class="token operator">=</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"critics"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"max_iterations"</span><span class="token punctuation">,</span> <span class="token number">3</span><span class="token punctuation">)</span>
+    
+    <span class="token keyword">while</span> <span class="token builtin">len</span><span class="token punctuation">(</span>history<span class="token punctuation">)</span> <span class="token operator">&#x3C;</span> max_iterations<span class="token punctuation">:</span>
+        <span class="token comment"># Generate feedback</span>
+        feedback <span class="token operator">=</span> self<span class="token punctuation">.</span>_generate_feedback<span class="token punctuation">(</span>response<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+        
+        <span class="token comment"># Check stopping condition</span>
+        <span class="token keyword">if</span> feedback<span class="token punctuation">.</span>done<span class="token punctuation">:</span>
+            <span class="token keyword">break</span>
+            
+        <span class="token comment"># Refine cards based on feedback</span>
+        refined_response <span class="token operator">=</span> self<span class="token punctuation">.</span>_refine_cards<span class="token punctuation">(</span>
+            response<span class="token punctuation">,</span> feedback<span class="token punctuation">,</span> doc_summary
+        <span class="token punctuation">)</span>
+        
+        <span class="token comment"># Save to history</span>
+        history<span class="token punctuation">.</span>append<span class="token punctuation">(</span><span class="token punctuation">{</span>
+            <span class="token string">"iteration"</span><span class="token punctuation">:</span> <span class="token builtin">len</span><span class="token punctuation">(</span>history<span class="token punctuation">)</span><span class="token punctuation">,</span>
+            <span class="token string">"cards"</span><span class="token punctuation">:</span> response<span class="token punctuation">.</span>cards<span class="token punctuation">,</span>
+            <span class="token string">"feedback"</span><span class="token punctuation">:</span> feedback<span class="token punctuation">.</span>feedback<span class="token punctuation">,</span>
+            <span class="token string">"refined"</span><span class="token punctuation">:</span> refined_response<span class="token punctuation">.</span>cards
+        <span class="token punctuation">}</span><span class="token punctuation">)</span>
+        
+        response <span class="token operator">=</span> refined_response
+    
+    <span class="token keyword">return</span> response
+</code></pre>
+</li>
+<li>
+<p><strong>Feedback Generation Method</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">_generate_feedback</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> response<span class="token punctuation">:</span> CardGenerationResponse<span class="token punctuation">,</span> doc_summary<span class="token punctuation">:</span> DocumentSummary<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> CardFeedback<span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Generate quality feedback for cards."""</span>
+    
+    <span class="token comment"># Format cards for evaluation</span>
+    cards_text <span class="token operator">=</span> self<span class="token punctuation">.</span>_format_cards_for_feedback<span class="token punctuation">(</span>response<span class="token punctuation">.</span>cards<span class="token punctuation">)</span>
+    
+    feedback_prompt <span class="token operator">=</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"critics"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"feedback_prompt"</span><span class="token punctuation">,</span> <span class="token string">""</span><span class="token punctuation">)</span>
+    
+    <span class="token keyword">return</span> self<span class="token punctuation">.</span>instructor<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+        model<span class="token operator">=</span>self<span class="token punctuation">.</span>llm_model<span class="token punctuation">,</span>
+        response_model<span class="token operator">=</span>CardFeedback<span class="token punctuation">,</span>
+        messages<span class="token operator">=</span><span class="token punctuation">[</span>
+            <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""You are an expert flashcard quality evaluator.
+                Check for these issues:
+                1. External references ([1], "According to X")
+                2. Insufficient context ("this", "the model")
+                3. Generic tags (#equation vs #calculus.derivatives)
+                4. Rote memorization ("What does X stand for?")
+                5. Math formatting issues
+                6. Cloze problems (multiple deletions, split equations)
+                7. Undefined acronyms
+                8. Author-centric questions
+                
+                If ALL cards are high quality, set done=True.
+                Otherwise provide specific, actionable feedback."""</span>
+            <span class="token punctuation">}</span><span class="token punctuation">,</span>
+            <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                Document context:
+                Title: </span><span class="token interpolation"><span class="token punctuation">{</span>doc_summary<span class="token punctuation">.</span>title<span class="token punctuation">}</span></span><span class="token string">
+                Acronyms: </span><span class="token interpolation"><span class="token punctuation">{</span>doc_summary<span class="token punctuation">.</span>acronyms<span class="token punctuation">}</span></span><span class="token string">
+                
+                Cards to evaluate:
+                </span><span class="token interpolation"><span class="token punctuation">{</span>cards_text<span class="token punctuation">}</span></span><span class="token string">
+                
+                </span><span class="token interpolation"><span class="token punctuation">{</span>feedback_prompt<span class="token punctuation">}</span></span><span class="token string">
+                """</span></span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">]</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+</li>
+<li>
+<p><strong>Card Refinement Method</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">_refine_cards</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> response<span class="token punctuation">:</span> CardGenerationResponse<span class="token punctuation">,</span> 
+                  feedback<span class="token punctuation">:</span> CardFeedback<span class="token punctuation">,</span> 
+                  doc_summary<span class="token punctuation">:</span> DocumentSummary<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> CardGenerationResponse<span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Refine cards based on feedback."""</span>
+    
+    cards_text <span class="token operator">=</span> self<span class="token punctuation">.</span>_format_cards_for_feedback<span class="token punctuation">(</span>response<span class="token punctuation">.</span>cards<span class="token punctuation">)</span>
+    feedback_text <span class="token operator">=</span> <span class="token string">"\n"</span><span class="token punctuation">.</span>join<span class="token punctuation">(</span><span class="token punctuation">[</span><span class="token string-interpolation"><span class="token string">f"- </span><span class="token interpolation"><span class="token punctuation">{</span>f<span class="token punctuation">}</span></span><span class="token string">"</span></span> <span class="token keyword">for</span> f <span class="token keyword">in</span> feedback<span class="token punctuation">.</span>feedback<span class="token punctuation">]</span><span class="token punctuation">)</span>
+    
+    <span class="token keyword">return</span> self<span class="token punctuation">.</span>instructor<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+        model<span class="token operator">=</span>self<span class="token punctuation">.</span>llm_model<span class="token punctuation">,</span>
+        response_model<span class="token operator">=</span>CardGenerationResponse<span class="token punctuation">,</span>
+        messages<span class="token operator">=</span><span class="token punctuation">[</span>
+            <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token triple-quoted-string string">"""You are an expert flashcard creator.
+                Refine the cards to address ALL feedback issues.
+                Maintain the same number and types of cards."""</span>
+            <span class="token punctuation">}</span><span class="token punctuation">,</span>
+            <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                Original cards:
+                </span><span class="token interpolation"><span class="token punctuation">{</span>cards_text<span class="token punctuation">}</span></span><span class="token string">
+                
+                Feedback to address:
+                </span><span class="token interpolation"><span class="token punctuation">{</span>feedback_text<span class="token punctuation">}</span></span><span class="token string">
+                
+                Document context:
+                Title: </span><span class="token interpolation"><span class="token punctuation">{</span>doc_summary<span class="token punctuation">.</span>title<span class="token punctuation">}</span></span><span class="token string">
+                Acronyms: </span><span class="token interpolation"><span class="token punctuation">{</span>doc_summary<span class="token punctuation">.</span>acronyms<span class="token punctuation">}</span></span><span class="token string">
+                Technical terms: </span><span class="token interpolation"><span class="token punctuation">{</span>doc_summary<span class="token punctuation">.</span>technical_terms<span class="token punctuation">}</span></span><span class="token string">
+                
+                Generate </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">len</span><span class="token punctuation">(</span>response<span class="token punctuation">.</span>cards<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> improved cards addressing all feedback.
+                """</span></span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">]</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+</li>
+</ol>
+<h3 id="phase-5-specialized-self-refine-configurations"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-5-specialized-self-refine-configurations"></a>Phase 5: Specialized Self-Refine Configurations</h3>
+<ol>
+<li>
+<p><strong>Quick Validation Mode</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Fast feedback with binary pass/fail</span>
+feedback_prompt <span class="token operator">=</span> <span class="token string">"List critical issues only. Set done=True if acceptable."</span>
+max_iterations <span class="token operator">=</span> <span class="token number">1</span>
+</code></pre>
+</li>
+<li>
+<p><strong>Deep Refinement Mode</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Detailed feedback with multiple iterations</span>
+feedback_prompt <span class="token operator">=</span> <span class="token triple-quoted-string string">"""Provide detailed feedback on:
+- Content accuracy and completeness
+- Question clarity and self-containment  
+- Tag specificity and hierarchy
+- Mathematical notation correctness"""</span>
+max_iterations <span class="token operator">=</span> <span class="token number">3</span>
+</code></pre>
+</li>
+<li>
+<p><strong>Domain-Specific Mode</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Custom feedback for specific domains</span>
+medical_prompt <span class="token operator">=</span> <span class="token string">"Also check: medical terminology, clinical accuracy, ethical considerations"</span>
+math_prompt <span class="token operator">=</span> <span class="token string">"Focus on: proof structure, notation consistency, conceptual clarity"</span>
+</code></pre>
+</li>
+</ol>
+<h3 id="phase-6-performance-optimization"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-6-performance-optimization"></a>Phase 6: Performance Optimization</h3>
+<ol>
+<li>
+<p><strong>Batch Processing</strong></p>
+<ul>
+<li>Evaluate multiple cards in single API call</li>
+<li>Reduces token usage and latency</li>
+</ul>
+</li>
+<li>
+<p><strong>Caching</strong></p>
+<ul>
+<li>Cache critic responses for similar content</li>
+<li>Reuse feedback patterns</li>
+</ul>
+</li>
+<li>
+<p><strong>Progressive Enhancement</strong></p>
+<ul>
+<li>Start with fast, simple critics</li>
+<li>Apply expensive critics only when needed</li>
+</ul>
+</li>
+<li>
+<p><strong>Early Exit</strong></p>
+<ul>
+<li>Skip critics for high-confidence generations</li>
+<li>User-configurable confidence thresholds</li>
+</ul>
+</li>
+</ol>
+<h2 id="configuration-examples"><a aria-hidden="true" class="anchor-heading icon-link" href="#configuration-examples"></a>Configuration Examples</h2>
+<h3 id="minimal-token-usage-quick-check"><a aria-hidden="true" class="anchor-heading icon-link" href="#minimal-token-usage-quick-check"></a>Minimal Token Usage (Quick Check)</h3>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">critics</span><span class="token punctuation">:</span>
+  <span class="token key atrule">enabled</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">max_iterations</span><span class="token punctuation">:</span> <span class="token number">1</span>
+  <span class="token key atrule">feedback_prompt</span><span class="token punctuation">:</span> <span class="token string">"List only critical issues (external refs, undefined terms)."</span>
+  <span class="token key atrule">refinement_prompt</span><span class="token punctuation">:</span> <span class="token string">"Fix only the critical issues listed."</span>
+  <span class="token key atrule">stop_on_acceptable</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>  <span class="token comment"># Don't refine if quality is "acceptable"</span>
+</code></pre>
+<h3 id="maximum-quality-full-self-refine"><a aria-hidden="true" class="anchor-heading icon-link" href="#maximum-quality-full-self-refine"></a>Maximum Quality (Full Self-Refine)</h3>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">critics</span><span class="token punctuation">:</span>
+  <span class="token key atrule">enabled</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">max_iterations</span><span class="token punctuation">:</span> <span class="token number">3</span>
+  <span class="token key atrule">feedback_prompt</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+    Evaluate cards for ALL quality criteria:
+    1. No external references or figure mentions
+    2. Complete self-contained context
+    3. Specific conceptual tags (not generic)
+    4. Testing understanding (not memorization)
+    5. Proper math formatting and cloze usage
+    6. All acronyms defined on first use
+    7. Concept-focused (not author-focused)</span>
+    
+    Provide specific examples and fixes for each issue.
+  <span class="token key atrule">refinement_prompt</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+    Address ALL feedback. Ensure:
+    - Every card is completely self-contained
+    - Mathematical notation is clear and well-defined
+    - Tags are specific and hierarchical
+    - Questions test deep understanding</span>
+</code></pre>
+<h3 id="domain-specific-configuration"><a aria-hidden="true" class="anchor-heading icon-link" href="#domain-specific-configuration"></a>Domain-Specific Configuration</h3>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">critics</span><span class="token punctuation">:</span>
+  <span class="token key atrule">enabled</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">max_iterations</span><span class="token punctuation">:</span> <span class="token number">2</span>
+  <span class="token key atrule">domain</span><span class="token punctuation">:</span> <span class="token string">"medical"</span>
+  <span class="token key atrule">feedback_prompt</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+    Standard quality checks PLUS:
+    - Medical terminology accuracy
+    - Clinical relevance
+    - Patient safety considerations
+    - Evidence-based content</span>
+  <span class="token key atrule">refinement_prompt</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+    Fix all issues while maintaining medical accuracy.
+    Use standard medical terminology with lay explanations.</span>
+</code></pre>
+<h2 id="token-usage-estimates"><a aria-hidden="true" class="anchor-heading icon-link" href="#token-usage-estimates"></a>Token Usage Estimates</h2>
+<ul>
+<li>Validation Only: ~100-200 tokens per card</li>
+<li>With Refinement: ~300-500 tokens per card</li>
+<li>Full Rewriting: ~500-1000 tokens per card</li>
+</ul>
+<h2 id="implementation-timeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#implementation-timeline"></a>Implementation Timeline</h2>
+<ol>
+<li><strong>Week 1</strong>: Basic critic infrastructure and models</li>
+<li><strong>Week 2</strong>: General and cloze critics</li>
+<li><strong>Week 3</strong>: Image and audio critics</li>
+<li><strong>Week 4</strong>: Configuration system and pipeline integration</li>
+<li><strong>Week 5</strong>: Performance optimization and caching</li>
+<li><strong>Week 6</strong>: Testing and refinement</li>
+</ol>
+<h2 id="benefits"><a aria-hidden="true" class="anchor-heading icon-link" href="#benefits"></a>Benefits</h2>
+<ol>
+<li><strong>Quality</strong>: Consistent high-quality cards</li>
+<li><strong>Flexibility</strong>: Easily add new quality criteria</li>
+<li><strong>Configurability</strong>: Users control quality vs. cost tradeoff</li>
+<li><strong>Extensibility</strong>: Domain-specific critics</li>
+<li><strong>Transparency</strong>: Clear feedback on why cards failed</li>
+</ol>
+<h2 id="choosing-the-right-instructor-pattern"><a aria-hidden="true" class="anchor-heading icon-link" href="#choosing-the-right-instructor-pattern"></a>Choosing the Right Instructor Pattern</h2>
+<h3 id="why-self-refine-over-self-verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#why-self-refine-over-self-verification"></a>Why Self-Refine Over Self-Verification</h3>
+<p>While Instructor offers both Self-Refine and Self-Verification patterns, <strong>Self-Refine</strong> is better suited for our card quality improvement needs:</p>
+<p><strong>Self-Verification</strong> (from <code>self_verification.md</code>):</p>
+<ul>
+<li>Generates multiple candidates then verifies them</li>
+<li>Uses declarative rewriting and True/False verification</li>
+<li>Better for factual correctness than quality improvement</li>
+<li>Higher token usage (n candidates × k verifications)</li>
+</ul>
+<p><strong>Self-Refine</strong> (Chosen Approach):</p>
+<ul>
+<li>Single candidate with iterative improvement</li>
+<li>Direct feedback on quality issues</li>
+<li>Lower token usage</li>
+<li>Better for stylistic and structural improvements</li>
+</ul>
+<h2 id="complete-self-refine-example-from-instructor-docs"><a aria-hidden="true" class="anchor-heading icon-link" href="#complete-self-refine-example-from-instructor-docs"></a>Complete Self-Refine Example from Instructor Docs</h2>
+<p>Here's the complete pattern from the Instructor documentation that we'll adapt for card generation:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">import</span> instructor
+<span class="token keyword">from</span> pydantic <span class="token keyword">import</span> BaseModel<span class="token punctuation">,</span> Field
+<span class="token keyword">from</span> openai <span class="token keyword">import</span> OpenAI
+<span class="token keyword">from</span> typing <span class="token keyword">import</span> Optional
+
+
+<span class="token keyword">class</span> <span class="token class-name">Response</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    code<span class="token punctuation">:</span> <span class="token builtin">str</span>
+
+
+<span class="token keyword">class</span> <span class="token class-name">Feedback</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    feedback<span class="token punctuation">:</span> <span class="token builtin">list</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>
+        description<span class="token operator">=</span><span class="token string">"A list of actions to take to improve the code."</span>
+    <span class="token punctuation">)</span>
+    done<span class="token punctuation">:</span> <span class="token builtin">bool</span>
+
+
+<span class="token keyword">class</span> <span class="token class-name">Timestep</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    response<span class="token punctuation">:</span> <span class="token builtin">str</span>
+    feedback<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">list</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    refined_response<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default<span class="token operator">=</span><span class="token string">""</span><span class="token punctuation">)</span>
+
+
+<span class="token keyword">class</span> <span class="token class-name">History</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    history<span class="token punctuation">:</span> <span class="token builtin">list</span><span class="token punctuation">[</span>Timestep<span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+
+    <span class="token keyword">def</span> <span class="token function">add</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> code<span class="token punctuation">,</span> feedback<span class="token punctuation">,</span> refined_code<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>history<span class="token punctuation">.</span>append<span class="token punctuation">(</span>
+            Timestep<span class="token punctuation">(</span>response<span class="token operator">=</span>code<span class="token punctuation">,</span> feedback<span class="token operator">=</span>feedback<span class="token punctuation">,</span> refined_response<span class="token operator">=</span>refined_code<span class="token punctuation">)</span>
+        <span class="token punctuation">)</span>
+
+
+client <span class="token operator">=</span> instructor<span class="token punctuation">.</span>from_openai<span class="token punctuation">(</span>OpenAI<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+
+
+<span class="token keyword">def</span> <span class="token function">generate_feedback</span><span class="token punctuation">(</span>response<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">return</span> client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+        model<span class="token operator">=</span><span class="token string">"gpt-4o"</span><span class="token punctuation">,</span>
+        response_model<span class="token operator">=</span>Feedback<span class="token punctuation">,</span>
+        messages<span class="token operator">=</span><span class="token punctuation">[</span>
+            <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                        You are an expert Python coder.
+                        Provide feedback on this code.
+                        How can we make it (1) faster and (2) more readable?
+
+                        &#x3C;code>
+                        </span><span class="token interpolation"><span class="token punctuation">{</span>response<span class="token punctuation">.</span>code<span class="token punctuation">}</span></span><span class="token string">
+                        &#x3C;/code>
+
+                        If the code does not need to be improved, then indicate by setting "done" to True.
+                        """</span></span><span class="token punctuation">,</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">]</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+
+
+<span class="token keyword">def</span> <span class="token function">refine</span><span class="token punctuation">(</span>response<span class="token punctuation">,</span> feedback<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">return</span> client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+        model<span class="token operator">=</span><span class="token string">"gpt-4o"</span><span class="token punctuation">,</span>
+        response_model<span class="token operator">=</span>Response<span class="token punctuation">,</span>
+        messages<span class="token operator">=</span><span class="token punctuation">[</span>
+            <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string-interpolation"><span class="token string">f"""
+                        You are an expert Python coder.
+
+                        &#x3C;response>
+                        </span><span class="token interpolation"><span class="token punctuation">{</span>response<span class="token punctuation">.</span>code<span class="token punctuation">}</span></span><span class="token string">
+                        &#x3C;/response>
+
+                        &#x3C;feedback>
+                        </span><span class="token interpolation"><span class="token punctuation">{</span>feedback<span class="token punctuation">.</span>feedback<span class="token punctuation">}</span></span><span class="token string">
+                        &#x3C;/feedback>
+
+                        Refine your response.
+                        """</span></span><span class="token punctuation">,</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">]</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+
+
+<span class="token keyword">def</span> <span class="token function">stop_condition</span><span class="token punctuation">(</span>feedback<span class="token punctuation">,</span> history<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">return</span> feedback<span class="token punctuation">.</span>done <span class="token keyword">or</span> <span class="token builtin">len</span><span class="token punctuation">(</span>history<span class="token punctuation">.</span>history<span class="token punctuation">)</span> <span class="token operator">>=</span> <span class="token number">3</span>
+
+
+<span class="token keyword">if</span> __name__ <span class="token operator">==</span> <span class="token string">"__main__"</span><span class="token punctuation">:</span>
+    response <span class="token operator">=</span> client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+        model<span class="token operator">=</span><span class="token string">"gpt-4o"</span><span class="token punctuation">,</span>
+        response_model<span class="token operator">=</span>Response<span class="token punctuation">,</span>
+        messages<span class="token operator">=</span><span class="token punctuation">[</span>
+            <span class="token punctuation">{</span>
+                <span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span>
+                <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string">"Write Python code to calculate the fibonacci sequence."</span><span class="token punctuation">,</span>
+            <span class="token punctuation">}</span>
+        <span class="token punctuation">]</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+
+    history <span class="token operator">=</span> History<span class="token punctuation">(</span><span class="token punctuation">)</span>
+
+    <span class="token keyword">while</span> <span class="token boolean">True</span><span class="token punctuation">:</span>
+        feedback <span class="token operator">=</span> generate_feedback<span class="token punctuation">(</span>response<span class="token punctuation">)</span>
+        <span class="token keyword">if</span> stop_condition<span class="token punctuation">(</span>feedback<span class="token punctuation">,</span> history<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            <span class="token keyword">break</span>
+        refined_response <span class="token operator">=</span> refine<span class="token punctuation">(</span>response<span class="token punctuation">,</span> feedback<span class="token punctuation">)</span>
+
+        <span class="token comment"># Save to history</span>
+        history<span class="token punctuation">.</span>add<span class="token punctuation">(</span>response<span class="token punctuation">.</span>code<span class="token punctuation">,</span> feedback<span class="token punctuation">.</span>feedback<span class="token punctuation">,</span> refined_response<span class="token punctuation">.</span>code<span class="token punctuation">)</span>
+        response <span class="token operator">=</span> refined_response
+</code></pre>
+<h2 id="adapting-self-refine-for-swanki-card-generation"><a aria-hidden="true" class="anchor-heading icon-link" href="#adapting-self-refine-for-swanki-card-generation"></a>Adapting Self-Refine for Swanki Card Generation</h2>
+<p>The key adaptations for our use case:</p>
+<ol>
+<li><strong>Response Model</strong>: Instead of <code>Response(code: str)</code>, we use <code>CardGenerationResponse(cards: List[PlainCard])</code></li>
+<li><strong>Feedback Focus</strong>: Instead of code optimization, we check for card quality issues</li>
+<li><strong>History Tracking</strong>: Track card refinements instead of code refinements</li>
+<li><strong>Stopping Condition</strong>: <code>done=True</code> when all cards meet quality standards</li>
+</ol>
+<h3 id="swanki-specific-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-specific-implementation"></a>Swanki-Specific Implementation</h3>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Models for card self-refine</span>
+<span class="token keyword">class</span> <span class="token class-name">CardHistory</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Track refinement history for cards."""</span>
+    history<span class="token punctuation">:</span> List<span class="token punctuation">[</span>CardTimestep<span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    
+    <span class="token keyword">def</span> <span class="token function">add</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> cards<span class="token punctuation">,</span> feedback<span class="token punctuation">,</span> refined_cards<span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>history<span class="token punctuation">.</span>append<span class="token punctuation">(</span>
+            CardTimestep<span class="token punctuation">(</span>
+                cards<span class="token operator">=</span>cards<span class="token punctuation">,</span>
+                feedback<span class="token operator">=</span>feedback<span class="token punctuation">,</span>
+                refined_cards<span class="token operator">=</span>refined_cards
+            <span class="token punctuation">)</span>
+        <span class="token punctuation">)</span>
+
+
+<span class="token keyword">class</span> <span class="token class-name">CardTimestep</span><span class="token punctuation">(</span>BaseModel<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Single refinement iteration."""</span>
+    cards<span class="token punctuation">:</span> List<span class="token punctuation">[</span>PlainCard<span class="token punctuation">]</span>
+    feedback<span class="token punctuation">:</span> List<span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> Field<span class="token punctuation">(</span>default_factory<span class="token operator">=</span><span class="token builtin">list</span><span class="token punctuation">)</span>
+    refined_cards<span class="token punctuation">:</span> Optional<span class="token punctuation">[</span>List<span class="token punctuation">[</span>PlainCard<span class="token punctuation">]</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token boolean">None</span>
+
+
+<span class="token comment"># In pipeline.py - integrate self-refine into existing flow</span>
+<span class="token keyword">def</span> <span class="token function">generate_cards_with_window</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Generate cards using sliding window with self-refine."""</span>
+    
+    <span class="token comment"># Existing card generation logic...</span>
+    
+    <span class="token comment"># Add self-refine if enabled</span>
+    <span class="token keyword">if</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"critics"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"enabled"</span><span class="token punctuation">,</span> <span class="token boolean">False</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token comment"># Use existing instructor client</span>
+        regular_response <span class="token operator">=</span> self<span class="token punctuation">.</span>_self_refine_cards<span class="token punctuation">(</span>
+            regular_response<span class="token punctuation">,</span> 
+            doc_summary<span class="token punctuation">,</span>
+            card_type<span class="token operator">=</span><span class="token string">"regular"</span>
+        <span class="token punctuation">)</span>
+        
+        cloze_response <span class="token operator">=</span> self<span class="token punctuation">.</span>_self_refine_cards<span class="token punctuation">(</span>
+            cloze_response<span class="token punctuation">,</span>
+            doc_summary<span class="token punctuation">,</span> 
+            card_type<span class="token operator">=</span><span class="token string">"cloze"</span>
+        <span class="token punctuation">)</span>
+    
+    <span class="token comment"># Continue with existing logic...</span>
+</code></pre>
+<h2 id="benefits-of-self-refine-approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#benefits-of-self-refine-approach"></a>Benefits of Self-Refine Approach</h2>
+<ol>
+<li><strong>Simplicity</strong>: Single LLM handles generation, feedback, and refinement</li>
+<li><strong>Flexibility</strong>: Easy to adjust feedback criteria via prompts</li>
+<li><strong>Transparency</strong>: Clear feedback explains why cards need improvement</li>
+<li><strong>Efficiency</strong>: Batch processing and early stopping reduce API calls</li>
+<li><strong>Integration</strong>: Works seamlessly with existing instructor setup</li>
+</ol>
+<h2 id="content-type-processing-flow"><a aria-hidden="true" class="anchor-heading icon-link" href="#content-type-processing-flow"></a>Content Type Processing Flow</h2>
+<div class="mermaid">
+  flowchart TD
+    subgraph "Card Generation"
+        A1[PDF Content] --> B1[Regular Cards]
+        A1 --> B2[Cloze Cards]
+        A1 --> B3[Image Cards]
+    end
+    
+    subgraph "Self-Refine Loop"
+        B1 --> C1[Regular Card Feedback]
+        B2 --> C2[Cloze Card Feedback]
+        B3 --> C3[Image Card Feedback]
+        
+        C1 --> D1{Quality OK?}
+        C2 --> D2{Quality OK?}
+        C3 --> D3{Quality OK?}
+        
+        D1 -->|No| E1[Refine Regular]
+        D2 -->|No| E2[Refine Cloze]
+        D3 -->|No| E3[Refine Image]
+        
+        E1 --> C1
+        E2 --> C2
+        E3 --> C3
+    end
+    
+    subgraph "Audio Generation"
+        D1 -->|Yes| F1[Complementary Audio]
+        D2 -->|Yes| F1
+        D3 -->|Yes| F1
+        
+        A1 --> F2[Summary Audio]
+        A1 --> F3[Reading Audio]
+        A1 --> F4[Lecture Audio]
+        
+        F1 --> G1[Audio Feedback]
+        G1 --> H1{Audio OK?}
+        H1 -->|No| I1[Refine Transcript]
+        I1 --> G1
+        H1 -->|Yes| J1[Final Audio]
+    end
+    
+    style A1 fill:#e1f5e1
+    style J1 fill:#e1f5e1
+</div>
+<h2 id="how-self-refine-addresses-each-issue"><a aria-hidden="true" class="anchor-heading icon-link" href="#how-self-refine-addresses-each-issue"></a>How Self-Refine Addresses Each Issue</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Issue</th><th>Detection in Feedback</th><th>Fix in Refinement</th></tr></thead><tbody><tr><td>External References <code>[1]</code></td><td>Regex pattern match + LLM detection</td><td>Replace with actual content description</td></tr><tr><td>Vague Context</td><td>Check for "this/the" without antecedent</td><td>Add specific framework/model names</td></tr><tr><td>Generic Tags</td><td>Match against forbidden tag list</td><td>Suggest hierarchical conceptual tags</td></tr><tr><td>Rote Memorization</td><td>Detect "What does X stand for?"</td><td>Transform to "How does X work?"</td></tr><tr><td>Math Issues</td><td>Validate cloze syntax with math</td><td>Fix equation placement in cloze</td></tr><tr><td>Multiple Cloze</td><td>Count {{c\d::}} occurrences</td><td>Merge or reduce to max 2</td></tr><tr><td>Image Problems</td><td>Analyze Q&#x26;A overlap</td><td>Rewrite to test understanding</td></tr><tr><td>Audio Issues</td><td>Check math conversion</td><td>Humanize notation</td></tr><tr><td>Undefined Acronyms</td><td>Match against doc_summary.acronyms</td><td>Expand on first use</td></tr></tbody></table>
+<h2 id="implementation-phases"><a aria-hidden="true" class="anchor-heading icon-link" href="#implementation-phases"></a>Implementation Phases</h2>
+<h3 id="phase-1-core-self-refine-infrastructure"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-1-core-self-refine-infrastructure"></a>Phase 1: Core Self-Refine Infrastructure</h3>
+<ol>
+<li>
+<p>Add feedback models to <code>models/cards.py</code>:</p>
+<ul>
+<li><code>CardFeedback</code> for general feedback</li>
+<li><code>ContentSpecificFeedback</code> for different card types</li>
+<li><code>AudioTranscriptFeedback</code> for audio quality</li>
+</ul>
+</li>
+<li>
+<p>Create refinement config structure:</p>
+<ul>
+<li>Add <code>.swanki_config/refinement/</code> directory</li>
+<li>Create <code>default.yaml</code>, <code>strict.yaml</code>, <code>minimal.yaml</code></li>
+<li>Update main <code>config.yaml</code> to include refinement</li>
+</ul>
+</li>
+</ol>
+<h3 id="phase-2-content-specific-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-2-content-specific-implementation"></a>Phase 2: Content-Specific Implementation</h3>
+<ol start="3">
+<li>
+<p>Implement feedback generators in <code>pipeline.py</code>:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">_generate_regular_card_feedback</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">_generate_cloze_card_feedback</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">_generate_image_card_feedback</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">_generate_audio_feedback</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> transcript<span class="token punctuation">,</span> card_type<span class="token punctuation">)</span>
+</code></pre>
+</li>
+<li>
+<p>Implement refinement methods:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">_refine_regular_cards</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> cards<span class="token punctuation">,</span> feedback<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">_refine_cloze_cards</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> cards<span class="token punctuation">,</span> feedback<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">_refine_image_cards</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> cards<span class="token punctuation">,</span> feedback<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+<span class="token keyword">def</span> <span class="token function">_refine_audio_transcript</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> transcript<span class="token punctuation">,</span> feedback<span class="token punctuation">)</span>
+</code></pre>
+</li>
+</ol>
+<h3 id="phase-3-integration-and-testing"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-3-integration-and-testing"></a>Phase 3: Integration and Testing</h3>
+<ol start="5">
+<li>
+<p>Integrate into existing pipeline:</p>
+<ul>
+<li>Add refinement step after initial generation</li>
+<li>Make it configurable (on/off)</li>
+<li>Preserve backward compatibility</li>
+</ul>
+</li>
+<li>
+<p>Test with problematic examples:</p>
+<ul>
+<li>Cards with <code>[1]</code> references</li>
+<li>Vague "this framework" cards</li>
+<li>Multi-cloze cards with math</li>
+<li>Image cards that reveal answers</li>
+</ul>
+</li>
+</ol>
+<h3 id="phase-4-optimization"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-4-optimization"></a>Phase 4: Optimization</h3>
+<ol start="7">
+<li>Add performance features:
+<ul>
+<li>Batch feedback for multiple cards</li>
+<li>Cache common feedback patterns</li>
+<li>Early exit on high quality</li>
+<li>Parallel processing for different card types</li>
+</ul>
+</li>
+</ol>
+<h2 id="configuration-examples-for-users"><a aria-hidden="true" class="anchor-heading icon-link" href="#configuration-examples-for-users"></a>Configuration Examples for Users</h2>
+<h3 id="basic-usage-refinement-off-by-default"><a aria-hidden="true" class="anchor-heading icon-link" href="#basic-usage-refinement-off-by-default"></a>Basic Usage (Refinement Off by Default)</h3>
+<pre class="language-bash"><code class="language-bash">swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf  <span class="token comment"># Default behavior, no refinement</span>
+</code></pre>
+<h3 id="enable-refinement"><a aria-hidden="true" class="anchor-heading icon-link" href="#enable-refinement"></a>Enable Refinement</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Use predefined refinement configs</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf <span class="token assign-left variable">refinement</span><span class="token operator">=</span>strict  <span class="token comment"># High quality mode</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf <span class="token assign-left variable">refinement</span><span class="token operator">=</span>minimal  <span class="token comment"># Quick validation only</span>
+
+<span class="token comment"># Or enable with defaults</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf refinement.enabled<span class="token operator">=</span>true
+</code></pre>
+<h3 id="refinement-for-specific-content-types"><a aria-hidden="true" class="anchor-heading icon-link" href="#refinement-for-specific-content-types"></a>Refinement for Specific Content Types</h3>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Refine only regular cards</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf refinement.enabled<span class="token operator">=</span>true refinement.content_types<span class="token operator">=</span><span class="token punctuation">[</span>regular<span class="token punctuation">]</span>
+
+<span class="token comment"># Refine cards and audio</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>paper.pdf refinement.enabled<span class="token operator">=</span>true refinement.include_audio<span class="token operator">=</span>true
+</code></pre>
+<h3 id="custom-domain-refinement"><a aria-hidden="true" class="anchor-heading icon-link" href="#custom-domain-refinement"></a>Custom Domain Refinement</h3>
+<p>Users can create <code>.swanki_config/refinement/medical.yaml</code>:</p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">refinement</span><span class="token punctuation">:</span>
+  <span class="token key atrule">enabled</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">max_iterations</span><span class="token punctuation">:</span> <span class="token number">2</span>
+  
+  <span class="token key atrule">feedback_prompts</span><span class="token punctuation">:</span>
+    <span class="token key atrule">regular_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Standard quality checks PLUS:
+      - Medical terminology must follow ICD-10/SNOMED standards
+      - Drug names must include both generic and brand names
+      - Dosages must include units and routes of administration
+      - Clinical guidelines must reference current standards</span>
+      
+      Set done=True only if ALL criteria are met.
+  
+  <span class="token key atrule">refinement_prompts</span><span class="token punctuation">:</span>
+    <span class="token key atrule">regular_cards</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+      Fix all issues while maintaining clinical accuracy.
+      Use standard medical terminology.
+      Include patient safety considerations.</span>
+</code></pre>
+<p>Then use:</p>
+<pre class="language-bash"><code class="language-bash">swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>medical_paper.pdf <span class="token assign-left variable">refinement</span><span class="token operator">=</span>medical
+</code></pre>
+<h2 id="testing-strategy"><a aria-hidden="true" class="anchor-heading icon-link" href="#testing-strategy"></a>Testing Strategy</h2>
+<h3 id="unit-tests-for-refinement"><a aria-hidden="true" class="anchor-heading icon-link" href="#unit-tests-for-refinement"></a>Unit Tests for Refinement</h3>
+<pre class="language-python"><code class="language-python"><span class="token comment"># tests/test_self_refine.py</span>
+<span class="token keyword">def</span> <span class="token function">test_feedback_generation</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Test that feedback correctly identifies issues."""</span>
+    cards <span class="token operator">=</span> <span class="token punctuation">[</span>
+        PlainCard<span class="token punctuation">(</span>
+            front<span class="token operator">=</span>CardContent<span class="token punctuation">(</span>text<span class="token operator">=</span><span class="token string">"What does the framework in [6] do?"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+            back<span class="token operator">=</span>CardContent<span class="token punctuation">(</span>text<span class="token operator">=</span><span class="token string">"It optimizes DAGs"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+            tags<span class="token operator">=</span><span class="token punctuation">[</span><span class="token string">"equation"</span><span class="token punctuation">]</span>
+        <span class="token punctuation">)</span>
+    <span class="token punctuation">]</span>
+    
+    feedback <span class="token operator">=</span> pipeline<span class="token punctuation">.</span>_generate_feedback<span class="token punctuation">(</span>cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">)</span>
+    <span class="token keyword">assert</span> <span class="token keyword">not</span> feedback<span class="token punctuation">.</span>done
+    <span class="token keyword">assert</span> <span class="token string">"external reference"</span> <span class="token keyword">in</span> <span class="token builtin">str</span><span class="token punctuation">(</span>feedback<span class="token punctuation">.</span>feedback<span class="token punctuation">)</span>
+    <span class="token keyword">assert</span> <span class="token string">"generic tag"</span> <span class="token keyword">in</span> <span class="token builtin">str</span><span class="token punctuation">(</span>feedback<span class="token punctuation">.</span>feedback<span class="token punctuation">)</span>
+
+<span class="token keyword">def</span> <span class="token function">test_refinement_fixes_issues</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Test that refinement addresses feedback."""</span>
+    <span class="token comment"># Test each issue type gets fixed</span>
+</code></pre>
+<h3 id="integration-tests"><a aria-hidden="true" class="anchor-heading icon-link" href="#integration-tests"></a>Integration Tests</h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">test_full_refinement_pipeline</span><span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Test complete refinement flow."""</span>
+    <span class="token comment"># Load problematic PDF</span>
+    <span class="token comment"># Run with refinement enabled</span>
+    <span class="token comment"># Verify no quality issues in output</span>
+</code></pre>
+<h2 id="metrics-and-monitoring"><a aria-hidden="true" class="anchor-heading icon-link" href="#metrics-and-monitoring"></a>Metrics and Monitoring</h2>
+<h3 id="quality-metrics"><a aria-hidden="true" class="anchor-heading icon-link" href="#quality-metrics"></a>Quality Metrics</h3>
+<ul>
+<li><strong>Refinement Rate</strong>: % of cards needing refinement</li>
+<li><strong>Issue Distribution</strong>: Which issues are most common</li>
+<li><strong>Iteration Count</strong>: Average iterations to quality</li>
+<li><strong>Token Usage</strong>: Tokens per card with/without refinement</li>
+</ul>
+<h3 id="logging"><a aria-hidden="true" class="anchor-heading icon-link" href="#logging"></a>Logging</h3>
+<pre class="language-python"><code class="language-python">logger<span class="token punctuation">.</span>info<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Refinement: </span><span class="token interpolation"><span class="token punctuation">{</span><span class="token builtin">len</span><span class="token punctuation">(</span>cards<span class="token punctuation">)</span><span class="token punctuation">}</span></span><span class="token string"> cards, </span><span class="token interpolation"><span class="token punctuation">{</span>iterations<span class="token punctuation">}</span></span><span class="token string"> iterations"</span></span><span class="token punctuation">)</span>
+logger<span class="token punctuation">.</span>debug<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Issues found: </span><span class="token interpolation"><span class="token punctuation">{</span>feedback<span class="token punctuation">.</span>feedback<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+logger<span class="token punctuation">.</span>info<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"Quality improved from </span><span class="token interpolation"><span class="token punctuation">{</span>initial_score<span class="token punctuation">}</span></span><span class="token string"> to </span><span class="token interpolation"><span class="token punctuation">{</span>final_score<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">)</span>
+</code></pre>
+<h2 id="migration-guide"><a aria-hidden="true" class="anchor-heading icon-link" href="#migration-guide"></a>Migration Guide</h2>
+<h3 id="for-existing-users"><a aria-hidden="true" class="anchor-heading icon-link" href="#for-existing-users"></a>For Existing Users</h3>
+<ol>
+<li><strong>No Action Required</strong>: Refinement is off by default</li>
+<li><strong>To Enable</strong>: Add <code>refinement.enabled=true</code> to commands</li>
+<li><strong>To Customize</strong>: Create refinement configs in <code>.swanki_config/refinement/</code></li>
+</ol>
+<h3 id="for-developers"><a aria-hidden="true" class="anchor-heading icon-link" href="#for-developers"></a>For Developers</h3>
+<ol>
+<li><strong>Backward Compatible</strong>: All existing code continues to work</li>
+<li><strong>New Models</strong>: Import from <code>swanki.models.feedback</code></li>
+<li><strong>Config Updates</strong>: Add refinement section to configs</li>
+</ol>
+<h2 id="future-enhancements"><a aria-hidden="true" class="anchor-heading icon-link" href="#future-enhancements"></a>Future Enhancements</h2>
+<ol>
+<li><strong>Multi-Stage Refinement</strong>: Different criteria at each stage</li>
+<li><strong>Learning from Feedback</strong>: Cache and reuse common fixes</li>
+<li><strong>User Feedback Loop</strong>: Allow users to provide quality feedback</li>
+<li><strong>A/B Testing</strong>: Compare refined vs unrefined card performance</li>
+</ol>
+<h2 id="references"><a aria-hidden="true" class="anchor-heading icon-link" href="#references"></a>References</h2>
+<p>self verification docs: <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">@/Users/michaelvolk/Documents/projects/instructor/docs/prompting/self_criticism/self_verification.md (Private)</a></p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

@@ -1,0 +1,251 @@
+<h1 id="06"><a aria-hidden="true" class="anchor-heading icon-link" href="#06"></a>06</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p><code>verbalize_bit_strings()</code> (<code>swanki/audio/_common.py:680-719</code>) rewrites any run of
+<code>[01]{2,32}</code> into hyphenated digit-words ("110" -> "one-one-zero") so coding-theory
+codewords are read digit-by-digit instead of as cardinals ("one hundred ten"). It runs
+as an unbounded global <code>re.sub</code> and is <strong>default-ON</strong> at four call sites
+(<code>prep_cfg.get("verbalize_bit_strings", True)</code>). Introduced by <code>#18</code> (commit <code>987cc93</code>,
+2026-05-29, <code>plan.bit-string-verbalizer-hamming-annotations.2026.05.29</code>).</p>
+<p>The defect is structural: a decimal made only of 0/1 digits — <code>10</code>, <code>100</code>, <code>1000</code>, <code>11</code>
+— is <strong>indistinguishable</strong> from a binary codeword, so ordinary numbers get mangled
+everywhere the scrubber runs. Kuchel ch01 biochemistry garbled "10 and 100" and spammed
+"100"; non-coding Hamming chapters hit the same. Surfaced again via ABS bookmarks — the
+user's reported <strong>SECOND recurrence</strong>. Genuine codewords only matter in Hamming CH10
+(<code>coding-theory-i</code>).</p>
+<p>Compounding the data problem, the prompt rules themselves are self-contradictory. The
+lecture rule (<code>swanki/conf/prompts/default.yaml:386</code>, rule 17 "BINARY CODEWORDS AND BIT
+STRINGS") and the hardcoded reading rule (<code>swanki/audio/reading.py:248</code>, rule 10) both
+use the example list <code>(e.g. 0, 10, 110, 1011)</code> — listing <code>10</code> as a codeword one clause
+before "ordinary quantities stay as numerals." The LLM is told <code>10</code> is both.</p>
+<p><strong>Decisive evidence for defaulting the scrubber OFF.</strong> A byte-level diff of Hamming
+CH10's RAW LLM lecture transcript against the POST-scrubber transcript is <strong>identical in
+the codeword region</strong> and contains <strong>zero bare <code>[01]{2,}</code> tokens</strong>: the LLM already
+emits word-form codewords ("zero", "one-zero", "one-one-zero", "one-one-one") from the
+prompt rule alone. The scrubber has <strong>never fired productively</strong> on the one chapter it
+exists for. Defaulting it OFF therefore carries zero demonstrated CH10 regression, while
+defaulting it ON keeps mangling every 0/1-only decimal in every other source. The fix is
+two-pronged: repair the prompt example lists (the actual instruction the LLM follows) at
+all four prompt sites, and demote the scrubber to per-paper opt-in.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/audio/_common.py</code></td><td>MODIFY</td><td>per-card call site (<code>:144</code>) -> default False; function body (<code>:680</code>) unchanged</td><td>in-flux</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>MODIFY</td><td>lecture call site (<code>:839</code>) -> default False</td><td>in-flux</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>MODIFY</td><td>reading call site (<code>:344</code>) -> default False; hardcoded rule 10 (<code>:248</code>) prompt fix</td><td>in-flux</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>MODIFY</td><td>summary call site (<code>:159</code>) -> default False; ADD corrected binary rule to system prompt (<code>~:88</code>)</td><td>in-flux</td></tr><tr><td><code>swanki/conf/prompts/default.yaml</code></td><td>MODIFY</td><td>lecture rule 17 (<code>:386</code>) example-list fix + carve-out</td><td>n-a</td></tr><tr><td><code>swanki/conf/prompts/book_voice.yaml</code></td><td>MODIFY</td><td>ADD corrected binary rule to <code>lecture_system</code> block (<code>~:225</code>) — currently has none</td><td>undocumented</td></tr><tr><td><code>swanki/conf/models/fish_speech.yaml</code></td><td>MODIFY</td><td>flip documented mirror <code>verbalize_bit_strings: true</code> -> <code>false</code> (<code>:39</code>) + comment</td><td>stable</td></tr><tr><td><code>tests/test_audio_common.py</code></td><td>MODIFY</td><td>flip two default-ON preprocess tests; add CH10 opt-in fixture + prompt-example guard</td><td>n-a</td></tr><tr><td><code>notes/plan.bit-string-verbalizer-hamming-annotations.2026.05.29.md</code></td><td>REFERENCE</td><td><code>#18</code> origin of the scrubber + prompt rule</td><td>stable</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Fix the prompt example lists at all four prompt sites — not just the data layer.</strong>
+The <code>(e.g. 0, 10, 110, 1011)</code> list is the literal instruction the LLM follows; while
+it names <code>10</code> as a codeword the model is licensed to verbalize ordinary tens. Trim
+<code>10</code> and <code>100</code> out of every example list (leaving <code>e.g. 0, 110, 1011</code>) and ensure the
+carve-out names them: "ordinary quantities like 10, 100, 1000 stay as numerals."
+Note <code>default.yaml:386</code> and <code>reading.py:248</code> ALREADY carry a bare carve-out ("...stay
+as numerals") — there the edit is trim-the-example + extend the carve-out to name
+<code>10/100/1000</code>; <code>book_voice.yaml</code> and <code>summary.py</code> have NO rule, so they receive the
+full corrected rule (cleaned example + carve-out).</p>
+<ul>
+<li><code>default.yaml:386</code> (lecture rule 17, YAML).</li>
+<li><code>book_voice.yaml</code> <code>lecture_system</code> (<code>~:225</code>) — ADD the corrected rule (block has
+none today); <code>book_voice</code> is a separate 452-line file that does NOT inherit from
+<code>default.yaml</code> and is selected via <code>prompts=book_voice</code>.</li>
+<li><code>reading.py:248</code> (rule 10, hardcoded Python string).</li>
+<li><code>summary.py</code> system prompt (<code>~:88</code>) — ADD the corrected rule as a new numbered rule
+(currently has no binary rule at all).
+<em>Why all four:</em> the prompt is the productive control (the LLM already self-verbalizes
+correctly when the rule is clean — see CH10 evidence). Fixing data defaults without
+fixing the contradictory examples leaves the door open for the LLM to mangle tens.</li>
+</ul>
+</li>
+<li>
+<p><strong>Demote the scrubber to per-paper opt-in: flip all four call-site defaults
+<code>True</code> -> <code>False</code>.</strong> Sites: <code>_common.py:144</code>, <code>lecture.py:839</code>, <code>reading.py:344</code>,
+<code>summary.py:159</code>. <em>Why:</em> the scrubber cannot disambiguate a 0/1-only decimal from a
+codeword, so any always-on posture is wrong on the common case (ordinary numbers) to
+defend the rare case (dense codewords) that the prompt already handles. CH10 shows the
+scrubber is a no-op where it was meant to fire, so off-by-default loses nothing real.</p>
+</li>
+<li>
+<p><strong>Keep the config key and the function body unchanged; re-enable per paper.</strong> The
+<code>verbalize_bit_strings</code> key stays live so a future dense-codeword paper sets
+<code>verbalize_bit_strings: true</code> in <code>fish_speech_&#x3C;paper>.yaml</code> (the established
+per-paper override pattern). <code>verbalize_bit_strings()</code> itself is untouched — it works
+identically when explicitly enabled. <em>Why:</em> preserve the escape hatch without paying
+the always-on cost; minimal surface area, no behavior drift in the opt-in path.</p>
+</li>
+<li>
+<p><strong>Rejected: cue-gating the scrubber (only fire near "codeword"/"bit string"/parity
+cues within a window).</strong> <em>Why rejected:</em> (a) window-size is brittle — codewords drift
+arbitrarily far from their cue word, so any window both misses real codewords and
+still catches stray tens; (b) it breaks the existing ~12 boundary unit tests, forcing
+churn for no gain; (c) it is <strong>a no-op on CH10 anyway</strong> — the LLM emits word-form
+codewords, so there are no bare <code>[01]{2,}</code> tokens for a gated scrubber to act on.
+Gating adds complexity and risk to defend a code path that never fires. Default-off
+wins because it is the minimal change that matches the evidence: prompt does the work,
+scrubber is dormant insurance you switch on deliberately.</p>
+</li>
+<li>
+<p><strong>Flip the documented mirror in <code>fish_speech.yaml:39</code> <code>true</code> -> <code>false</code></strong> with a
+comment that the toggle is now opt-in. <em>Why:</em> the comment block (<code>:33-38</code>) currently
+claims the key "mirrors the in-code defaults" and that modules "default the toggle to
+True." After decision 2 that is a lie; the documented mirror must track the real
+default or it misleads the next maintainer.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>Execution order — <strong>prompts first, scrubber default second, config mirror third, tests
+last</strong> — so each layer is independently correct and the test diff lands against final
+behavior.</p>
+<p><strong>1. Prompt example lists (the productive fix).</strong> Edit the four prompt sites per
+decision 1. Concretely the example clause changes shape:</p>
+<pre><code>before:  ... binary codeword or bit string (e.g. 0, 10, 110, 1011), read each digit ...
+after:   ... binary codeword or bit string (e.g. 0, 110, 1011), read each digit ...
+         ... Lengths, counts, and ordinary quantities like 10, 100, 1000 stay as numerals.
+</code></pre>
+<p>For <code>default.yaml:386</code> and <code>reading.py:248</code> this is an edit-in-place of an existing rule.
+For <code>book_voice.yaml</code> <code>lecture_system</code> and <code>summary.py</code> it is a NEW numbered rule (no
+binary rule exists there today) carrying the cleaned example + carve-out. <code>summary.py</code>
+and <code>reading.py</code> are hardcoded Python strings — the edits land in <code>.py</code>, not YAML.</p>
+<p><strong>2. Scrubber default flip.</strong> At <code>_common.py:144</code>, <code>lecture.py:839</code>, <code>reading.py:344</code>,
+<code>summary.py:159</code> change <code>prep_cfg.get("verbalize_bit_strings", True)</code> to <code>... False</code>.
+Nothing else at those sites moves; the guarded <code>verbalize_bit_strings(...)</code> call inside
+each block is unchanged.</p>
+<p><strong>3. Config mirror.</strong> <code>fish_speech.yaml:39</code> -> <code>false</code> and rewrite the <code>:33-38</code> comment
+to say the toggle is opt-in (set <code>true</code> in a <code>fish_speech_&#x3C;paper>.yaml</code> for dense
+codeword sources), not default-on.</p>
+<p><strong>4. Tests</strong> (per decisions in the Verification section's test list). Flip the two
+default-ON preprocess assertions to default-OFF, add the re-enable assertion, add a CH10
+opt-in regression fixture, and add a prompt-example guard. The ~12 <code>verbalize_bit_strings</code>
+unit tests stay untouched (function unchanged).</p>
+<p><strong>Out of scope:</strong> the regex/body of <code>verbalize_bit_strings()</code>; cue-gating; any chunking
+or balanced-chunker work (separate in-flux effort); migrating other prompt rules;
+re-rendering audio (that is a manual smoke check, not part of this PR).</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong><code>book_voice.yaml</code> is not loaded by default</strong> (<code>config.yaml</code> <code>prompts: default</code>).
+Editing it alone affects nothing unless <code>prompts=book_voice</code> is passed — which is
+exactly why <code>default.yaml</code> is also fixed. Which prompt a given book used is uncertain,
+so <strong>both</strong> are edited. Sidestep: edit both, do not assume one covers the other.</li>
+<li><strong><code>summary.py</code> and <code>reading.py</code> rules are hardcoded Python strings, not YAML.</strong> The
+rule edits/additions land in <code>.py</code> string literals; grep for the rule text in the
+module, not in <code>conf/prompts/</code>.</li>
+<li><strong>Active worktree <code>plan/slurm-native-serverless-fish</code> touches audio files.</strong> Rebase
+conflicts are likely on <code>_common.py</code>/<code>lecture.py</code>/<code>reading.py</code>. Sidestep: the
+<code>wt-implement</code> skill handles rebase-retry; keep this change minimal and localized to
+the bit-string lines so conflicts stay trivial.</li>
+<li><strong><code>.pre-commit-config.yaml</code> pytest hook may carry a macOS-hardcoded python path.</strong> On
+gilahyper the hook can fail to find the interpreter. Sidestep: run pytest directly
+with <code>~/miniconda3/envs/swanki/bin/python</code> instead of fighting the hook.</li>
+<li><strong>Module notes for <code>_common</code>/<code>lecture</code>/<code>reading</code>/<code>summary</code> are all "in-flux"</strong> (recent
+2026-06-06 balanced-chunker work). This change touches ONLY the bit-string default and
+the prompt examples — preserve every existing invariant in those notes; append, never
+rewrite.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p><strong>Tests to write/update</strong> (<code>tests/test_audio_common.py</code>):</p>
+<ul>
+<li><code>test_preprocess_for_tts_runs_scrubbers</code> (<code>~:481</code>): currently asserts "one-one-zero"
+appears by default. Flip to assert the bit-string scrubber is <strong>OFF</strong> by default
+(<code>"110"</code> survives, <code>"one-one-zero"</code> absent), PLUS a paired assertion that
+<code>preprocessor: {verbalize_bit_strings: true}</code> re-enables it.</li>
+<li><code>test_preprocess_for_tts_fish_only_steps_noop_for_elevenlabs</code> (<code>~:487</code>): drop the
+"verbalize is provider-agnostic so it still runs" assertion (now off by default); keep
+the acronym-fish-only check; add the same opt-in re-enable assertion.</li>
+<li><strong>NEW CH10 opt-in regression fixture:</strong> feed the real CH10 codeword passage with the
+scrubber <strong>explicitly invoked</strong> and assert each codeword still verbalizes. Verify
+inputs against the function: <code>0, 10, 110, 111</code> -> <code>0, one-zero, one-one-zero, one-one-one</code> (bare single <code>0</code> stays; <code>verbalize_bit_strings()</code> floor is length-2). Use
+the real passage from the Hamming CH10 lecture transcript under <code>$SWANKI_DATA</code>. This
+guards the opt-in path against future regex regressions.</li>
+<li><strong>NEW prompt-example guard:</strong> assert the lecture/reading/summary prompt strings no
+longer list <code>10</code> as a codeword example (e.g. the example list no longer contains
+<code>"10,"</code>). Pull the strings from the modules / load <code>default.yaml</code> via the same config
+the pipeline uses.</li>
+<li>The ~12 existing <code>verbalize_bit_strings()</code> unit tests stay UNCHANGED.</li>
+</ul>
+<p><strong>Commands</strong> (gilahyper interpreter, run pytest directly per Gotcha 4):</p>
+<pre class="language-bash"><code class="language-bash">~/miniconda3/envs/swanki/bin/python -m pytest tests/test_audio_common.py -q
+~/miniconda3/envs/swanki/bin/python -m mypy swanki/audio/_common.py swanki/audio/lecture.py <span class="token punctuation">\</span>
+  swanki/audio/reading.py swanki/audio/summary.py
+~/miniconda3/envs/swanki/bin/python -m ruff check swanki/audio tests/test_audio_common.py
+</code></pre>
+<p><strong>Notes step.</strong> The <code>/update-notes</code> (i.e. <code>/update-src-notes</code>) step in implementation
+appends a dated <strong>2026.06.06</strong> section to <code>notes/swanki.audio._common.md</code>,
+<code>notes/swanki.audio.reading.md</code>, <code>notes/swanki.audio.summary.md</code>, and
+<code>notes/swanki.audio.lecture.md</code>, recording the default flip + prompt-example fix and the
+<code>#18</code> cross-reference. Confirm these four notes gained the dated section before commit.</p>
+<p><strong>Manual smoke.</strong> Re-render Kuchel ch01 (a non-coding biochemistry source) and confirm
+audio reads "one hundred" / "ten" for <code>100</code> / <code>10</code>, NOT "one-zero-zero" / "one-zero".
+Then re-render Hamming CH10 (<code>coding-theory-i</code>) and confirm codewords are STILL spelled
+digit-by-digit ("one-one-zero") — proving the prompt rule alone carries CH10 and the
+scrubber default flip caused no codeword regression.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li><a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a></li>
+<li><a href="/Dendron-Template/notes/3efb827648a14ff3aac6e6a">Summary</a></li>
+<li><a href="/Dendron-Template/notes/s7ywviuh2s5s81w4xa405vr">9</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

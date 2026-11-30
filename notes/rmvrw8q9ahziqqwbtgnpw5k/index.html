@@ -1,0 +1,460 @@
+<!DOCTYPE html><html><head><meta charSet="utf-8"/><meta name="viewport" content="width=device-width"/><link rel="icon" href="/Dendron-Template/favicon.ico"/><title>Split generation and utility models</title><meta name="robots" content="index,follow"/><meta name="googlebot" content="index,follow"/><meta name="description" content="Route swanki LLM call sites to a strong generation tier or a cheap utility tier, behind a universal run_agent wrapper that also emits per-run token accounting"/><meta property="og:title" content="Split generation and utility models"/><meta property="og:description" content="Route swanki LLM call sites to a strong generation tier or a cheap utility tier, behind a universal run_agent wrapper that also emits per-run token accounting"/><meta property="og:url" content="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/rmvrw8q9ahziqqwbtgnpw5k/"/><meta property="og:type" content="article"/><meta property="article:published_time" content="8/12/2026"/><meta property="article:modified_time" content="8/12/2026"/><link rel="canonical" href="https://mjvolk3.github.io/Dendron-Template//Dendron-Template/notes/rmvrw8q9ahziqqwbtgnpw5k/"/><meta name="next-head-count" content="14"/><link rel="preload" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" as="style"/><link rel="stylesheet" href="/Dendron-Template/_next/static/css/037a474ae6c907c4.css" data-n-g=""/><noscript data-n-css=""></noscript><script defer="" nomodule="" src="/Dendron-Template/_next/static/chunks/polyfills-c67a75d1b6f99dc8.js"></script><script src="/Dendron-Template/_next/static/chunks/webpack-624b11f43c1f33aa.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/framework-28c999baf2863c3d.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/main-32fc4c34b9ccfaca.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/_app-afe7bbeaba3a3d86.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/935-4dee79e80b8641c6.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/6-50972def09142ee2.js" defer=""></script><script src="/Dendron-Template/_next/static/chunks/pages/notes/%5Bid%5D-78d472fa3b924116.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_buildManifest.js" defer=""></script><script src="/Dendron-Template/_next/static/d6a1jF40T3LwU-LNX4lcF/_ssgManifest.js" defer=""></script></head><body><div id="__next" data-reactroot=""><section class="ant-layout" style="width:100%;min-height:100%"><header class="ant-layout-header" style="position:fixed;isolation:isolate;z-index:1;width:100%;border-bottom:1px solid #d4dadf;height:64px;padding:0 24px 0 2px"><div class="ant-row ant-row-center" style="max-width:992px;justify-content:space-between;margin:0 auto"><div style="display:flex" class="ant-col ant-col-xs-20 ant-col-sm-4"></div><div class="ant-col gutter-row ant-col-xs-0 ant-col-sm-20 ant-col-md-20 ant-col-lg-19"><div class="ant-select ant-select-lg ant-select-auto-complete ant-select-single ant-select-allow-clear ant-select-show-search" style="width:100%"><div class="ant-select-selector"><span class="ant-select-selection-search"><input type="search" autoComplete="off" class="ant-select-selection-search-input" role="combobox" aria-haspopup="listbox" aria-owns="undefined_list" aria-autocomplete="list" aria-controls="undefined_list" aria-activedescendant="undefined_list_0" value=""/></span><span class="ant-select-selection-placeholder">For full text search please use the &#x27;?&#x27; prefix. e.g. ? Onboarding</span></div></div></div><div style="display:none;align-items:center;justify-content:center" class="ant-col ant-col-xs-4 ant-col-sm-4 ant-col-md-0 ant-col-lg-0"><span role="img" aria-label="menu" style="font-size:24px" tabindex="-1" class="anticon anticon-menu"><svg viewBox="64 64 896 896" focusable="false" data-icon="menu" width="1em" height="1em" fill="currentColor" aria-hidden="true"><path d="M904 160H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0 624H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8zm0-312H120c-4.4 0-8 3.6-8 8v64c0 4.4 3.6 8 8 8h784c4.4 0 8-3.6 8-8v-64c0-4.4-3.6-8-8-8z"></path></svg></span></div></div></header><section class="ant-layout" style="margin-top:64px;display:flex;flex-direction:row"><div class="site-layout-sidebar" style="flex:0 0 auto;width:calc(max((100% - 992px) / 2, 0px) + 200px);min-width:200px;padding-left:calc((100% - 992px) / 2)"><aside class="ant-layout-sider ant-layout-sider-dark" style="position:fixed;overflow:auto;height:calc(100vh - 64px);background-color:transparent;flex:0 0 200px;max-width:200px;min-width:200px;width:200px"><div class="ant-layout-sider-children"></div></aside></div><main class="ant-layout-content side-layout-main" style="max-width:1200px;min-width:0;display:block"><div style="padding:0 24px"><div class="main-content" role="main"><div class="ant-row"><div class="ant-col ant-col-24"><div class="ant-row" style="margin-left:-10px;margin-right:-10px"><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-24 ant-col-md-18"><div><h1 id="split-generation-and-utility-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#split-generation-and-utility-models"></a>Split generation and utility models</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Swanki runs every LLM call through one model. <code>swanki/conf/models/default.yaml</code>
+sets <code>models.llm.provider: openai-responses</code> / <code>models.llm.model: gpt-5.6-sol</code>,
+and all ~25 call sites resolve that same string via
+<code>get_model_string()</code> (<code>swanki/llm/agents.py:95-106</code>).</p>
+<p>Measured on one 46-page chapter yielding 166 cards: roughly 800-900 LLM calls,
+of which about 85% are mechanical text transformation -- 332 per-card audio
+transcripts, 315 reading-chunk transcripts, 48 figure descriptions, 20 summary
+chunks. Card <em>generation</em> is under 10% of calls. Reasoning-token overhead is
+largely per-call, so paying reasoning prices for "rewrite this cloze as spoken
+prose" is where the money goes; two record-spend days lined up with heavy
+generation runs on sol.</p>
+<p>Two deliverables, in this order (Decision 6): <strong>accounting</strong> (a per-run JSON
+artifact of model, tier, label and token counts per call -- no pricing
+constants), then <strong>routing</strong> (a cheap utility tier for mechanical
+transformation; generation, critique and all correctness gates stay strong).</p>
+<p>There is no choke point today. <code>with_safety_retry()</code>
+(<code>swanki/llm/safety.py:138</code>) covers 22 call sites and already returns the full
+<code>RunResult</code> -- usage is free there. The other 14 call <code>agent.run_sync()</code> bare
+(13 tracked + one untracked), so they are invisible to both routing and
+accounting. Routing and accounting are therefore the <em>same</em> problem: one
+missing seam.</p>
+<p>Agents need no changes. Every agent in <code>swanki/llm/agents.py</code> is a model-less
+module-level singleton; the model string is passed per call. The split is
+entirely call-site routing.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th></tr></thead><tbody><tr><td><code>swanki/pipeline/run_agent.py</code></td><td>NEW</td><td>Universal <code>run_agent(agent, msg, *, tier, label, ...)</code> wrapper (Decision 2)</td></tr><tr><td><code>swanki/pipeline/usage_ledger.py</code></td><td>NEW</td><td>Thread-safe in-process ledger + atomic merge-on-write of <code>llm-usage.json</code></td></tr><tr><td><code>swanki/conf/models/default.yaml</code></td><td>MODIFY</td><td>Add <code>models.llm.utility.{provider,model}</code>; leave <code>models.llm.{provider,model}</code> as the generation tier</td></tr><tr><td><code>swanki/conf/models/{anthropic,fish_speech*,openai_tts}.yaml</code></td><td>MODIFY</td><td>Same additive sub-block per preset; <code>openai_tts.yaml</code> <code>provider: openai</code> is TTS-only -- do not touch it</td></tr><tr><td><code>swanki/llm/agents.py</code></td><td>REFERENCE</td><td><code>get_model_string()</code> :95-106; model-less singletons. Hard invariant: never revert <code>openai-responses</code> to <code>openai</code></td></tr><tr><td><code>swanki/llm/safety.py</code></td><td>REFERENCE</td><td><code>with_safety_retry</code> :138; returns full <code>RunResult</code>, so <code>.usage()</code> is available</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>MODIFY</td><td>9 wrapped sites (:919 summary, :1115/:1193/:1410/:1727/:3083 card gen, :2985 card feedback, :3220 audio feedback, :3297 text agent); gate model resolution :1964/:1997/:2509; audio pool :2334; artifact from <code>self.output_base</code> (set :246). Churning -- rebase often</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>MODIFY</td><td>8 sites: 4 via <code>with_safety_retry</code>, 4 bare (:208, :451, :1612 critic; :1725 refine) -- critique stays generation</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>MODIFY</td><td>:239 card->spoken transcript (highest-volume utility candidate), :730 <code>_humanize_citation</code></td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>MODIFY</td><td>:2536 <code>humanize_latex</code> (utility); 8-thread pool :1363</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>MODIFY</td><td>:125 bare <code>text_agent.run_sync</code> -- summary chunk transcripts (utility)</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>MODIFY</td><td>:131 reading-chunk transcripts (utility, ~315 calls/chapter); in-flux under open <code>plan.audio-reading-correctness-critic.2026.07.21</code></td></tr><tr><td><code>swanki/audio/reading_correctness.py</code></td><td>MODIFY</td><td>:319 critic -- stays generation</td></tr><tr><td><code>swanki/audio/comment_edit.py</code></td><td>MODIFY</td><td>:106 annotation-driven edit -- generation</td></tr><tr><td><code>swanki/pipeline/card_correctness.py</code></td><td>MODIFY</td><td>:123 gate call, :238 8-thread pool; stays generation, gains accounting</td></tr><tr><td><code>swanki/pipeline/image_leak_gate.py</code></td><td>MODIFY</td><td>:97/:119 gate calls, :230 pool; stays generation; in-flux (1 day old)</td></tr><tr><td><code>swanki/pipeline/glossary.py</code></td><td>MODIFY</td><td>:63 enumeration (classification -> utility), :160 definition-card gen (generation)</td></tr><tr><td><code>swanki/pipeline/section_classifier.py</code></td><td>MODIFY</td><td>:286 bare -- classification, utility</td></tr><tr><td><code>swanki/pipeline/problem_set.py</code></td><td>MODIFY</td><td>:878 pairing, :1062 card gen -- both bare, both generation</td></tr><tr><td><code>swanki/processing/image_processor.py</code></td><td>MODIFY</td><td>:281 figure description (~48/chapter, utility candidate); <code>max_tokens: 8000</code> + <code>temperature: 0.3</code> :285; documented invariant: <code>model</code> ctor arg required on purpose, no default</td></tr><tr><td><code>swanki/processing/table_processor.py</code></td><td>MODIFY</td><td>:111 table transcription (utility); <code>max_tokens: 4000</code> + <code>temperature: 0.3</code> :115</td></tr><tr><td><code>swanki/utils/pdf_classifier.py</code></td><td>MODIFY</td><td>:110-111 hardcodes <code>"openai:gpt-5.4-nano-2026-03-17"</code> -- prior art for a cheap tier; fold into the utility tier</td></tr><tr><td><code>swanki/ocr/reading_order.py</code></td><td>REFERENCE</td><td>:161 bare <code>run_sync</code>, <strong>UNTRACKED</strong> -- do not migrate or stage (Gotcha 4)</td></tr><tr><td><code>swanki/conf/card_correctness_gate/default.yaml</code></td><td>REFERENCE</td><td><code>model: null</code> override -- documented hook for pinning a strong gate model when the main model is downgraded</td></tr><tr><td><code>pyproject.toml</code></td><td>MODIFY</td><td>Tighten <code>pydantic-ai>=0.1</code> (:30) to <code>>=1.77,&#x3C;2</code></td></tr><tr><td><code>tests/test_agents.py</code></td><td>MODIFY</td><td>5 <code>get_model_string</code> default tests; add tier-resolution tests</td></tr><tr><td><code>tests/test_config_resolution.py</code></td><td>REFERENCE</td><td>:83-100 asserts <code>"provider" in llm</code> across 7 presets; :18-33 pins <code>temperature == 0.7</code>. Additive config shape keeps both green</td></tr><tr><td><code>tests/test_usage_ledger.py</code></td><td>NEW</td><td>Ledger merge, concurrency, reasoning-nesting, artifact shape</td></tr><tr><td><code>docs/{cli-usage.md:91,configuration.md:150,quickstart.md:74}</code></td><td>MODIFY</td><td>All three print <code>models.llm.model=...</code>; the working override is <code>models.models.llm.model=...</code> (Gotcha 7)</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Config change is additive; <code>models.llm.{provider,model}</code> stays as-is and
+remains the generation tier.</strong> Add a <code>models.llm.utility</code> sub-block. The
+decisive reason is the three gate-resolution sites (<code>pipeline.py:1964</code>,
+<code>:1997</code>, <code>:2509</code>) which do
+<code>gate_cfg.get("model") or get_model_string(llm_config)</code>. If <code>models.llm</code>
+keeps meaning "the strong model", the gates stay strong with <em>zero</em> code
+change -- correct behaviour is the default rather than something a reviewer
+has to notice. Rejected: renaming to <code>models.llm.generation</code> /
+<code>models.llm.utility</code> symmetrically -- tidier, but it silently repoints every
+gate at the new fallback, breaks <code>tests/test_config_resolution.py:83-100</code>,
+and invalidates every documented override string in the wild.</p>
+</li>
+<li>
+<p><strong>One universal <code>run_agent()</code> wrapper is the seam for both routing and
+accounting.</strong> It resolves the tier to a model string, delegates to
+<code>with_safety_retry</code>, and records usage from the returned <code>RunResult</code>.
+Migrating every site to it also gives the 14 bare <code>run_sync</code> calls
+safety-retry coverage as a side effect -- a robustness win currently missing
+at, e.g., <code>problem_set.py:878</code> and <code>glossary.py:63</code>. Rejected: instrumenting
+<code>safety.py</code> alone. That leaves ~40% of calls unmeasured and still needs
+separate routing plumbing at every bare site, i.e. the same edit twice.</p>
+</li>
+<li>
+<p><strong>The new module lives under <code>swanki/pipeline/</code>, not <code>swanki/llm/</code>.</strong>
+<code>pyproject.toml:166-169</code> relaxes mypy for <code>swanki.audio.*</code>,
+<code>swanki.pipeline.*</code>, <code>swanki.presentation.*</code>, <code>swanki.models.*</code> -- but <em>not</em>
+<code>swanki.llm.*</code>, which stays strict. A generic wrapper over <code>Agent[Any, Any]</code>
+returning heterogeneous <code>RunResult</code> types will fight strict mypy for no
+benefit, and it is pipeline plumbing anyway.</p>
+</li>
+<li>
+<p><strong>All three gates -- card_correctness, image_leak, audio_correctness --
+stay on the generation tier.</strong> The card-correctness gate is a <em>factual</em>
+catcher with a deliberately high acceptance rate, and the recorded user
+position is to push back on cheaper/stricter screening;
+<code>notes/swanki.pipeline.image_leak_gate.md</code> (2026.08.10) separately documents
+a measured 249-vs-85 detection gap proving the judgment is semantic, not
+lexical -- a non-reasoning model regresses it.
+<code>card_correctness_gate/default.yaml</code> anticipates this exact request: its
+<code>model: null</code> override exists "so a deliberately-strong model can be pinned
+for the gate even if a run downgrades the main model for cost." If gate cost
+proves material, the levers are <code>max_workers</code> or sampling, not model strength.</p>
+</li>
+<li>
+<p><strong>Only mechanical transformation routes to utility:</strong> card->spoken transcript
+(<code>card.py:239</code>), reading chunks (<code>reading.py:131</code>), summary chunks
+(<code>summary.py:125</code>), <code>humanize_latex</code> (<code>_common.py:2536</code>),
+<code>_humanize_citation</code> (<code>card.py:730</code>), figure description
+(<code>image_processor.py:281</code>), table transcription (<code>table_processor.py:111</code>),
+section classification (<code>section_classifier.py:286</code>), glossary <em>enumeration</em>
+(<code>glossary.py:63</code>), and the pdf cut classifier (<code>pdf_classifier.py:111</code>,
+already cheap). Everything that invents content or renders judgment -- card
+generation, problem pairing, glossary definition cards, lecture and reading
+critique, comment-driven edits, all gates -- stays on generation. The test is
+"does the output depend on knowing whether the content is <em>right</em>", not "is
+it short".</p>
+</li>
+<li>
+<p><strong>Ship accounting first, routing second, as two merges.</strong> The 85% claim is
+inferred, not measured; landing the wrapper plus the ledger and reading one
+chapter's real distribution converts it into a measured decision and produces
+the baseline that makes the routing PR reviewable. It also de-risks the
+migration: if <code>run_agent</code> breaks something it lands alone, with no
+simultaneous model change to confound the bisect.</p>
+</li>
+<li>
+<p><strong>Both tiers keep the <code>openai-responses:</code> prefix.</strong>
+<code>pydantic_ai/models/__init__.py:1346</code> maps that prefix to
+<code>OpenAIResponsesModel</code> unconditionally, with no model-name gating -- a cheap
+model on the Responses API needs no provider change. This preserves the hard
+invariant in <code>notes/swanki.llm.agents.md</code> (2026.07.27): reasoning models
+refuse function tools on <code>/v1/chat/completions</code> and every swanki agent uses
+structured output. Never flip <code>openai-responses</code> back to <code>openai</code>.</p>
+</li>
+<li>
+<p><strong>Utility model must have <code>thinking_always_enabled=False</code>.</strong> Verified by
+running pydantic-ai 1.77.0's profile function in the swanki env:
+<code>gpt-5.6-sol</code> and <code>gpt-5.5</code> are both <code>thinking_always=True</code> /
+<code>effort_none=False</code> -- so <strong>gpt-5.5 is not a viable utility model</strong>; it would
+still bill reasoning tokens and still have <code>temperature</code> stripped.
+<code>gpt-5.4-mini</code> and <code>gpt-5.4-nano</code> are both <code>thinking_always=False</code> /
+<code>effort_none=True</code>, and both are in <code>KnownModelName</code>. Cause is
+<code>pydantic_ai/profiles/openai.py:150-193</code>:
+<code>is_gpt_5_1_plus = model_name.startswith(('gpt-5.1','gpt-5.2','gpt-5.3','gpt-5.4'))</code>,
+and anything matching <code>gpt-5</code> outside that window is force-set to
+<code>thinking_always_enabled=True</code>.</p>
+</li>
+<li>
+<p><strong>Reasoning tokens nest <em>under</em> output tokens in the artifact, never as a
+sibling.</strong> On the Responses API <code>output_tokens</code> already <em>includes</em> reasoning
+tokens; pydantic-ai surfaces them separately at
+<code>RunUsage.details["reasoning_tokens"]</code>
+(<code>pydantic_ai/models/openai.py:3076-3078</code>). Recording them flat alongside
+<code>output_tokens</code> double-counts. Schema:
+<code>{"output_tokens": N, "output_detail": {"reasoning_tokens": M}}</code>, <code>M &#x3C;= N</code>.</p>
+</li>
+<li>
+<p><strong>Aggregate by returning usage out of workers, never by mutating a shared
+accumulator.</strong> <code>RunUsage.incr</code> in 1.77.0 does plain <code>+=</code> with no lock
+(verified by source inspection), and there are four 8-thread pools
+(<code>card_correctness.py:238</code>, <code>image_leak_gate.py:230</code>, <code>_common.py:1363</code>,
+<code>pipeline.py:2334</code>) -- a shared accumulator loses rows non-deterministically,
+and an accounting artifact that undercounts under load is worse than none
+because it looks authoritative. Workers return their usage rows and the
+existing <code>as_completed</code> loops fold them in on the main thread. The
+module-level ledger still takes a <code>threading.Lock</code> on append as a backstop
+for sites outside a pool.</p>
+</li>
+<li>
+<p><strong>Pin <code>pydantic-ai>=1.77,&#x3C;2</code></strong> (from <code>>=0.1</code> at <code>pyproject.toml:30</code>).
+Installed is 1.77.0 with openai 2.30.0, where <code>input_tokens</code> /
+<code>output_tokens</code> are the live names and <code>request_tokens</code> / <code>response_tokens</code>
+survive only as <code>@deprecated</code> properties plus <code>AliasChoices</code> aliases
+(<code>pydantic_ai/usage.py:22-35, 62-68</code>). v2.0.0 (2026-06-23) removes those
+aliases, renames <code>vendor_details</code> -> <code>provider_details</code>, and flips a bare
+<code>openai:</code> prefix to Responses -- any of which silently reshapes the ledger.
+(pydantic.dev/docs/ai/changelog, fetched 2026-08-11.)</p>
+</li>
+<li>
+<p><strong>The artifact goes to <code>self.output_base</code>, not <code>output_dir</code>.</strong>
+<code>output_dir</code> is skipped on <code>audio_only</code> reruns, which are exactly the runs
+whose cost this work is meant to explain. <code>self.output_base</code> is set
+unconditionally at <code>pipeline.py:246</code>.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>Add the ledger and the wrapper first, then migrate every call site in one
+mechanical sweep -- all to <code>tier="generation"</code> initially, so the first merge is
+behaviour-preserving by construction and a reviewer only checks call shape,
+never model choice. Bare <code>agent.run_sync(...)</code> callers that used the value
+directly now take <code>.output</code>; callers already on <code>with_safety_retry</code> change one
+argument (<code>model=</code> becomes <code>tier=</code>). Tier resolution reads <code>models.llm</code> for
+generation and <code>models.llm.utility</code> for utility, and validates the tier string
+at config load (Gotcha 6).</p>
+<p>The ledger is a module-level list of dict rows plus a lock. Each row is
+<code>{label, tier, model, input_tokens, cache_read_tokens, output_tokens, output_detail: {reasoning_tokens}, requests, tool_calls, failed_attempts}</code>
+(<code>failed_attempts</code> per Gotcha 8). At end of run the pipeline writes
+<code>llm-usage.json</code> under <code>self.output_base</code>, merging any existing file so
+audio-only reruns append to the same run record, and writing temp-then-rename so
+a killed SLURM job cannot leave a truncated artifact. It carries per-call rows
+plus rollups by tier and by label: the by-tier rollup validates or falsifies the
+85% premise, the by-label rollup identifies the next thing worth moving.</p>
+<p>Only after that lands, and after one instrumented chapter has been read, does the
+second merge flip the ~10 mechanical sites to <code>tier="utility"</code>, add the utility
+model to each <code>swanki/conf/models/*.yaml</code> preset, and drop <code>pdf_classifier.py</code>'s
+hardcoded <code>"openai:gpt-5.4-nano-2026-03-17"</code>.</p>
+<p>Rebase early against the <code>plan/swanki-corrections-into-source</code> worktree: it adds
+39 lines to <code>pipeline.py</code> at <code>@@ -2224</code>, <code>@@ -2404</code>, <code>@@ -2493</code> -- the audio path,
+precisely where audio usage capture goes.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>A blind sed over <code>provider: openai</code> breaks TTS.</strong>
+<code>swanki/conf/models/openai_tts.yaml</code> uses it for the <em>TTS</em> block, not the LLM
+block. Edit <code>models.llm</code> sub-keys by path, never by pattern.</p>
+</li>
+<li>
+<p><strong><code>temperature: 0.3</code> goes live for the first time if a site moves tiers.</strong>
+<code>models.llm.temperature: 0.7</code> is dead config -- zero reads tree-wide. The
+only real LLM temperatures are three hardcoded <code>0.3</code> literals
+(<code>image_leak_gate.py:123</code>, <code>image_processor.py:285</code>,
+<code>table_processor.py:115</code>), and reasoning models <em>strip</em> <code>temperature</code>, so
+none has ever taken effect. Decision 4 keeps the gate strong, but
+<code>image_processor</code> and <code>table_processor</code> are utility candidates -- on a
+non-reasoning model their <code>0.3</code> suddenly applies. Pin temperature
+deliberately at any site that moves, and eyeball the first outputs.</p>
+</li>
+<li>
+<p><strong>Do not lower <code>max_tokens</code> per tier without a retest.</strong>
+<code>image_processor</code>'s 1024 -> 8000 and <code>table_processor</code>'s 256 -> 4000 were
+crash fixes: reasoning tokens consume the budget before any visible output
+appears. A cheap non-reasoning model needs less, but that is a measurement,
+not an assumption -- and truncation here fails as a silently empty figure
+description.</p>
+</li>
+<li>
+<p><strong><code>swanki/ocr/reading_order.py</code> is untracked, not dead.</strong> It shows as <code>??</code>
+and holds a bare <code>run_sync</code> at :161 -- uncommitted in-flight work from a
+concurrent agent in another worktree. Do not migrate, delete, or stage it.</p>
+</li>
+<li>
+<p><strong>~5 of the ~25 sites have no <code>label=</code>.</strong> Those become unattributable ledger
+rows, defeating the by-label rollup that decides what to move next. Add a
+label at every site during the sweep; there is no second chance this cheap.</p>
+</li>
+<li>
+<p><strong>A typo'd tier or model name fails silently, not loudly.</strong>
+<code>gpt-5.6-sol</code> is not in <code>KnownModelName</code>; pydantic-ai falls back to a
+generic profile rather than raising. So a mistyped utility model would run,
+produce plausible output, and quietly behave like an unprofiled model.
+Validate tier strings at config load and log the resolved model string per
+tier once at startup.</p>
+</li>
+<li>
+<p><strong><code>config.get("models", {}).get("models", {})</code> -- the doubled key is real</strong>
+(Hydra group name nested under the group key), appears 18 times repo-wide,
+and tier resolution must reproduce it. It is also why <code>docs/cli-usage.md:91</code>,
+<code>docs/configuration.md:150</code> and <code>docs/quickstart.md:74</code> are wrong: they print
+<code>models.llm.model=gpt-4</code>, but the override that binds is
+<code>models.models.llm.model=...</code>. Fix all three -- this plan doubles the
+override strings users will type.</p>
+</li>
+<li>
+<p><strong>The ledger undercounts retried calls.</strong> <code>with_safety_retry</code> re-raises on
+exhaustion and returns only the successful <code>RunResult</code>, so tokens burned by
+refused or transient-failed attempts never reach <code>.usage()</code>. Record
+<code>failed_attempts</code> per row and treat the artifact as a floor on spend, not
+an exact figure.</p>
+</li>
+<li>
+<p><strong>Do not aggregate usage in a shared <code>RunUsage</code> across threads</strong> -- unlocked
+<code>incr</code>, four 8-thread pools; mechanism and fix in Decision 10.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><code>pytest tests/test_config_resolution.py tests/test_agents.py -q</code> -- all must
+stay green <strong>with no test edits</strong>; any red means the config change stopped
+being additive.</li>
+<li><code>pytest tests/test_usage_ledger.py -q</code> -- new: merge-on-write of an existing
+artifact, concurrent <code>record()</code> from 16 threads preserving row count, and
+<code>output_detail.reasoning_tokens &#x3C;= output_tokens</code>.</li>
+<li><code>pytest -q</code> full suite, inside the swanki conda env -- the bare-<code>PATH</code> python
+is the base env with pydantic-ai <strong>1.51.0</strong>, so a green run there says nothing
+about the 1.77.0 usage API this work depends on.</li>
+<li><code>grep -rn "\.run_sync(" --include="*.py" swanki/</code> -- the completeness check for
+the sweep: the only tracked hits left should be inside <code>swanki/llm/safety.py</code>,
+plus the untracked <code>swanki/ocr/reading_order.py:161</code>.</li>
+<li><strong>Smoke, merge 1:</strong> one chapter via
+<code>SWANKI_QUEUE_EXECUTOR=slurm scripts/swanki_enqueue.sh --pdf ... --key ...</code>,
+all sites still on <code>tier="generation"</code>. Confirm the deck matches a pre-change
+run for the same input, then read <code>&#x3C;output_base>/llm-usage.json</code>: row count
+in the 800-900 band, and a by-label rollup showing whether mechanical
+transformation really is ~85% of calls. Record that number in this note.</li>
+<li><strong>Smoke, merge 2:</strong> rerun the same chapter with utility routing on. Per-label
+call counts should be unchanged, the by-tier split should show the expected
+mass on utility, and generation-tier reasoning tokens should drop by roughly
+the mechanical share. Then hand-read a sample of spoken transcripts and
+figure descriptions -- the routing is only safe if the <em>text</em> holds up, and
+no test asserts that.</li>
+<li>Confirm <code>llm-usage.json</code> appears on an <code>audio_only</code> rerun (Decision 12); if
+it lands under <code>output_dir</code> it vanishes on exactly those runs.</li>
+</ul>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li><strong>Which utility model.</strong> The user mentioned "luna". It does not exist in this
+repo, is not in pydantic-ai's <code>KnownModelName</code>, and could not be verified
+anywhere -- so this plan does not invent it. It defaults to <strong><code>gpt-5.4-mini</code></strong>
+on the <code>openai-responses</code> prefix; <code>gpt-5.4-nano</code> is the cheaper alternative
+and already runs in production at <code>pdf_classifier.py:111</code>, decent evidence it
+suffices for classification at minimum. Both are profile-verified
+<code>thinking_always_enabled=False</code>, and swapping between them is a one-line
+change in <code>swanki/conf/models/*.yaml</code>. If "luna" is real it must be
+profile-tested first: <code>thinking_always_enabled</code> must come back <code>False</code>, or it
+is not a utility model whatever it costs -- Decision 8 is where <code>gpt-5.5</code>
+fails exactly this test.</li>
+<li><strong>Does figure description survive the downgrade?</strong> It is multimodal and
+<code>image_processor.py</code> carries a documented invariant that its <code>model</code> ctor
+arg is required on purpose. Vision quality on the utility tier is the one
+routing choice in Decision 5 that the merge-1 ledger cannot settle -- it
+needs a hand read of ~10 descriptions before/after.</li>
+<li><strong>Should the ledger be aggregated across a book's chapters?</strong> Each chapter
+writes its own <code>llm-usage.json</code> under its own <code>output_base</code>. A per-book
+rollup would answer "what did this book cost" directly, but nothing in the
+pipeline owns book-level state today. Deferred until the per-chapter
+artifact has proven useful.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/3wkq8n5xvbr72mzt9chdpal">Run_agent</a></li>
+<li><a href="/Dendron-Template/notes/9pq4x7m2vbnr5tzc8wkdhaj">Usage_ledger</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul></div></div><div style="padding-left:10px;padding-right:10px" class="ant-col ant-col-xs-0 ant-col-md-6"><div><div class=""><div class="ant-anchor-wrapper dendron-toc" style="max-height:calc(100vh - 64px);z-index:1"><div class="ant-anchor"><div class="ant-anchor-ink"><span class="ant-anchor-ink-ball"></span></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#context" title="Context">Context</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#relevant-files" title="Relevant Files">Relevant Files</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#key-design-decisions" title="Key Design Decisions">Key Design Decisions</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#approach" title="Approach">Approach</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#gotchas" title="Gotchas">Gotchas</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#verification" title="Verification">Verification</a></div><div class="ant-anchor-link"><a class="ant-anchor-link-title" href="#open-questions" title="Open Questions">Open Questions</a></div></div></div></div></div></div></div></div></div></div></div><div class="ant-divider ant-divider-horizontal" role="separator"></div><footer class="ant-layout-footer" style="padding:0 24px 24px"></footer></main></section></section></div><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"note":{"id":"rmvrw8q9ahziqqwbtgnpw5k","title":"Split generation and utility models","desc":"Route swanki LLM call sites to a strong generation tier or a cheap utility tier, behind a universal run_agent wrapper that also emits per-run token accounting","updated":1786498069513,"created":1786498069514,"custom":{},"fname":"plan.split-generation-and-utility-models.2026.08.11","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"298742b2128ed39a58a4a4b43dd95436","links":[{"from":{"id":"3wkq8n5xvbr72mzt9chdpal","fname":"swanki.pipeline.run_agent","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":46,"column":1,"offset":2442},"end":{"line":46,"column":56,"offset":2497},"indent":[]},"value":"plan.split-generation-and-utility-models.2026.08.11","alias":"plan.split-generation-and-utility-models.2026.08.11"},{"from":{"id":"9pq4x7m2vbnr5tzc8wkdhaj","fname":"swanki.pipeline.usage_ledger","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":39,"column":1,"offset":1951},"end":{"line":39,"column":56,"offset":2006},"indent":[]},"value":"plan.split-generation-and-utility-models.2026.08.11","alias":"plan.split-generation-and-utility-models.2026.08.11"},{"from":{"id":"swk22wk5planservsync27a","fname":"user.mjvolk3.swanki.tasks.weekly.2026.22","vaultName":"Swanki"},"type":"backlink","position":{"start":{"line":119,"column":784,"offset":27016},"end":{"line":119,"column":839,"offset":27071},"indent":[]},"value":"plan.split-generation-and-utility-models.2026.08.11","alias":"plan.split-generation-and-utility-models.2026.08.11"}],"anchors":{"context":{"type":"header","text":"Context","value":"context","line":11,"column":0,"depth":2},"relevant-files":{"type":"header","text":"Relevant Files","value":"relevant-files","line":42,"column":0,"depth":2},"key-design-decisions":{"type":"header","text":"Key Design Decisions","value":"key-design-decisions","line":76,"column":0,"depth":2},"approach":{"type":"header","text":"Approach","value":"approach","line":191,"column":0,"depth":2},"gotchas":{"type":"header","text":"Gotchas","value":"gotchas","line":221,"column":0,"depth":2},"verification":{"type":"header","text":"Verification","value":"verification","line":276,"column":0,"depth":2},"open-questions":{"type":"header","text":"Open Questions","value":"open-questions","line":305,"column":0,"depth":2}},"children":[],"parent":"pxm0u3gnc04tvxdhswxnc70","data":{}},"body":"\u003ch1 id=\"split-generation-and-utility-models\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#split-generation-and-utility-models\"\u003e\u003c/a\u003eSplit generation and utility models\u003c/h1\u003e\n\u003ch2 id=\"context\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#context\"\u003e\u003c/a\u003eContext\u003c/h2\u003e\n\u003cp\u003eSwanki runs every LLM call through one model. \u003ccode\u003eswanki/conf/models/default.yaml\u003c/code\u003e\nsets \u003ccode\u003emodels.llm.provider: openai-responses\u003c/code\u003e / \u003ccode\u003emodels.llm.model: gpt-5.6-sol\u003c/code\u003e,\nand all ~25 call sites resolve that same string via\n\u003ccode\u003eget_model_string()\u003c/code\u003e (\u003ccode\u003eswanki/llm/agents.py:95-106\u003c/code\u003e).\u003c/p\u003e\n\u003cp\u003eMeasured on one 46-page chapter yielding 166 cards: roughly 800-900 LLM calls,\nof which about 85% are mechanical text transformation -- 332 per-card audio\ntranscripts, 315 reading-chunk transcripts, 48 figure descriptions, 20 summary\nchunks. Card \u003cem\u003egeneration\u003c/em\u003e is under 10% of calls. Reasoning-token overhead is\nlargely per-call, so paying reasoning prices for \"rewrite this cloze as spoken\nprose\" is where the money goes; two record-spend days lined up with heavy\ngeneration runs on sol.\u003c/p\u003e\n\u003cp\u003eTwo deliverables, in this order (Decision 6): \u003cstrong\u003eaccounting\u003c/strong\u003e (a per-run JSON\nartifact of model, tier, label and token counts per call -- no pricing\nconstants), then \u003cstrong\u003erouting\u003c/strong\u003e (a cheap utility tier for mechanical\ntransformation; generation, critique and all correctness gates stay strong).\u003c/p\u003e\n\u003cp\u003eThere is no choke point today. \u003ccode\u003ewith_safety_retry()\u003c/code\u003e\n(\u003ccode\u003eswanki/llm/safety.py:138\u003c/code\u003e) covers 22 call sites and already returns the full\n\u003ccode\u003eRunResult\u003c/code\u003e -- usage is free there. The other 14 call \u003ccode\u003eagent.run_sync()\u003c/code\u003e bare\n(13 tracked + one untracked), so they are invisible to both routing and\naccounting. Routing and accounting are therefore the \u003cem\u003esame\u003c/em\u003e problem: one\nmissing seam.\u003c/p\u003e\n\u003cp\u003eAgents need no changes. Every agent in \u003ccode\u003eswanki/llm/agents.py\u003c/code\u003e is a model-less\nmodule-level singleton; the model string is passed per call. The split is\nentirely call-site routing.\u003c/p\u003e\n\u003ch2 id=\"relevant-files\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#relevant-files\"\u003e\u003c/a\u003eRelevant Files\u003c/h2\u003e\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\u003ctable\u003e\u003cthead\u003e\u003ctr\u003e\u003cth\u003ePath\u003c/th\u003e\u003cth\u003eAction\u003c/th\u003e\u003cth\u003ePurpose\u003c/th\u003e\u003c/tr\u003e\u003c/thead\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/run_agent.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eUniversal \u003ccode\u003erun_agent(agent, msg, *, tier, label, ...)\u003c/code\u003e wrapper (Decision 2)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/usage_ledger.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eThread-safe in-process ledger + atomic merge-on-write of \u003ccode\u003ellm-usage.json\u003c/code\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/conf/models/default.yaml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eAdd \u003ccode\u003emodels.llm.utility.{provider,model}\u003c/code\u003e; leave \u003ccode\u003emodels.llm.{provider,model}\u003c/code\u003e as the generation tier\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/conf/models/{anthropic,fish_speech*,openai_tts}.yaml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eSame additive sub-block per preset; \u003ccode\u003eopenai_tts.yaml\u003c/code\u003e \u003ccode\u003eprovider: openai\u003c/code\u003e is TTS-only -- do not touch it\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/llm/agents.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003eget_model_string()\u003c/code\u003e :95-106; model-less singletons. Hard invariant: never revert \u003ccode\u003eopenai-responses\u003c/code\u003e to \u003ccode\u003eopenai\u003c/code\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/llm/safety.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003ewith_safety_retry\u003c/code\u003e :138; returns full \u003ccode\u003eRunResult\u003c/code\u003e, so \u003ccode\u003e.usage()\u003c/code\u003e is available\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/pipeline.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e9 wrapped sites (:919 summary, :1115/:1193/:1410/:1727/:3083 card gen, :2985 card feedback, :3220 audio feedback, :3297 text agent); gate model resolution :1964/:1997/:2509; audio pool :2334; artifact from \u003ccode\u003eself.output_base\u003c/code\u003e (set :246). Churning -- rebase often\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/lecture.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e8 sites: 4 via \u003ccode\u003ewith_safety_retry\u003c/code\u003e, 4 bare (:208, :451, :1612 critic; :1725 refine) -- critique stays generation\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/card.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:239 card-\u003espoken transcript (highest-volume utility candidate), :730 \u003ccode\u003e_humanize_citation\u003c/code\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/_common.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:2536 \u003ccode\u003ehumanize_latex\u003c/code\u003e (utility); 8-thread pool :1363\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/summary.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:125 bare \u003ccode\u003etext_agent.run_sync\u003c/code\u003e -- summary chunk transcripts (utility)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/reading.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:131 reading-chunk transcripts (utility, ~315 calls/chapter); in-flux under open \u003ccode\u003eplan.audio-reading-correctness-critic.2026.07.21\u003c/code\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/reading_correctness.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:319 critic -- stays generation\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/audio/comment_edit.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:106 annotation-driven edit -- generation\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/card_correctness.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:123 gate call, :238 8-thread pool; stays generation, gains accounting\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/image_leak_gate.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:97/:119 gate calls, :230 pool; stays generation; in-flux (1 day old)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/glossary.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:63 enumeration (classification -\u003e utility), :160 definition-card gen (generation)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/section_classifier.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:286 bare -- classification, utility\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/pipeline/problem_set.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:878 pairing, :1062 card gen -- both bare, both generation\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/processing/image_processor.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:281 figure description (~48/chapter, utility candidate); \u003ccode\u003emax_tokens: 8000\u003c/code\u003e + \u003ccode\u003etemperature: 0.3\u003c/code\u003e :285; documented invariant: \u003ccode\u003emodel\u003c/code\u003e ctor arg required on purpose, no default\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/processing/table_processor.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:111 table transcription (utility); \u003ccode\u003emax_tokens: 4000\u003c/code\u003e + \u003ccode\u003etemperature: 0.3\u003c/code\u003e :115\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/utils/pdf_classifier.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e:110-111 hardcodes \u003ccode\u003e\"openai:gpt-5.4-nano-2026-03-17\"\u003c/code\u003e -- prior art for a cheap tier; fold into the utility tier\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/ocr/reading_order.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e:161 bare \u003ccode\u003erun_sync\u003c/code\u003e, \u003cstrong\u003eUNTRACKED\u003c/strong\u003e -- do not migrate or stage (Gotcha 4)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003eswanki/conf/card_correctness_gate/default.yaml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e\u003ccode\u003emodel: null\u003c/code\u003e override -- documented hook for pinning a strong gate model when the main model is downgraded\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003epyproject.toml\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eTighten \u003ccode\u003epydantic-ai\u003e=0.1\u003c/code\u003e (:30) to \u003ccode\u003e\u003e=1.77,\u0026#x3C;2\u003c/code\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etests/test_agents.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003e5 \u003ccode\u003eget_model_string\u003c/code\u003e default tests; add tier-resolution tests\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etests/test_config_resolution.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eREFERENCE\u003c/td\u003e\u003ctd\u003e:83-100 asserts \u003ccode\u003e\"provider\" in llm\u003c/code\u003e across 7 presets; :18-33 pins \u003ccode\u003etemperature == 0.7\u003c/code\u003e. Additive config shape keeps both green\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003etests/test_usage_ledger.py\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eNEW\u003c/td\u003e\u003ctd\u003eLedger merge, concurrency, reasoning-nesting, artifact shape\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003ccode\u003edocs/{cli-usage.md:91,configuration.md:150,quickstart.md:74}\u003c/code\u003e\u003c/td\u003e\u003ctd\u003eMODIFY\u003c/td\u003e\u003ctd\u003eAll three print \u003ccode\u003emodels.llm.model=...\u003c/code\u003e; the working override is \u003ccode\u003emodels.models.llm.model=...\u003c/code\u003e (Gotcha 7)\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003ch2 id=\"key-design-decisions\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#key-design-decisions\"\u003e\u003c/a\u003eKey Design Decisions\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eConfig change is additive; \u003ccode\u003emodels.llm.{provider,model}\u003c/code\u003e stays as-is and\nremains the generation tier.\u003c/strong\u003e Add a \u003ccode\u003emodels.llm.utility\u003c/code\u003e sub-block. The\ndecisive reason is the three gate-resolution sites (\u003ccode\u003epipeline.py:1964\u003c/code\u003e,\n\u003ccode\u003e:1997\u003c/code\u003e, \u003ccode\u003e:2509\u003c/code\u003e) which do\n\u003ccode\u003egate_cfg.get(\"model\") or get_model_string(llm_config)\u003c/code\u003e. If \u003ccode\u003emodels.llm\u003c/code\u003e\nkeeps meaning \"the strong model\", the gates stay strong with \u003cem\u003ezero\u003c/em\u003e code\nchange -- correct behaviour is the default rather than something a reviewer\nhas to notice. Rejected: renaming to \u003ccode\u003emodels.llm.generation\u003c/code\u003e /\n\u003ccode\u003emodels.llm.utility\u003c/code\u003e symmetrically -- tidier, but it silently repoints every\ngate at the new fallback, breaks \u003ccode\u003etests/test_config_resolution.py:83-100\u003c/code\u003e,\nand invalidates every documented override string in the wild.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eOne universal \u003ccode\u003erun_agent()\u003c/code\u003e wrapper is the seam for both routing and\naccounting.\u003c/strong\u003e It resolves the tier to a model string, delegates to\n\u003ccode\u003ewith_safety_retry\u003c/code\u003e, and records usage from the returned \u003ccode\u003eRunResult\u003c/code\u003e.\nMigrating every site to it also gives the 14 bare \u003ccode\u003erun_sync\u003c/code\u003e calls\nsafety-retry coverage as a side effect -- a robustness win currently missing\nat, e.g., \u003ccode\u003eproblem_set.py:878\u003c/code\u003e and \u003ccode\u003eglossary.py:63\u003c/code\u003e. Rejected: instrumenting\n\u003ccode\u003esafety.py\u003c/code\u003e alone. That leaves ~40% of calls unmeasured and still needs\nseparate routing plumbing at every bare site, i.e. the same edit twice.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eThe new module lives under \u003ccode\u003eswanki/pipeline/\u003c/code\u003e, not \u003ccode\u003eswanki/llm/\u003c/code\u003e.\u003c/strong\u003e\n\u003ccode\u003epyproject.toml:166-169\u003c/code\u003e relaxes mypy for \u003ccode\u003eswanki.audio.*\u003c/code\u003e,\n\u003ccode\u003eswanki.pipeline.*\u003c/code\u003e, \u003ccode\u003eswanki.presentation.*\u003c/code\u003e, \u003ccode\u003eswanki.models.*\u003c/code\u003e -- but \u003cem\u003enot\u003c/em\u003e\n\u003ccode\u003eswanki.llm.*\u003c/code\u003e, which stays strict. A generic wrapper over \u003ccode\u003eAgent[Any, Any]\u003c/code\u003e\nreturning heterogeneous \u003ccode\u003eRunResult\u003c/code\u003e types will fight strict mypy for no\nbenefit, and it is pipeline plumbing anyway.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eAll three gates -- card_correctness, image_leak, audio_correctness --\nstay on the generation tier.\u003c/strong\u003e The card-correctness gate is a \u003cem\u003efactual\u003c/em\u003e\ncatcher with a deliberately high acceptance rate, and the recorded user\nposition is to push back on cheaper/stricter screening;\n\u003ccode\u003enotes/swanki.pipeline.image_leak_gate.md\u003c/code\u003e (2026.08.10) separately documents\na measured 249-vs-85 detection gap proving the judgment is semantic, not\nlexical -- a non-reasoning model regresses it.\n\u003ccode\u003ecard_correctness_gate/default.yaml\u003c/code\u003e anticipates this exact request: its\n\u003ccode\u003emodel: null\u003c/code\u003e override exists \"so a deliberately-strong model can be pinned\nfor the gate even if a run downgrades the main model for cost.\" If gate cost\nproves material, the levers are \u003ccode\u003emax_workers\u003c/code\u003e or sampling, not model strength.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eOnly mechanical transformation routes to utility:\u003c/strong\u003e card-\u003espoken transcript\n(\u003ccode\u003ecard.py:239\u003c/code\u003e), reading chunks (\u003ccode\u003ereading.py:131\u003c/code\u003e), summary chunks\n(\u003ccode\u003esummary.py:125\u003c/code\u003e), \u003ccode\u003ehumanize_latex\u003c/code\u003e (\u003ccode\u003e_common.py:2536\u003c/code\u003e),\n\u003ccode\u003e_humanize_citation\u003c/code\u003e (\u003ccode\u003ecard.py:730\u003c/code\u003e), figure description\n(\u003ccode\u003eimage_processor.py:281\u003c/code\u003e), table transcription (\u003ccode\u003etable_processor.py:111\u003c/code\u003e),\nsection classification (\u003ccode\u003esection_classifier.py:286\u003c/code\u003e), glossary \u003cem\u003eenumeration\u003c/em\u003e\n(\u003ccode\u003eglossary.py:63\u003c/code\u003e), and the pdf cut classifier (\u003ccode\u003epdf_classifier.py:111\u003c/code\u003e,\nalready cheap). Everything that invents content or renders judgment -- card\ngeneration, problem pairing, glossary definition cards, lecture and reading\ncritique, comment-driven edits, all gates -- stays on generation. The test is\n\"does the output depend on knowing whether the content is \u003cem\u003eright\u003c/em\u003e\", not \"is\nit short\".\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eShip accounting first, routing second, as two merges.\u003c/strong\u003e The 85% claim is\ninferred, not measured; landing the wrapper plus the ledger and reading one\nchapter's real distribution converts it into a measured decision and produces\nthe baseline that makes the routing PR reviewable. It also de-risks the\nmigration: if \u003ccode\u003erun_agent\u003c/code\u003e breaks something it lands alone, with no\nsimultaneous model change to confound the bisect.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eBoth tiers keep the \u003ccode\u003eopenai-responses:\u003c/code\u003e prefix.\u003c/strong\u003e\n\u003ccode\u003epydantic_ai/models/__init__.py:1346\u003c/code\u003e maps that prefix to\n\u003ccode\u003eOpenAIResponsesModel\u003c/code\u003e unconditionally, with no model-name gating -- a cheap\nmodel on the Responses API needs no provider change. This preserves the hard\ninvariant in \u003ccode\u003enotes/swanki.llm.agents.md\u003c/code\u003e (2026.07.27): reasoning models\nrefuse function tools on \u003ccode\u003e/v1/chat/completions\u003c/code\u003e and every swanki agent uses\nstructured output. Never flip \u003ccode\u003eopenai-responses\u003c/code\u003e back to \u003ccode\u003eopenai\u003c/code\u003e.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eUtility model must have \u003ccode\u003ethinking_always_enabled=False\u003c/code\u003e.\u003c/strong\u003e Verified by\nrunning pydantic-ai 1.77.0's profile function in the swanki env:\n\u003ccode\u003egpt-5.6-sol\u003c/code\u003e and \u003ccode\u003egpt-5.5\u003c/code\u003e are both \u003ccode\u003ethinking_always=True\u003c/code\u003e /\n\u003ccode\u003eeffort_none=False\u003c/code\u003e -- so \u003cstrong\u003egpt-5.5 is not a viable utility model\u003c/strong\u003e; it would\nstill bill reasoning tokens and still have \u003ccode\u003etemperature\u003c/code\u003e stripped.\n\u003ccode\u003egpt-5.4-mini\u003c/code\u003e and \u003ccode\u003egpt-5.4-nano\u003c/code\u003e are both \u003ccode\u003ethinking_always=False\u003c/code\u003e /\n\u003ccode\u003eeffort_none=True\u003c/code\u003e, and both are in \u003ccode\u003eKnownModelName\u003c/code\u003e. Cause is\n\u003ccode\u003epydantic_ai/profiles/openai.py:150-193\u003c/code\u003e:\n\u003ccode\u003eis_gpt_5_1_plus = model_name.startswith(('gpt-5.1','gpt-5.2','gpt-5.3','gpt-5.4'))\u003c/code\u003e,\nand anything matching \u003ccode\u003egpt-5\u003c/code\u003e outside that window is force-set to\n\u003ccode\u003ethinking_always_enabled=True\u003c/code\u003e.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eReasoning tokens nest \u003cem\u003eunder\u003c/em\u003e output tokens in the artifact, never as a\nsibling.\u003c/strong\u003e On the Responses API \u003ccode\u003eoutput_tokens\u003c/code\u003e already \u003cem\u003eincludes\u003c/em\u003e reasoning\ntokens; pydantic-ai surfaces them separately at\n\u003ccode\u003eRunUsage.details[\"reasoning_tokens\"]\u003c/code\u003e\n(\u003ccode\u003epydantic_ai/models/openai.py:3076-3078\u003c/code\u003e). Recording them flat alongside\n\u003ccode\u003eoutput_tokens\u003c/code\u003e double-counts. Schema:\n\u003ccode\u003e{\"output_tokens\": N, \"output_detail\": {\"reasoning_tokens\": M}}\u003c/code\u003e, \u003ccode\u003eM \u0026#x3C;= N\u003c/code\u003e.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eAggregate by returning usage out of workers, never by mutating a shared\naccumulator.\u003c/strong\u003e \u003ccode\u003eRunUsage.incr\u003c/code\u003e in 1.77.0 does plain \u003ccode\u003e+=\u003c/code\u003e with no lock\n(verified by source inspection), and there are four 8-thread pools\n(\u003ccode\u003ecard_correctness.py:238\u003c/code\u003e, \u003ccode\u003eimage_leak_gate.py:230\u003c/code\u003e, \u003ccode\u003e_common.py:1363\u003c/code\u003e,\n\u003ccode\u003epipeline.py:2334\u003c/code\u003e) -- a shared accumulator loses rows non-deterministically,\nand an accounting artifact that undercounts under load is worse than none\nbecause it looks authoritative. Workers return their usage rows and the\nexisting \u003ccode\u003eas_completed\u003c/code\u003e loops fold them in on the main thread. The\nmodule-level ledger still takes a \u003ccode\u003ethreading.Lock\u003c/code\u003e on append as a backstop\nfor sites outside a pool.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003ePin \u003ccode\u003epydantic-ai\u003e=1.77,\u0026#x3C;2\u003c/code\u003e\u003c/strong\u003e (from \u003ccode\u003e\u003e=0.1\u003c/code\u003e at \u003ccode\u003epyproject.toml:30\u003c/code\u003e).\nInstalled is 1.77.0 with openai 2.30.0, where \u003ccode\u003einput_tokens\u003c/code\u003e /\n\u003ccode\u003eoutput_tokens\u003c/code\u003e are the live names and \u003ccode\u003erequest_tokens\u003c/code\u003e / \u003ccode\u003eresponse_tokens\u003c/code\u003e\nsurvive only as \u003ccode\u003e@deprecated\u003c/code\u003e properties plus \u003ccode\u003eAliasChoices\u003c/code\u003e aliases\n(\u003ccode\u003epydantic_ai/usage.py:22-35, 62-68\u003c/code\u003e). v2.0.0 (2026-06-23) removes those\naliases, renames \u003ccode\u003evendor_details\u003c/code\u003e -\u003e \u003ccode\u003eprovider_details\u003c/code\u003e, and flips a bare\n\u003ccode\u003eopenai:\u003c/code\u003e prefix to Responses -- any of which silently reshapes the ledger.\n(pydantic.dev/docs/ai/changelog, fetched 2026-08-11.)\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eThe artifact goes to \u003ccode\u003eself.output_base\u003c/code\u003e, not \u003ccode\u003eoutput_dir\u003c/code\u003e.\u003c/strong\u003e\n\u003ccode\u003eoutput_dir\u003c/code\u003e is skipped on \u003ccode\u003eaudio_only\u003c/code\u003e reruns, which are exactly the runs\nwhose cost this work is meant to explain. \u003ccode\u003eself.output_base\u003c/code\u003e is set\nunconditionally at \u003ccode\u003epipeline.py:246\u003c/code\u003e.\u003c/p\u003e\n\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"approach\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#approach\"\u003e\u003c/a\u003eApproach\u003c/h2\u003e\n\u003cp\u003eAdd the ledger and the wrapper first, then migrate every call site in one\nmechanical sweep -- all to \u003ccode\u003etier=\"generation\"\u003c/code\u003e initially, so the first merge is\nbehaviour-preserving by construction and a reviewer only checks call shape,\nnever model choice. Bare \u003ccode\u003eagent.run_sync(...)\u003c/code\u003e callers that used the value\ndirectly now take \u003ccode\u003e.output\u003c/code\u003e; callers already on \u003ccode\u003ewith_safety_retry\u003c/code\u003e change one\nargument (\u003ccode\u003emodel=\u003c/code\u003e becomes \u003ccode\u003etier=\u003c/code\u003e). Tier resolution reads \u003ccode\u003emodels.llm\u003c/code\u003e for\ngeneration and \u003ccode\u003emodels.llm.utility\u003c/code\u003e for utility, and validates the tier string\nat config load (Gotcha 6).\u003c/p\u003e\n\u003cp\u003eThe ledger is a module-level list of dict rows plus a lock. Each row is\n\u003ccode\u003e{label, tier, model, input_tokens, cache_read_tokens, output_tokens, output_detail: {reasoning_tokens}, requests, tool_calls, failed_attempts}\u003c/code\u003e\n(\u003ccode\u003efailed_attempts\u003c/code\u003e per Gotcha 8). At end of run the pipeline writes\n\u003ccode\u003ellm-usage.json\u003c/code\u003e under \u003ccode\u003eself.output_base\u003c/code\u003e, merging any existing file so\naudio-only reruns append to the same run record, and writing temp-then-rename so\na killed SLURM job cannot leave a truncated artifact. It carries per-call rows\nplus rollups by tier and by label: the by-tier rollup validates or falsifies the\n85% premise, the by-label rollup identifies the next thing worth moving.\u003c/p\u003e\n\u003cp\u003eOnly after that lands, and after one instrumented chapter has been read, does the\nsecond merge flip the ~10 mechanical sites to \u003ccode\u003etier=\"utility\"\u003c/code\u003e, add the utility\nmodel to each \u003ccode\u003eswanki/conf/models/*.yaml\u003c/code\u003e preset, and drop \u003ccode\u003epdf_classifier.py\u003c/code\u003e's\nhardcoded \u003ccode\u003e\"openai:gpt-5.4-nano-2026-03-17\"\u003c/code\u003e.\u003c/p\u003e\n\u003cp\u003eRebase early against the \u003ccode\u003eplan/swanki-corrections-into-source\u003c/code\u003e worktree: it adds\n39 lines to \u003ccode\u003epipeline.py\u003c/code\u003e at \u003ccode\u003e@@ -2224\u003c/code\u003e, \u003ccode\u003e@@ -2404\u003c/code\u003e, \u003ccode\u003e@@ -2493\u003c/code\u003e -- the audio path,\nprecisely where audio usage capture goes.\u003c/p\u003e\n\u003ch2 id=\"gotchas\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#gotchas\"\u003e\u003c/a\u003eGotchas\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eA blind sed over \u003ccode\u003eprovider: openai\u003c/code\u003e breaks TTS.\u003c/strong\u003e\n\u003ccode\u003eswanki/conf/models/openai_tts.yaml\u003c/code\u003e uses it for the \u003cem\u003eTTS\u003c/em\u003e block, not the LLM\nblock. Edit \u003ccode\u003emodels.llm\u003c/code\u003e sub-keys by path, never by pattern.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003etemperature: 0.3\u003c/code\u003e goes live for the first time if a site moves tiers.\u003c/strong\u003e\n\u003ccode\u003emodels.llm.temperature: 0.7\u003c/code\u003e is dead config -- zero reads tree-wide. The\nonly real LLM temperatures are three hardcoded \u003ccode\u003e0.3\u003c/code\u003e literals\n(\u003ccode\u003eimage_leak_gate.py:123\u003c/code\u003e, \u003ccode\u003eimage_processor.py:285\u003c/code\u003e,\n\u003ccode\u003etable_processor.py:115\u003c/code\u003e), and reasoning models \u003cem\u003estrip\u003c/em\u003e \u003ccode\u003etemperature\u003c/code\u003e, so\nnone has ever taken effect. Decision 4 keeps the gate strong, but\n\u003ccode\u003eimage_processor\u003c/code\u003e and \u003ccode\u003etable_processor\u003c/code\u003e are utility candidates -- on a\nnon-reasoning model their \u003ccode\u003e0.3\u003c/code\u003e suddenly applies. Pin temperature\ndeliberately at any site that moves, and eyeball the first outputs.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eDo not lower \u003ccode\u003emax_tokens\u003c/code\u003e per tier without a retest.\u003c/strong\u003e\n\u003ccode\u003eimage_processor\u003c/code\u003e's 1024 -\u003e 8000 and \u003ccode\u003etable_processor\u003c/code\u003e's 256 -\u003e 4000 were\ncrash fixes: reasoning tokens consume the budget before any visible output\nappears. A cheap non-reasoning model needs less, but that is a measurement,\nnot an assumption -- and truncation here fails as a silently empty figure\ndescription.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003eswanki/ocr/reading_order.py\u003c/code\u003e is untracked, not dead.\u003c/strong\u003e It shows as \u003ccode\u003e??\u003c/code\u003e\nand holds a bare \u003ccode\u003erun_sync\u003c/code\u003e at :161 -- uncommitted in-flight work from a\nconcurrent agent in another worktree. Do not migrate, delete, or stage it.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e~5 of the ~25 sites have no \u003ccode\u003elabel=\u003c/code\u003e.\u003c/strong\u003e Those become unattributable ledger\nrows, defeating the by-label rollup that decides what to move next. Add a\nlabel at every site during the sweep; there is no second chance this cheap.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eA typo'd tier or model name fails silently, not loudly.\u003c/strong\u003e\n\u003ccode\u003egpt-5.6-sol\u003c/code\u003e is not in \u003ccode\u003eKnownModelName\u003c/code\u003e; pydantic-ai falls back to a\ngeneric profile rather than raising. So a mistyped utility model would run,\nproduce plausible output, and quietly behave like an unprofiled model.\nValidate tier strings at config load and log the resolved model string per\ntier once at startup.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003e\u003ccode\u003econfig.get(\"models\", {}).get(\"models\", {})\u003c/code\u003e -- the doubled key is real\u003c/strong\u003e\n(Hydra group name nested under the group key), appears 18 times repo-wide,\nand tier resolution must reproduce it. It is also why \u003ccode\u003edocs/cli-usage.md:91\u003c/code\u003e,\n\u003ccode\u003edocs/configuration.md:150\u003c/code\u003e and \u003ccode\u003edocs/quickstart.md:74\u003c/code\u003e are wrong: they print\n\u003ccode\u003emodels.llm.model=gpt-4\u003c/code\u003e, but the override that binds is\n\u003ccode\u003emodels.models.llm.model=...\u003c/code\u003e. Fix all three -- this plan doubles the\noverride strings users will type.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eThe ledger undercounts retried calls.\u003c/strong\u003e \u003ccode\u003ewith_safety_retry\u003c/code\u003e re-raises on\nexhaustion and returns only the successful \u003ccode\u003eRunResult\u003c/code\u003e, so tokens burned by\nrefused or transient-failed attempts never reach \u003ccode\u003e.usage()\u003c/code\u003e. Record\n\u003ccode\u003efailed_attempts\u003c/code\u003e per row and treat the artifact as a floor on spend, not\nan exact figure.\u003c/p\u003e\n\u003c/li\u003e\n\u003cli\u003e\n\u003cp\u003e\u003cstrong\u003eDo not aggregate usage in a shared \u003ccode\u003eRunUsage\u003c/code\u003e across threads\u003c/strong\u003e -- unlocked\n\u003ccode\u003eincr\u003c/code\u003e, four 8-thread pools; mechanism and fix in Decision 10.\u003c/p\u003e\n\u003c/li\u003e\n\u003c/ol\u003e\n\u003ch2 id=\"verification\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#verification\"\u003e\u003c/a\u003eVerification\u003c/h2\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ccode\u003epytest tests/test_config_resolution.py tests/test_agents.py -q\u003c/code\u003e -- all must\nstay green \u003cstrong\u003ewith no test edits\u003c/strong\u003e; any red means the config change stopped\nbeing additive.\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epytest tests/test_usage_ledger.py -q\u003c/code\u003e -- new: merge-on-write of an existing\nartifact, concurrent \u003ccode\u003erecord()\u003c/code\u003e from 16 threads preserving row count, and\n\u003ccode\u003eoutput_detail.reasoning_tokens \u0026#x3C;= output_tokens\u003c/code\u003e.\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003epytest -q\u003c/code\u003e full suite, inside the swanki conda env -- the bare-\u003ccode\u003ePATH\u003c/code\u003e python\nis the base env with pydantic-ai \u003cstrong\u003e1.51.0\u003c/strong\u003e, so a green run there says nothing\nabout the 1.77.0 usage API this work depends on.\u003c/li\u003e\n\u003cli\u003e\u003ccode\u003egrep -rn \"\\.run_sync(\" --include=\"*.py\" swanki/\u003c/code\u003e -- the completeness check for\nthe sweep: the only tracked hits left should be inside \u003ccode\u003eswanki/llm/safety.py\u003c/code\u003e,\nplus the untracked \u003ccode\u003eswanki/ocr/reading_order.py:161\u003c/code\u003e.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eSmoke, merge 1:\u003c/strong\u003e one chapter via\n\u003ccode\u003eSWANKI_QUEUE_EXECUTOR=slurm scripts/swanki_enqueue.sh --pdf ... --key ...\u003c/code\u003e,\nall sites still on \u003ccode\u003etier=\"generation\"\u003c/code\u003e. Confirm the deck matches a pre-change\nrun for the same input, then read \u003ccode\u003e\u0026#x3C;output_base\u003e/llm-usage.json\u003c/code\u003e: row count\nin the 800-900 band, and a by-label rollup showing whether mechanical\ntransformation really is ~85% of calls. Record that number in this note.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eSmoke, merge 2:\u003c/strong\u003e rerun the same chapter with utility routing on. Per-label\ncall counts should be unchanged, the by-tier split should show the expected\nmass on utility, and generation-tier reasoning tokens should drop by roughly\nthe mechanical share. Then hand-read a sample of spoken transcripts and\nfigure descriptions -- the routing is only safe if the \u003cem\u003etext\u003c/em\u003e holds up, and\nno test asserts that.\u003c/li\u003e\n\u003cli\u003eConfirm \u003ccode\u003ellm-usage.json\u003c/code\u003e appears on an \u003ccode\u003eaudio_only\u003c/code\u003e rerun (Decision 12); if\nit lands under \u003ccode\u003eoutput_dir\u003c/code\u003e it vanishes on exactly those runs.\u003c/li\u003e\n\u003c/ul\u003e\n\u003ch2 id=\"open-questions\"\u003e\u003ca aria-hidden=\"true\" class=\"anchor-heading icon-link\" href=\"#open-questions\"\u003e\u003c/a\u003eOpen Questions\u003c/h2\u003e\n\u003col\u003e\n\u003cli\u003e\u003cstrong\u003eWhich utility model.\u003c/strong\u003e The user mentioned \"luna\". It does not exist in this\nrepo, is not in pydantic-ai's \u003ccode\u003eKnownModelName\u003c/code\u003e, and could not be verified\nanywhere -- so this plan does not invent it. It defaults to \u003cstrong\u003e\u003ccode\u003egpt-5.4-mini\u003c/code\u003e\u003c/strong\u003e\non the \u003ccode\u003eopenai-responses\u003c/code\u003e prefix; \u003ccode\u003egpt-5.4-nano\u003c/code\u003e is the cheaper alternative\nand already runs in production at \u003ccode\u003epdf_classifier.py:111\u003c/code\u003e, decent evidence it\nsuffices for classification at minimum. Both are profile-verified\n\u003ccode\u003ethinking_always_enabled=False\u003c/code\u003e, and swapping between them is a one-line\nchange in \u003ccode\u003eswanki/conf/models/*.yaml\u003c/code\u003e. If \"luna\" is real it must be\nprofile-tested first: \u003ccode\u003ethinking_always_enabled\u003c/code\u003e must come back \u003ccode\u003eFalse\u003c/code\u003e, or it\nis not a utility model whatever it costs -- Decision 8 is where \u003ccode\u003egpt-5.5\u003c/code\u003e\nfails exactly this test.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eDoes figure description survive the downgrade?\u003c/strong\u003e It is multimodal and\n\u003ccode\u003eimage_processor.py\u003c/code\u003e carries a documented invariant that its \u003ccode\u003emodel\u003c/code\u003e ctor\narg is required on purpose. Vision quality on the utility tier is the one\nrouting choice in Decision 5 that the merge-1 ledger cannot settle -- it\nneeds a hand read of ~10 descriptions before/after.\u003c/li\u003e\n\u003cli\u003e\u003cstrong\u003eShould the ledger be aggregated across a book's chapters?\u003c/strong\u003e Each chapter\nwrites its own \u003ccode\u003ellm-usage.json\u003c/code\u003e under its own \u003ccode\u003eoutput_base\u003c/code\u003e. A per-book\nrollup would answer \"what did this book cost\" directly, but nothing in the\npipeline owns book-level state today. Deferred until the per-chapter\nartifact has proven useful.\u003c/li\u003e\n\u003c/ol\u003e\n\u003chr\u003e\n\u003cstrong\u003eBacklinks\u003c/strong\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/3wkq8n5xvbr72mzt9chdpal\"\u003eRun_agent\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/9pq4x7m2vbnr5tzc8wkdhaj\"\u003eUsage_ledger\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"/Dendron-Template/notes/swk22wk5planservsync27a\"\u003e22\u003c/a\u003e\u003c/li\u003e\n\u003c/ul\u003e","noteIndex":{"id":"nuyfwd7iokzd7m9oax0cdx5","title":"Root-Dendron-Template","desc":"","updated":1679543378981,"created":1661538521294,"custom":{"nav_order":0,"permalink":"/"},"fname":"root","type":"note","vault":{"fsPath":".","name":"Swanki","selfContained":true},"contentHash":"51fb8de5791adddbff6196b651d4ec6b","links":[],"anchors":{"project":{"type":"header","text":"Project","value":"project","line":7,"column":0,"depth":2}},"children":["m7o7r4jqe4jdwgsh3ia8sa4","t4vv7jc6woxmu378jp7kik4","y490a2sq340okmcqu0p5gi9","k0qo53e6jvew0mcyv49bu0e","a25b1nv7s477g0gn1mdztac","n0a9omcqav25docfva2ltv1","1wxyg73dmz9ep0he5rkmkm2","f3hqahyojsdtzrvkv3pm2m9","tv500hd91xmt5yjb3xfuzq7","i38m7ffgdp4r9tv6vamoi0k","363f72w27366rti0hb7yx18","zwem9gvmusqemk9v6vj4ua9","4yap54hc5ouc3wbapk9iic1","neq7gh9hophy6k4uyqpx92x","l2kzcocuui6nfgelweiksdw","sw1aati48kium2f25bi12ip","b5x1a7fxnm9d883sj3e5te0","sdp3zgutebrugpqwc6gpv5g"],"parent":null,"data":{},"body":"## Project\n\n- [Project Repository](https://github.com/Mjvolk3/Dendron-Template)\n"},"collectionChildren":null,"customHeadContent":null,"config":{"version":5,"dev":{"enablePreviewV2":true,"enableExportPodV2":true},"commands":{"lookup":{"note":{"selectionMode":"none","confirmVaultOnCreate":true,"leaveTrace":false,"bubbleUpCreateNew":true,"fuzzThreshold":0.2,"vaultSelectionModeOnCreate":"alwaysPrompt"}},"insertNote":{"initialValue":"templates"},"insertNoteLink":{"aliasMode":"none","enableMultiSelect":false},"insertNoteIndex":{"enableMarker":false},"randomNote":{},"copyNoteLink":{"aliasMode":"none"},"templateHierarchy":"template"},"workspace":{"vaults":[{"fsPath":".","name":"Swanki","selfContained":true}],"journal":{"dailyDomain":"daily","name":"journal","dateFormat":"y.MM.dd","addBehavior":"childOfDomain"},"scratch":{"name":"scratch","dateFormat":"y.MM.dd.HHmmss","addBehavior":"asOwnDomain"},"graph":{"zoomSpeed":1,"createStub":false},"enableAutoCreateOnDefinition":false,"enableXVaultWikiLink":true,"enableRemoteVaultInit":true,"workspaceVaultSyncMode":"noCommit","enableAutoFoldFrontmatter":false,"maxPreviewsCached":10,"maxNoteLength":204800,"task":{"name":"","dateFormat":"","addBehavior":"childOfCurrent","statusSymbols":{"":" ","wip":"w","done":"x","assigned":"a","moved":"m","blocked":"b","delegated":"l","dropped":"d","pending":"y"},"prioritySymbols":{"H":"high","M":"medium","L":"low"},"todoIntegration":false,"createTaskSelectionType":"selection2link","taskCompleteStatus":["done","x"]},"enableUserTags":true,"enableHashTags":true,"dendronVersion":"0.95.0","enableEditorDecorations":true,"enableFullHierarchyNoteTitle":false,"enableSmartRefs":false},"preview":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enableMermaid":true,"enablePrettyRefs":true,"enableKatex":true,"automaticallyShowPreview":false,"enableFrontmatterTags":true,"enableHashesForFMTags":false},"publishing":{"enableFMTitle":true,"enableNoteTitleForLink":true,"enablePrettyRefs":false,"enableKatex":true,"copyAssets":true,"siteHierarchies":["root"],"writeStubs":false,"siteRootDir":"docs","seo":{"title":"Dendron","description":"Personal knowledge space"},"github":{"enableEditLink":true,"editLinkText":"Edit this page on GitHub","editBranch":"main","editViewMode":"tree"},"enableSiteLastModified":true,"enableFrontmatterTags":true,"enableHashesForFMTags":false,"enableRandomlyColoredTags":true,"enableTaskNotes":true,"enablePrettyLinks":true,"searchMode":"lookup","assetsPrefix":"/Dendron-Template","siteUrl":"https://mjvolk3.github.io/Dendron-Template/","duplicateNoteBehavior":{"action":"useVault","payload":["notes"]},"theme":"light","giscus":{"id":"comments","repo":"Mjvolk3/Dendron-Template","repoId":"R_kgDOIfijfA","category":"Announcements","categoryId":"DIC_kwDOIjXV184CTACu","mapping":"pathname","theme":"light","strict":"0","reactionsEnabled":"1","emitMetadata":"0","inputPosition":"bottom","lang":"en","loading":"lazyX"},"enableMermaid":true,"siteFaviconPath":"favicon.ico","siteIndex":"root"}}},"__N_SSG":true},"page":"/notes/[id]","query":{"id":"rmvrw8q9ahziqqwbtgnpw5k"},"buildId":"d6a1jF40T3LwU-LNX4lcF","assetPrefix":"/Dendron-Template","isFallback":false,"gsp":true,"scriptLoader":[]}</script></body></html>

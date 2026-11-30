@@ -1,0 +1,479 @@
+<h1 id="2025-12-08-fixing-audio-lecture-generation---critical-bug-fixes"><a aria-hidden="true" class="anchor-heading icon-link" href="#2025-12-08-fixing-audio-lecture-generation---critical-bug-fixes"></a>2025-12-08 Fixing Audio Lecture Generation - Critical Bug Fixes</h1>
+<h1 id="audio-lecture-generation-bug-fixes"><a aria-hidden="true" class="anchor-heading icon-link" href="#audio-lecture-generation-bug-fixes"></a>Audio Lecture Generation Bug Fixes</h1>
+<h2 id="problem-summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#problem-summary"></a>Problem Summary</h2>
+<p>After testing the lecture audio generation feature, we discovered <strong>4 critical bugs</strong> that completely broke the system:</p>
+<ol>
+<li><strong>Prompt Instructions Appearing in Transcript</strong> - LLM was echoing instructions instead of following them</li>
+<li><strong>Critique Crashes with KeyError 'tabular'</strong> - LaTeX curly braces broke Python string formatting</li>
+<li><strong>LaTeX Not Converted</strong> - Raw LaTeX commands throughout the transcript</li>
+<li><strong>Metadata Not Filtered</strong> - References sections, competing interests, author info included</li>
+</ol>
+<p>These issues made lecture audio completely unusable - it was longer than the original reading audio and contained the wrong content.</p>
+<hr>
+<h2 id="root-causes"><a aria-hidden="true" class="anchor-heading icon-link" href="#root-causes"></a>Root Causes</h2>
+<h3 id="bug-1-prompt-architecture-problem"><a aria-hidden="true" class="anchor-heading icon-link" href="#bug-1-prompt-architecture-problem"></a>Bug 1: Prompt Architecture Problem</h3>
+<p><strong>Previous approach (BROKEN):</strong></p>
+<pre class="language-python"><code class="language-python">user_message <span class="token operator">=</span> <span class="token triple-quoted-string string">"""Create an engaging educational lecture from this document.
+
+CONTENT GOALS:
+- Capture the SHAPE...
+[... hundreds of lines of instructions ...]
+
+Content to present:
+{content}"""</span>
+</code></pre>
+<p>The LLM saw instructions mixed with content in the user message and treated the ENTIRE thing as content to lecture about, so it echoed back the instructions verbatim.</p>
+<p><strong>Correct approach:</strong></p>
+<ul>
+<li><strong>System message</strong>: ALL instructions (what to do, how to format, what to skip)</li>
+<li><strong>User message</strong>: ONLY the content to process</li>
+</ul>
+<h3 id="bug-2-string-formatting-conflict"><a aria-hidden="true" class="anchor-heading icon-link" href="#bug-2-string-formatting-conflict"></a>Bug 2: String Formatting Conflict</h3>
+<p><strong>The problem:</strong></p>
+<pre class="language-python"><code class="language-python">critique_prompt<span class="token punctuation">.</span><span class="token builtin">format</span><span class="token punctuation">(</span>transcript<span class="token operator">=</span>full_transcript<span class="token punctuation">)</span>
+</code></pre>
+<p>When <code>full_transcript</code> contained LaTeX like <code>\begin{tabular}{|l|l|}</code>, Python's <code>.format()</code> saw <code>{|l|l|}</code> as a format placeholder and raised <code>KeyError: 'tabular'</code>.</p>
+<p><strong>The fix:</strong> Escape curly braces before formatting:</p>
+<pre class="language-python"><code class="language-python">transcript_escaped <span class="token operator">=</span> full_transcript<span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'{'</span><span class="token punctuation">,</span> <span class="token string">'{{'</span><span class="token punctuation">)</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'}'</span><span class="token punctuation">,</span> <span class="token string">'}}'</span><span class="token punctuation">)</span>
+</code></pre>
+<h3 id="bug-3-no-pre-processing"><a aria-hidden="true" class="anchor-heading icon-link" href="#bug-3-no-pre-processing"></a>Bug 3: No Pre-processing</h3>
+<p>Raw markdown was sent directly to the LLM without filtering out:</p>
+<ul>
+<li>References sections</li>
+<li>"Competing interests"</li>
+<li>Author affiliations</li>
+<li>Email addresses</li>
+<li>Publication metadata</li>
+</ul>
+<hr>
+<h2 id="changes-made"><a aria-hidden="true" class="anchor-heading icon-link" href="#changes-made"></a>Changes Made</h2>
+<h3 id="files-modified"><a aria-hidden="true" class="anchor-heading icon-link" href="#files-modified"></a>Files Modified</h3>
+<ul>
+<li><code>swanki/config/generator.py</code> - Prompt restructuring (52 lines changed)</li>
+<li><code>swanki/utils/audio.py</code> - Core fixes (402 lines added/changed)</li>
+</ul>
+<h3 id="change-1-added-filter_metadata-function"><a aria-hidden="true" class="anchor-heading icon-link" href="#change-1-added-filter_metadata-function"></a>Change 1: Added <code>filter_metadata()</code> Function</h3>
+<p><strong>Location:</strong> <code>swanki/utils/audio.py</code> (lines 1295-1364)</p>
+<p>New function that strips unwanted sections from academic papers before lecture generation:</p>
+<ul>
+<li>References sections</li>
+<li>Competing interests</li>
+<li>Author info and affiliations</li>
+<li>Email addresses</li>
+<li>DOIs and publication dates</li>
+<li>LaTeX document metadata (<code>\author{}</code>, <code>\title{}</code>, etc.)</li>
+</ul>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">filter_metadata</span><span class="token punctuation">(</span>content<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Remove metadata sections from academic papers."""</span>
+    <span class="token comment"># Uses regex patterns to identify and skip sections</span>
+    <span class="token comment"># Handles both markdown headers and LaTeX commands</span>
+    <span class="token comment"># Returns cleaned content ready for lecture generation</span>
+</code></pre>
+<h3 id="change-2-restructured-generate_lecture_audio"><a aria-hidden="true" class="anchor-heading icon-link" href="#change-2-restructured-generate_lecture_audio"></a>Change 2: Restructured <code>generate_lecture_audio()</code></h3>
+<p><strong>Location:</strong> <code>swanki/utils/audio.py</code> (lines 1476-1565)</p>
+<p><strong>Key changes:</strong></p>
+<ol>
+<li><strong>Calls <code>filter_metadata()</code></strong> before processing</li>
+<li><strong>System prompt</strong>: Now contains ALL instructions (rules 1-6 about lists, LaTeX, metadata, tone, summary, length)</li>
+<li><strong>User prompt</strong>: Only contains minimal framing + content
+<ul>
+<li>First chunk: <code>"Begin your lecture on: {citation_key}\n\nContent:\n{content_chunk}"</code></li>
+<li>Subsequent chunks: <code>"Continue the lecture:\n\n{content_chunk}"</code></li>
+</ul>
+</li>
+</ol>
+<p><strong>Before:</strong></p>
+<pre class="language-python"><code class="language-python">messages <span class="token operator">=</span> <span class="token punctuation">[</span>
+    <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> short_system_prompt<span class="token punctuation">}</span><span class="token punctuation">,</span>
+    <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> long_instructions_plus_content<span class="token punctuation">}</span>  <span class="token comment"># WRONG!</span>
+<span class="token punctuation">]</span>
+</code></pre>
+<p><strong>After:</strong></p>
+<pre class="language-python"><code class="language-python">messages <span class="token operator">=</span> <span class="token punctuation">[</span>
+    <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> comprehensive_instructions<span class="token punctuation">}</span><span class="token punctuation">,</span>  <span class="token comment"># ALL instructions</span>
+    <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> content_only<span class="token punctuation">}</span>  <span class="token comment"># ONLY content</span>
+<span class="token punctuation">]</span>
+</code></pre>
+<h3 id="change-3-fixed-critique-string-formatting"><a aria-hidden="true" class="anchor-heading icon-link" href="#change-3-fixed-critique-string-formatting"></a>Change 3: Fixed Critique String Formatting</h3>
+<p><strong>Location:</strong> <code>swanki/utils/audio.py</code> (line 1646)</p>
+<p>Added escaping before format string:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Escape curly braces to avoid LaTeX conflicts</span>
+transcript_sample <span class="token operator">=</span> full_transcript<span class="token punctuation">[</span><span class="token punctuation">:</span><span class="token number">8000</span><span class="token punctuation">]</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'{'</span><span class="token punctuation">,</span> <span class="token string">'{{'</span><span class="token punctuation">)</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'}'</span><span class="token punctuation">,</span> <span class="token string">'}}'</span><span class="token punctuation">)</span>
+
+critique <span class="token operator">=</span> openai_client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+    model<span class="token operator">=</span>model<span class="token punctuation">,</span>
+    messages<span class="token operator">=</span><span class="token punctuation">[</span>
+        <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string">"You are an expert educational content reviewer."</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+        <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> critique_prompt<span class="token punctuation">.</span><span class="token builtin">format</span><span class="token punctuation">(</span>transcript<span class="token operator">=</span>transcript_sample<span class="token punctuation">)</span><span class="token punctuation">}</span>
+    <span class="token punctuation">]</span><span class="token punctuation">,</span>
+    max_completion_tokens<span class="token operator">=</span><span class="token number">1500</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+</code></pre>
+<h3 id="change-4-fixed-refinement-string-formatting"><a aria-hidden="true" class="anchor-heading icon-link" href="#change-4-fixed-refinement-string-formatting"></a>Change 4: Fixed Refinement String Formatting</h3>
+<p><strong>Location:</strong> <code>swanki/utils/audio.py</code> (lines 1742-1759)</p>
+<p>Applied same escaping fix to refinement stage:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Escape curly braces in both critique and transcript</span>
+critique_escaped <span class="token operator">=</span> critique_response<span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'{'</span><span class="token punctuation">,</span> <span class="token string">'{{'</span><span class="token punctuation">)</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'}'</span><span class="token punctuation">,</span> <span class="token string">'}}'</span><span class="token punctuation">)</span>
+chunk_escaped <span class="token operator">=</span> chunk<span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'{'</span><span class="token punctuation">,</span> <span class="token string">'{{'</span><span class="token punctuation">)</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'}'</span><span class="token punctuation">,</span> <span class="token string">'}}'</span><span class="token punctuation">)</span>
+
+refinement <span class="token operator">=</span> openai_client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+    model<span class="token operator">=</span>model<span class="token punctuation">,</span>
+    temperature<span class="token operator">=</span><span class="token number">0.3</span><span class="token punctuation">,</span>
+    messages<span class="token operator">=</span><span class="token punctuation">[</span>
+        <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> full_system_prompt<span class="token punctuation">}</span><span class="token punctuation">,</span>
+        <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> refinement_prompt<span class="token punctuation">.</span><span class="token builtin">format</span><span class="token punctuation">(</span>
+            critique<span class="token operator">=</span>critique_escaped<span class="token punctuation">,</span>
+            transcript<span class="token operator">=</span>chunk_escaped
+        <span class="token punctuation">)</span><span class="token punctuation">}</span>
+    <span class="token punctuation">]</span><span class="token punctuation">,</span>
+    max_completion_tokens<span class="token operator">=</span>max_output_tokens<span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+</code></pre>
+<h3 id="change-5-simplified-generator-prompts"><a aria-hidden="true" class="anchor-heading icon-link" href="#change-5-simplified-generator-prompts"></a>Change 5: Simplified Generator Prompts</h3>
+<p><strong>Location:</strong> <code>swanki/config/generator.py</code> (lines 729-761)</p>
+<p><strong>Before:</strong></p>
+<ul>
+<li><code>lecture_system</code>: Short, vague instructions</li>
+<li><code>lecture_generation</code>: Long template with instructions mixed into user message</li>
+</ul>
+<p><strong>After:</strong></p>
+<ul>
+<li><code>lecture_system</code>: Comprehensive instructions (ALL rules in system message)</li>
+<li><code>lecture_generation</code>: Minimal template: <code>"Begin your lecture on: {citation_key}\n\nContent:\n{content}"</code></li>
+<li><code>lecture_prefix</code>: New field for flexibility</li>
+</ul>
+<p>This ensures all processing uses the correct prompt architecture by default.</p>
+<hr>
+<h2 id="audio-generation-pipeline-overview"><a aria-hidden="true" class="anchor-heading icon-link" href="#audio-generation-pipeline-overview"></a>Audio Generation Pipeline Overview</h2>
+<p><em>(Reference: <code>/Users/michaelvolk/Documents/projects/Swanki/docs/pipeline.md</code>)</em></p>
+<h3 id="high-level-flow"><a aria-hidden="true" class="anchor-heading icon-link" href="#high-level-flow"></a>High-Level Flow</h3>
+<pre><code>PDF Input
+  ↓
+Split into Pages (PyMuPDF)
+  ↓
+Convert to Markdown (Mathpix API)
+  ↓
+Clean Markdown Files
+  ↓
+Process Images &#x26; Generate Summaries (OpenAI Vision)
+  ↓
+Generate Document Summary (OpenAI)
+  ↓
+Generate Flashcards (Instructor/OpenAI)
+  ↓
+[AUDIO GENERATION STAGE] ← Our fixes are here
+  ├─ Complementary Audio (card front/back)
+  ├─ Summary Audio (document overview)
+  ├─ Reading Audio (full document TTS)
+  └─ Lecture Audio (educational presentation) ← Main focus of fixes
+  ↓
+Optionally Send to Anki (AnkiConnect)
+</code></pre>
+<h3 id="audio-generation-types"><a aria-hidden="true" class="anchor-heading icon-link" href="#audio-generation-types"></a>Audio Generation Types</h3>
+<p>The pipeline supports 4 types of audio (see pipeline.md section 4):</p>
+<ol>
+<li>
+<p><strong>Complementary Audio</strong> (<code>generate_complementary</code>)</p>
+<ul>
+<li>Generates TTS for each flashcard (front and back)</li>
+<li>Handles cloze cards by masking with "blank" on front, revealing on back</li>
+<li>Files saved in <code>gen-md-complementary-audio/</code> directory</li>
+<li>Speed: 1.6x (configurable)</li>
+</ul>
+</li>
+<li>
+<p><strong>Summary Audio</strong> (<code>generate_summary</code>)</p>
+<ul>
+<li>Narration of document summary</li>
+<li>Uses document summary (not full content)</li>
+<li>Professional, informative tone</li>
+<li>Speed: 1.1x (configurable)</li>
+</ul>
+</li>
+<li>
+<p><strong>Reading Audio</strong> (<code>generate_reading</code>)</p>
+<ul>
+<li>Full document narration</li>
+<li>Converts LaTeX/math to natural speech</li>
+<li>Expands acronyms and technical terms</li>
+<li>Speed: 1.2x (configurable)</li>
+</ul>
+</li>
+<li>
+<p><strong>Lecture Audio</strong> (<code>generate_lecture</code>) ← <strong>We fixed this one</strong></p>
+<ul>
+<li>Educational presentation style</li>
+<li><strong>NEW:</strong> Pre-processes content with <code>filter_metadata()</code></li>
+<li><strong>NEW:</strong> System prompt contains ALL instructions</li>
+<li><strong>NEW:</strong> User prompt contains ONLY content</li>
+<li>Embeds image summaries inline</li>
+<li>Two-stage critique and refinement</li>
+<li>Speed: 1.1x (configurable)</li>
+</ul>
+</li>
+</ol>
+<h3 id="lecture-audio-generation-detailed"><a aria-hidden="true" class="anchor-heading icon-link" href="#lecture-audio-generation-detailed"></a>Lecture Audio Generation (Detailed)</h3>
+<p><strong>Step 1: Content Preparation</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Load and combine markdown files</span>
+<span class="token keyword">for</span> md_file <span class="token keyword">in</span> markdown_files<span class="token punctuation">:</span>
+    content <span class="token operator">=</span> md_file<span class="token punctuation">.</span>read_text<span class="token punctuation">(</span><span class="token punctuation">)</span>
+    <span class="token comment"># Replace image placeholders with narrative-integrated summaries</span>
+    full_content <span class="token operator">+=</span> content
+
+<span class="token comment"># Filter out metadata (NEW!)</span>
+cleaned_content <span class="token operator">=</span> filter_metadata<span class="token punctuation">(</span>full_content<span class="token punctuation">)</span>
+</code></pre>
+<p><strong>Step 2: System Prompt Setup</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># ALL instructions go in system message (NEW!)</span>
+system_instructions <span class="token operator">=</span> <span class="token triple-quoted-string string">"""You are an expert educator creating an audio lecture...
+
+CRITICAL OUTPUT RULES:
+1. NO LISTS: Never use numbered lists...
+2. NO LATEX: Convert ALL LaTeX to natural language...
+3. SKIP METADATA: Completely omit References, competing interests...
+4. CONVERSATIONAL TONE: Explain to a curious student...
+5. CONCLUDE WITH SUMMARY: End with 3-5 main takeaways...
+6. TARGET LENGTH: Aim for 50% of source content..."""</span>
+
+full_system_prompt <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>system_instructions<span class="token punctuation">}</span></span><span class="token string">\n\nCitation: </span><span class="token interpolation"><span class="token punctuation">{</span>humanized_key<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+</code></pre>
+<p><strong>Step 3: Chunk Processing</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Chunk CONTENT only (not prompt template)</span>
+content_tokens <span class="token operator">=</span> enc<span class="token punctuation">.</span>encode<span class="token punctuation">(</span>cleaned_content<span class="token punctuation">)</span>
+<span class="token keyword">for</span> chunk_idx<span class="token punctuation">,</span> start <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span><span class="token builtin">range</span><span class="token punctuation">(</span><span class="token number">0</span><span class="token punctuation">,</span> <span class="token builtin">len</span><span class="token punctuation">(</span>content_tokens<span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token number">4000</span><span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+    content_chunk <span class="token operator">=</span> enc<span class="token punctuation">.</span>decode<span class="token punctuation">(</span>content_tokens<span class="token punctuation">[</span>start<span class="token punctuation">:</span>start<span class="token operator">+</span><span class="token number">4000</span><span class="token punctuation">]</span><span class="token punctuation">)</span>
+
+    <span class="token comment"># User message: ONLY content (NEW!)</span>
+    <span class="token keyword">if</span> chunk_idx <span class="token operator">==</span> <span class="token number">0</span><span class="token punctuation">:</span>
+        user_message <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"Begin your lecture on: </span><span class="token interpolation"><span class="token punctuation">{</span>humanized_key<span class="token punctuation">}</span></span><span class="token string">\n\nContent:\n</span><span class="token interpolation"><span class="token punctuation">{</span>content_chunk<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        user_message <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"Continue the lecture:\n\n</span><span class="token interpolation"><span class="token punctuation">{</span>content_chunk<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+
+    <span class="token comment"># Generate transcript</span>
+    response <span class="token operator">=</span> openai_client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+        model<span class="token operator">=</span>model<span class="token punctuation">,</span>
+        temperature<span class="token operator">=</span><span class="token number">0.7</span><span class="token punctuation">,</span>
+        messages<span class="token operator">=</span><span class="token punctuation">[</span>
+            <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> full_system_prompt<span class="token punctuation">}</span><span class="token punctuation">,</span>  <span class="token comment"># Instructions</span>
+            <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> user_message<span class="token punctuation">}</span>  <span class="token comment"># Content only</span>
+        <span class="token punctuation">]</span><span class="token punctuation">,</span>
+        max_completion_tokens<span class="token operator">=</span><span class="token number">3000</span>
+    <span class="token punctuation">)</span>
+</code></pre>
+<p><strong>Step 4: Critique Stage</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Review transcript for quality issues</span>
+transcript_sample <span class="token operator">=</span> full_transcript<span class="token punctuation">[</span><span class="token punctuation">:</span><span class="token number">8000</span><span class="token punctuation">]</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'{'</span><span class="token punctuation">,</span> <span class="token string">'{{'</span><span class="token punctuation">)</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'}'</span><span class="token punctuation">,</span> <span class="token string">'}}'</span><span class="token punctuation">)</span>  <span class="token comment"># NEW: Escape LaTeX</span>
+
+critique <span class="token operator">=</span> openai_client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+    model<span class="token operator">=</span>model<span class="token punctuation">,</span>
+    messages<span class="token operator">=</span><span class="token punctuation">[</span>
+        <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> <span class="token string">"You are an expert educational content reviewer."</span><span class="token punctuation">}</span><span class="token punctuation">,</span>
+        <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> critique_prompt<span class="token punctuation">.</span><span class="token builtin">format</span><span class="token punctuation">(</span>transcript<span class="token operator">=</span>transcript_sample<span class="token punctuation">)</span><span class="token punctuation">}</span>
+    <span class="token punctuation">]</span>
+<span class="token punctuation">)</span>
+
+<span class="token comment"># Checks for: lists, LaTeX, length, flow, further reading, summary, figure integration</span>
+</code></pre>
+<p><strong>Step 5: Refinement Stage (if needed)</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">if</span> <span class="token string">"NEEDS_REFINEMENT"</span> <span class="token keyword">in</span> critique_response<span class="token punctuation">:</span>
+    <span class="token comment"># Refine transcript based on critique</span>
+    <span class="token keyword">for</span> chunk <span class="token keyword">in</span> transcript_chunks<span class="token punctuation">:</span>
+        <span class="token comment"># Escape LaTeX in both critique and chunk (NEW!)</span>
+        critique_escaped <span class="token operator">=</span> critique_response<span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'{'</span><span class="token punctuation">,</span> <span class="token string">'{{'</span><span class="token punctuation">)</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'}'</span><span class="token punctuation">,</span> <span class="token string">'}}'</span><span class="token punctuation">)</span>
+        chunk_escaped <span class="token operator">=</span> chunk<span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'{'</span><span class="token punctuation">,</span> <span class="token string">'{{'</span><span class="token punctuation">)</span><span class="token punctuation">.</span>replace<span class="token punctuation">(</span><span class="token string">'}'</span><span class="token punctuation">,</span> <span class="token string">'}}'</span><span class="token punctuation">)</span>
+
+        refinement <span class="token operator">=</span> openai_client<span class="token punctuation">.</span>chat<span class="token punctuation">.</span>completions<span class="token punctuation">.</span>create<span class="token punctuation">(</span>
+            model<span class="token operator">=</span>model<span class="token punctuation">,</span>
+            temperature<span class="token operator">=</span><span class="token number">0.3</span><span class="token punctuation">,</span>
+            messages<span class="token operator">=</span><span class="token punctuation">[</span>
+                <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"system"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> full_system_prompt<span class="token punctuation">}</span><span class="token punctuation">,</span>
+                <span class="token punctuation">{</span><span class="token string">"role"</span><span class="token punctuation">:</span> <span class="token string">"user"</span><span class="token punctuation">,</span> <span class="token string">"content"</span><span class="token punctuation">:</span> refinement_prompt<span class="token punctuation">.</span><span class="token builtin">format</span><span class="token punctuation">(</span>
+                    critique<span class="token operator">=</span>critique_escaped<span class="token punctuation">,</span>
+                    transcript<span class="token operator">=</span>chunk_escaped
+                <span class="token punctuation">)</span><span class="token punctuation">}</span>
+            <span class="token punctuation">]</span>
+        <span class="token punctuation">)</span>
+</code></pre>
+<p><strong>Step 6: TTS Conversion</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Split transcript into 2000-char chunks for TTS</span>
+audio_chunks <span class="token operator">=</span> chunk_text<span class="token punctuation">(</span>full_transcript<span class="token punctuation">,</span> max_chars<span class="token operator">=</span><span class="token number">2000</span><span class="token punctuation">)</span>
+
+<span class="token comment"># Generate audio for each chunk</span>
+<span class="token keyword">for</span> i<span class="token punctuation">,</span> chunk <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>audio_chunks<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    text_to_speech<span class="token punctuation">(</span>chunk<span class="token punctuation">,</span> voice_id<span class="token punctuation">,</span> chunk_path<span class="token punctuation">,</span> elevenlabs_api_key<span class="token punctuation">,</span> speed<span class="token operator">=</span><span class="token number">1.1</span><span class="token punctuation">)</span>
+
+<span class="token comment"># Combine audio chunks with 200ms crossfade</span>
+combine_audio<span class="token punctuation">(</span>chunk_paths<span class="token punctuation">,</span> output_path<span class="token punctuation">)</span>
+</code></pre>
+<hr>
+<h2 id="expected-results"><a aria-hidden="true" class="anchor-heading icon-link" href="#expected-results"></a>Expected Results</h2>
+<p>After these fixes, lecture audio should:</p>
+<ul>
+<li>✅ <strong>No prompt in transcript</strong> - Only actual lecture content</li>
+<li>✅ <strong>Critique works</strong> - No KeyError, proper analysis</li>
+<li>✅ <strong>LaTeX converted</strong> - Natural language summaries</li>
+<li>✅ <strong>No metadata</strong> - References/affiliations filtered out</li>
+<li>✅ <strong>Conversational</strong> - Flowing narrative, no lists</li>
+<li>✅ <strong>Proper length</strong> - Target ~50% reduction from current</li>
+<li>✅ <strong>Summary at end</strong> - 3-5 main points</li>
+</ul>
+<hr>
+<h2 id="testing"><a aria-hidden="true" class="anchor-heading icon-link" href="#testing"></a>Testing</h2>
+<p>Run on test document:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token builtin class-name">cd</span> /Users/michaelvolk/Documents/projects/Swanki_Data/luoWhenCausalInference2020
+./luoWhenCausalInference2020.sh
+</code></pre>
+<p>Check these files:</p>
+<ul>
+<li><code>lecture_transcript/*_transcript.md</code> - Should start with actual lecture (not prompt)</li>
+<li><code>lecture_transcript/*_critique.md</code> - Should show real critique (not "PASS - Unable to critique")</li>
+<li><code>lecture_transcript/*_refined.md</code> - Should exist if refinement was needed</li>
+<li>Logs - Should have no 'tabular' KeyErrors</li>
+</ul>
+<hr>
+<h2 id="git-changes-summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#git-changes-summary"></a>Git Changes Summary</h2>
+<pre><code> swanki/config/generator.py |  52 ++++--
+ swanki/utils/audio.py      | 423 +++++++++++++++++++++++++++++++++++++++------
+ 2 files changed, 402 insertions(+), 73 deletions(-)
+</code></pre>
+<p><strong>Key additions:</strong></p>
+<ul>
+<li>New <code>filter_metadata()</code> function (69 lines)</li>
+<li>Complete rewrite of lecture generation logic (200+ lines)</li>
+<li>String escaping for LaTeX safety (multiple locations)</li>
+<li>Simplified default prompts in generator.py</li>
+</ul>
+<hr>
+<h2 id="configuration"><a aria-hidden="true" class="anchor-heading icon-link" href="#configuration"></a>Configuration</h2>
+<p>Users can customize lecture generation via <code>.swanki_config/prompts/default.yaml</code>:</p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">lecture_system</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+  You are an expert educator creating an audio lecture...
+  [customizable instructions]</span>
+
+<span class="token key atrule">lecture_generation</span><span class="token punctuation">:</span> <span class="token punctuation">|</span><span class="token scalar string">
+  Begin your lecture on: {citation_key}</span>
+
+  <span class="token key atrule">Content</span><span class="token punctuation">:</span>
+  <span class="token punctuation">{</span>content<span class="token punctuation">}</span>
+
+<span class="token key atrule">lecture_prefix</span><span class="token punctuation">:</span> <span class="token string">"Begin your lecture on"</span>
+</code></pre>
+<p>The system now properly separates instructions (system) from content (user), preventing the prompt-echoing bug.</p>
+<hr>
+<h2 id="2025-12-11-update-why-critique-still-fails-after-3-iterations"><a aria-hidden="true" class="anchor-heading icon-link" href="#2025-12-11-update-why-critique-still-fails-after-3-iterations"></a>2025-12-11 UPDATE: Why Critique Still Fails After 3 Iterations</h2>
+<h3 id="observation"><a aria-hidden="true" class="anchor-heading icon-link" href="#observation"></a>Observation</h3>
+<p>After implementing the self-refine loop, the Feldmann yeast chapter STILL has 20 issues after 3 iterations:</p>
+<p><strong>Transcript analysis:</strong></p>
+<ul>
+<li><strong>Lines 1-60</strong>: ✅ Perfect - conversational, clean, no LaTeX, engaging</li>
+<li><strong>Lines 62+</strong>: ❌ Completely breaks down - raw LaTeX tables, citations, "Further Reading"</li>
+</ul>
+<p><strong>Example issues found by critique:</strong></p>
+<ol>
+<li>Raw LaTeX tables present (\begin{tabular}, \hline, etc.)</li>
+<li>Citations included "(Hughes and Stephens, 2008)", "Nakano et al. 1989"</li>
+<li>"Further Reading" section with full bibliography</li>
+<li>LaTeX math: <span class="math math-inline"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>30</mn><mspace linebreak="newline"></mspace></mrow><annotation encoding="application/x-tex">30 \\%</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">30</span></span><span class="mspace newline"></span></span></span></span>, <span class="math math-inline"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mspace linebreak="newline"></mspace><mi>b</mi><mi>o</mi><mi>l</mi><mi>d</mi><mi>s</mi><mi>y</mi><mi>m</mi><mi>b</mi><mi>o</mi><mi>l</mi><mrow><mspace linebreak="newline"></mspace><mi>g</mi><mi>a</mi><mi>m</mi><mi>m</mi><mi>a</mi></mrow></mrow><annotation encoding="application/x-tex">\\boldsymbol{\\gamma}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="mspace newline"></span><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord mathnormal">b</span><span class="mord mathnormal">o</span><span class="mord mathnormal" style="margin-right:0.01968em;">l</span><span class="mord mathnormal">d</span><span class="mord mathnormal" style="margin-right:0.03588em;">sy</span><span class="mord mathnormal">mb</span><span class="mord mathnormal">o</span><span class="mord mathnormal" style="margin-right:0.01968em;">l</span><span class="mord"><span class="mspace newline"></span><span class="mord mathnormal" style="margin-right:0.03588em;">g</span><span class="mord mathnormal">amma</span></span></span></span></span></span>, <span class="math math-inline"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mspace linebreak="newline"></mspace><mi>a</mi><mi>l</mi><mi>p</mi><mi>h</mi><mi>a</mi></mrow><annotation encoding="application/x-tex">\\alpha</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="mspace newline"></span><span class="base"><span class="strut" style="height:0.8889em;vertical-align:-0.1944em;"></span><span class="mord mathnormal">a</span><span class="mord mathnormal">lp</span><span class="mord mathnormal">ha</span></span></span></span></span>-tubulin</li>
+<li>Cross-references: "see Figure 2.12", "cf. Section 8.1"</li>
+</ol>
+<h3 id="root-cause-chunked-generation-loses-context"><a aria-hidden="true" class="anchor-heading icon-link" href="#root-cause-chunked-generation-loses-context"></a>Root Cause: Chunked Generation Loses Context</h3>
+<p>The lecture is generated in <strong>4000-token chunks</strong>, but each chunk has <strong>no memory</strong> of previous chunks:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Current implementation (BROKEN)</span>
+<span class="token keyword">for</span> chunk_idx<span class="token punctuation">,</span> content_chunk <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>content_chunks<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">if</span> chunk_idx <span class="token operator">==</span> <span class="token number">0</span><span class="token punctuation">:</span>
+        user_message <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"Begin your lecture on: </span><span class="token interpolation"><span class="token punctuation">{</span>citation_key<span class="token punctuation">}</span></span><span class="token string">\n\nContent:\n</span><span class="token interpolation"><span class="token punctuation">{</span>content_chunk<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        user_message <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"Continue the lecture:\n\n</span><span class="token interpolation"><span class="token punctuation">{</span>content_chunk<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+
+    <span class="token comment"># ❌ No context of what was already generated!</span>
+    <span class="token comment"># ❌ No memory of the clean style from chunk 1</span>
+    <span class="token comment"># ❌ Just processes raw content → copies LaTeX verbatim</span>
+</code></pre>
+<p><strong>What happens:</strong></p>
+<ol>
+<li><strong>Chunk 1</strong>: LLM sees instructions + first content → generates clean, conversational lecture</li>
+<li><strong>Chunk 2</strong>: LLM sees "Continue" + raw content → no context → copies LaTeX/citations</li>
+<li><strong>Chunk 3+</strong>: Same problem, gets worse</li>
+</ol>
+<p><strong>Why critique doesn't help:</strong></p>
+<ul>
+<li>Critique runs AFTER all chunks are combined</li>
+<li>Refinement tries to fix the mess, but can't overcome the fundamental context loss</li>
+<li>Each iteration improves slightly but never fully fixes it</li>
+</ul>
+<h3 id="solution-stateful-chunked-generation"><a aria-hidden="true" class="anchor-heading icon-link" href="#solution-stateful-chunked-generation"></a>Solution: Stateful Chunked Generation</h3>
+<p>Pass <strong>summary of already-generated content</strong> to each chunk:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># Proposed fix</span>
+generated_transcript <span class="token operator">=</span> <span class="token string">""</span>
+
+<span class="token keyword">for</span> chunk_idx<span class="token punctuation">,</span> content_chunk <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>content_chunks<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token keyword">if</span> chunk_idx <span class="token operator">==</span> <span class="token number">0</span><span class="token punctuation">:</span>
+        user_message <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"Begin your lecture on: </span><span class="token interpolation"><span class="token punctuation">{</span>citation_key<span class="token punctuation">}</span></span><span class="token string">\n\nContent:\n</span><span class="token interpolation"><span class="token punctuation">{</span>content_chunk<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        <span class="token comment"># Summarize what we've covered so far (last ~500 tokens)</span>
+        previous_context <span class="token operator">=</span> summarize_previous_section<span class="token punctuation">(</span>generated_transcript<span class="token punctuation">)</span>
+
+        user_message <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"""Previously in this lecture, you covered:
+</span><span class="token interpolation"><span class="token punctuation">{</span>previous_context<span class="token punctuation">}</span></span><span class="token string">
+
+Now continue the lecture by covering this next section. Maintain the same conversational, engaging style with no LaTeX or citations:
+
+</span><span class="token interpolation"><span class="token punctuation">{</span>content_chunk<span class="token punctuation">}</span></span><span class="token string">"""</span></span>
+
+    response <span class="token operator">=</span> generate_chunk<span class="token punctuation">(</span>user_message<span class="token punctuation">)</span>
+    generated_transcript <span class="token operator">+=</span> response
+</code></pre>
+<h3 id="evidence-summary-audio-works-perfectly"><a aria-hidden="true" class="anchor-heading icon-link" href="#evidence-summary-audio-works-perfectly"></a>Evidence: Summary Audio Works Perfectly</h3>
+<p>The <strong>summary audio</strong> (<code>feldmannYeastMolecularCell2012_02-yeast-cell-architecture-and-functions-summary-audio_transcript.md</code>) is <strong>perfect</strong>:</p>
+<ul>
+<li>✅ No LaTeX</li>
+<li>✅ No citations</li>
+<li>✅ No tables</li>
+<li>✅ Clean, professional, flowing narrative</li>
+<li>✅ Proper summaries and takeaways</li>
+</ul>
+<p><strong>Why?</strong> Summary is generated in a <strong>single pass</strong> with full context, not chunked. This proves the prompts work when context is preserved.</p>
+<h3 id="comparison-lecture-vs-summary-quality"><a aria-hidden="true" class="anchor-heading icon-link" href="#comparison-lecture-vs-summary-quality"></a>Comparison: Lecture vs Summary Quality</h3>
+<p><strong>Lecture (chunked, broken):</strong></p>
+<pre><code>...great content...
+
+Golgi-localized protein with homology to $\boldsymbol{\gamma}$-adaptin...
+\hline &#x26; &#x26; Gga2 &#x26; protein that regulates Arf1p...
+\end{tabular}
+\end{table}
+and its destination, the vesicles...
+(Hughes and Stephens, 2008). COPII-coated vesicles...
+</code></pre>
+<p><strong>Summary (single-pass, perfect):</strong></p>
+<pre><code>The envelope—plasma membrane, periplasm, and cell wall—mediates protection,
+osmotic stability, signaling, and transport. The wall is a rigid, dynamic
+composite of mannoproteins, β-glucans, and chitin that remodels during budding
+and septation. Cell–cell adhesion (flocculation) arises from lectin-like
+flocculins (FLO genes), while sexual agglutinins (Aga/Sag) mediate mating.
+</code></pre>
+<h3 id="next-steps"><a aria-hidden="true" class="anchor-heading icon-link" href="#next-steps"></a>Next Steps</h3>
+<ol>
+<li><strong>Implement stateful chunking</strong> - Pass context summary to each chunk</li>
+<li><strong>Alternative</strong>: Generate summary first, then expand section-by-section</li>
+<li><strong>Alternative</strong>: Use larger chunks (8k tokens) to reduce number of context switches</li>
+<li><strong>Alternative</strong>: Single-pass generation for shorter documents (&#x3C;20k tokens)</li>
+</ol>
+<h3 id="related-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#related-files"></a>Related Files</h3>
+<ul>
+<li>Lecture (broken): <code>feldmannYeastMolecularCell2012_02-yeast-cell-architecture-and-functions-lecture-audio_transcript.md</code></li>
+<li>Critique (20 issues): <code>feldmannYeastMolecularCell2012_02-yeast-cell-architecture-and-functions-lecture-audio_critique.md</code></li>
+<li>Summary (perfect): <code>feldmannYeastMolecularCell2012_02-yeast-cell-architecture-and-functions-summary-audio_transcript.md</code></li>
+<li>Implementation: <code>/Users/michaelvolk/Documents/projects/Swanki/swanki/utils/audio.py:1520-1580</code> (chunked generation)</li>
+</ul>
+<hr>
+<h2 id="related-documentation"><a aria-hidden="true" class="anchor-heading icon-link" href="#related-documentation"></a>Related Documentation</h2>
+<ul>
+<li><a href="../docs/pipeline.md">Pipeline Architecture</a> - Complete pipeline flow</li>
+<li><a href="../docs/configuration.md">Configuration Guide</a> - Audio settings</li>
+<li>Implementation files:
+<ul>
+<li><code>/Users/michaelvolk/Documents/projects/Swanki/swanki/utils/audio.py</code></li>
+<li><code>/Users/michaelvolk/Documents/projects/Swanki/swanki/config/generator.py</code></li>
+</ul>
+</li>
+</ul>

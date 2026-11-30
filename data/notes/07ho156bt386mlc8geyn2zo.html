@@ -1,0 +1,18 @@
+<h1 id="test_apkg_exporter"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_apkg_exporter"></a>Test_apkg_exporter</h1>
+<h2 id="20260312---remove-unused-imports-and-fix-docstrings"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---remove-unused-imports-and-fix-docstrings"></a>2026.03.12 - Remove unused imports and fix docstrings</h2>
+<p>Removed unused <code>os</code> and private helper imports (<code>_guid</code>, <code>_stable_id</code>). Fixed raw string docstrings for escape sequences. Capitalized docstring first words per convention.</p>
+<h2 id="20260529---feedback-field-export-coverage"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260529---feedback-field-export-coverage"></a>2026.05.29 - Feedback-field export coverage</h2>
+<p>Tests locking the <code>Feedback</code> field on exported .apkg models (see <a href="/Dendron-Template/notes/yo9ks4y8u3j0uhunotsxzcb">Apkg Exporter</a>). Intent: prove the field exists at ord 2 on both models and that supplied feedback survives into the genanki note row, so the review-time triage channel is durable across export.</p>
+<ul>
+<li><code>test_basic_model_has_feedback_field</code> — Basic model <code>flds</code> names are <code>[Front, Back, Feedback]</code> with <code>Feedback</code> at ord 2.</li>
+<li><code>test_cloze_model_has_feedback_field</code> — Cloze model <code>flds</code> names are <code>[Text, Back Extra, Feedback]</code>.</li>
+<li><code>test_feedback_value_round_trips_into_flds</code> — a supplied <code>user_feedback</code> lands as the 3rd <code>\x1f</code>-separated fld value.</li>
+<li><code>test_feedback_defaults_empty_when_absent</code> — cards without <code>user_feedback</code> still get an empty 3rd field, not a missing one.</li>
+<li><code>test_feedback_round_trips_through_markdown_file</code> — full <code>to_md</code> marker -> <code>extract_cards</code> -> apkg path keeps the text intact.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a></li>
+<li><a href="/Dendron-Template/notes/yo9ks4y8u3j0uhunotsxzcb">Apkg Exporter</a></li>
+</ul>

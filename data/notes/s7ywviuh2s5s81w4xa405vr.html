@@ -1,0 +1,134 @@
+<h1 id="9"><a aria-hidden="true" class="anchor-heading icon-link" href="#9"></a>9</h1>
+<h2 id="kuchel-ch01-lecture--precise-number-reading-edits-20260609"><a aria-hidden="true" class="anchor-heading icon-link" href="#kuchel-ch01-lecture--precise-number-reading-edits-20260609"></a>Kuchel CH01 lecture — precise number-reading edits (2026.06.09)</h2>
+<p>Source: ABS bookmarks on <code>kuchelSchaumOutlineBiochemistry2011</code> CH01 lecture (item
+<code>7b7b2d9e</code>). Root cause: the pre-fix BINARY CODEWORDS prompt rule (the ambiguous <code>10</code>
+example) made the lecture LLM write number ranges as digit-words in the prose itself —
+NOT the regex scrubber (the stored chunk text had no bare <code>[01]</code> tokens). Fixed at the
+pipeline level by PR #39; these surgical edits repair the already-rendered CH01 audio.</p>
+<p>Dir: <code>kuchelSchaumOutlineBiochemistry2011_CH01_cell-ultrastructure_1/lecture_chunks</code>.
+Applied via <code>edit_chunk(speech_only=True)</code> after a programmatic digit-swap on the stored
+chunk text (verbatim re-TTS, no re-preprocess — <code>lecture.py</code> stores the exact TTS input,
+so re-preprocessing would inject a spurious <code>[short pause]</code>). Speed auto-resolved to 1.0
+via the new manifest/audio-type resolution (PR #43). Originals backed up to
+<code>lecture_chunks/_pre_number_fix_backup.json</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Chunk</th><th>Bookmark</th><th>Fix</th></tr></thead><tbody><tr><td>1</td><td>1:08</td><td>"one-zero to one-zero-zero micrometers" -> "10 to 100 micrometers"</td></tr><tr><td>3</td><td>(bonus)</td><td>"one-zero to 15 percent" -> "10 to 15 percent"</td></tr><tr><td>22</td><td>13:39</td><td>"one-zero percent" -> "10 percent"</td></tr><tr><td>11</td><td>6:53</td><td>speech-only re-roll (Fish said "zero" as "deero" reading 0.004) — stochastic, spot-check</td></tr></tbody></table>
+<p>Published Zotero (source of truth) -> ABS via <code>sync_to_zotero</code> + <code>swanki.abs.targeted_refresh</code>.
+ABS chunk times shifted, so CH01 bookmarks need clear + re-mark. See
+<a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a>, <a href="/Dendron-Template/notes/ed7rb0xje9hn0j0vkio63nk">06</a>.</p>
+<h2 id="kuchel-ch05-reading--number-verbalization-fix-20260610"><a aria-hidden="true" class="anchor-heading icon-link" href="#kuchel-ch05-reading--number-verbalization-fix-20260610"></a>Kuchel CH05 reading — number-verbalization fix (2026.06.10)</h2>
+<p>Scan of CH05 found the lecture and summary tracks CLEAN; the <strong>reading</strong> track had
+<strong>34 number-verbalization artifacts across 26 chunks</strong> (same pre-PR#39 root cause, but
+the reading rule's "10" example mangled this section's dense scientific notation,
+figure/chapter refs, and data tables). All 34 were mis-verbalized numbers (no genuine
+codewords — biochemistry), each a deterministic digit-word -> numeral swap:
+<code>one-zero</code>-><code>10</code>, <code>one-one</code>-><code>11</code>, <code>one-zero-zero</code>-><code>100</code>, <code>one-one-zero</code>-><code>110</code>,
+<code>one-zero-zero-zero</code>-><code>1000</code>. Examples: "around 10 to the 3 to 10 to the 12" (10^3-10^12),
+"Fig. 5-11", "Chap. 11"/"Chap. 10", "L equals 1000", "2.0; 100" (table cell).</p>
+<p>Dir: <code>kuchelSchaumOutlineBiochemistry2011_CH05_regulation-of-reaction-rates-enzymes_0/reading_chunks</code>.
+One restitch of the 310-chunk reading manifest is ~122s, so 26 per-chunk <code>edit_chunk</code>
+calls would be ~53 min of restitch waste; applied as a <strong>batch</strong> (<code>/tmp/ch05_numfix.py</code>)
+that mirrors <code>edit_chunk</code>'s verbatim <code>speech_only</code> path (archive baseline + <code>_edits</code>
+audit) but lifts restitch out of the loop: digit-swap the stored chunk text, verbatim
+re-TTS each affected chunk (no re-preprocess), then a SINGLE <code>restitch_from_chunks</code>.
+Speed auto-resolved to <strong>1.2</strong> (reading) via the manifest/audio-type fallback (PR #43).
+Verified: 0 verbalized tokens remain; output mp3 + <code>chunk_timeline.json</code> regenerated.</p>
+<p>Affected chunks (fix count): 2(2), 4, 9, 10, 48, 52, 53, 54(2), 56, 59(3), 62, 69, 140,
+184, 189(2), 202, 203, 231, 240, 244, 250, 280(4), 281, 285, 298, 307.</p>
+<p>Published Zotero -> ABS same as CH01. ABS chunk times shifted, so CH05 bookmarks need
+clear + re-mark.</p>
+<h2 id="kuchel-ch03-reading--lecture--number-verbalization-fix-20260720"><a aria-hidden="true" class="anchor-heading icon-link" href="#kuchel-ch03-reading--lecture--number-verbalization-fix-20260720"></a>Kuchel CH03 reading + lecture — number-verbalization fix (2026.07.20)</h2>
+<p>Same pre-PR#39 root cause found in <strong>CH03</strong> (<code>building-blocks-of-life</code>), which had
+NEVER been remediated: audio rendered 2026-06-04, two days before PR#39 (3893cc9)
+demoted <code>verbalize_bit_strings</code> to opt-in and de-fanged the "10" prompt example.
+Scan: summary CLEAN; <strong>reading 30 artifacts / 23 chunks</strong>, <strong>lecture 2 / 2 chunks</strong>.
+Four ABS bookmarks on the parent item (<code>7b7b2d9e</code>) flagged it: 1:08, 6:53 ("deero"
+= Fish saying "zero" oddly, stochastic — not a number bug), 13:39, and 55:52 ("100
+Dolphins red as binary").</p>
+<p>Fix mirrors CH05: deterministic digit-word -> numeral swap on stored chunk text,
+verbatim <code>speech_only</code> re-TTS per affected chunk (no re-preprocess), then ONE
+<code>restitch_from_chunks</code> per track. Guard regex fixed vs CH05's: hyphen neighbours
+are IN scope (<code>Fig. 3-one-zero</code> -> <code>Fig. 3-10</code>, <code>one-zero-methyl</code> -> <code>10-methyl</code>),
+only letter-abutting runs rejected. Ran serverless on SLURM (job 972,
+<code>--dependency=afterany:971</code>) to avoid the epilog cross-kill of the live pipeline's
+Fish. Verified: 0 verbalized runs remain across all three tracks; baselines in
+<code>{reading,lecture}_chunks/_edits/</code>. Speed auto-resolved 1.2 reading / 1.0 lecture.</p>
+<p>Reading chunks fixed: 2(2), 3, 35, 37, 60, 62(2), 65, 79, 80, 93(2), 147, 157,
+159, 160, 186, 215, 222, 260, 277, 278(4), 284, 297(2). Lecture: 1, 40.</p>
+<p>Delivery (2026.07.20): commit -> <code>sync_to_zotero</code> (prunes prior attachments, re-tag
+🦊) -> stamp local mp3s -> <code>swanki.abs.refresh.targeted_refresh</code> (windowed-wipes
+stale ABS file). ALL four Kuchel ABS bookmarks cleared whole-item via
+<code>scripts/abs_clear_bookmarks.py</code> (this also swept the stale CH01 bookmarks that
+were never cleared after the 2026-06-09 fix).</p>
+<h2 id="kuchel-ch01-ch05-full-book-remediation--swanki-corrections-20260721"><a aria-hidden="true" class="anchor-heading icon-link" href="#kuchel-ch01-ch05-full-book-remediation--swanki-corrections-20260721"></a>Kuchel CH01-CH05 full-book remediation + Swanki corrections (2026.07.21)</h2>
+<p>Swept ALL five chapters (three subagent reviews of CH01/CH02/CH05 + CH04, each
+diffing reading/lecture chunk text vs <code>clean-md-singles</code>, plus a deterministic
+number-bug scan). Every finding was hand-verified against source + biochemistry
+before applying -- this caught two subagent errors (CH05 "wrong-chapter lecture"
+was a hallucination; the lecture is correctly enzymes; and CH02 chunk 122
+ubiquinone +0.10 V is correctly positive, only FAD/NAD/H2 lost their minus signs).</p>
+<p><strong>Number-verbalization bug</strong> (pre-PR#39 residue never fixed on these renders):
+CH01 reading 45, CH02 reading 59, CH04 reading 32 + lecture 4 artifacts. CH03 and
+CH05 were already clean. Deterministic digit-word -> numeral, no spoken flag (it
+restores the printed source).</p>
+<p><strong>Swanki corrections</strong> -- new convention: when the audio OVERRIDES a real
+textbook/OCR error (a divergence from the printed book), the corrected chunk
+speaks an inline <code>[pause] Swanki correction: &#x3C;source says X> ... &#x3C;right is Y, because ...> [pause]</code> note so the listener knows the audio deliberately differs
+and why. Mechanical restorations (number bug, the CH03 splice removals, OCR
+garble -> readable) get NO note. 14 spoken corrections shipped:
+CH03(4): saturated->unsaturated fatty acids (55); elaidic octadecanoic->octadecenoic
+(60); monoterpene C10H15->C10H16 (79); rRNA aminotransferase->peptidyl transferase
+(190). CH02(6): glucose reactant 6 CO2->6 O2 (89); free-energy sign (90);
+reduction-potential minus signs (122); pH 13->1, was pOH (54); Nernst +0.32->-0.32 V
+(126); dG K+ not Cl-, +8->-8 (157). CH04(2): alpha-helix psi -47 deg (48); helix
+formers/breakers OCR row-split, Phe/Lys/Ile are formers (60). CH05(2): nucleophile
+electron-rich not deficient (35); RNase P vs ribosome peptidyl-transferase
+clarification (15). Silent overrides/restorations: CH03 Bucket A splices (35/37/143/
+272) + ATP double-emit (174) + Table 3-7 (151) + lineolic->linolenic (259/260) +
+lecture Phe (38, paraphrase track so no note); CH01 "17 half-page" OCR (6) + dup
+chapter-ref (137); CH02 garbled "pH is" (40) + OCR noise tail (51) + 25C/sqrt (38);
+CH04 Try->Tyr (150).</p>
+<p>Applied via <code>scratchpad/apply_edits.py</code> (explicit replacements THEN numfix digit-swap
+per chunk, verbatim re-TTS, one restitch per track; archives to <code>_edits/</code>), one
+SLURM Fish job (987), 101 chunks across 7 tracks, all <code>numfix residue: 0</code>. Delivered
+Zotero -> stamped -> <code>targeted_refresh</code> per chapter; ALL Kuchel Prologue comments
+cleared whole-item (now the documented default for multi-chapter rewrites, see
+CLAUDE.md "Clear ABS Prologue comments after a multi-chapter book rewrite").</p>
+<p>Follow-up: make Swanki corrections a first-class source feature (annotation on the
+edit/critic path that emits the spoken format automatically) instead of hand-authored
+chunk text. See <a href="/Dendron-Template/notes/gvq4c4ctaxsukqoc4s6kq6d">21</a> (the report-only
+critic that now DETECTS these; corrections are the next layer).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

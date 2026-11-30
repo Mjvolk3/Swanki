@@ -1,0 +1,893 @@
+<h1 id="open-source-pipeline---mineru-ocr--gemma-4-llm"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-source-pipeline---mineru-ocr--gemma-4-llm"></a>Open-Source Pipeline - MinerU OCR + Gemma 4 LLM</h1>
+<p>Plan: Open-Source Pipeline -- MinerU OCR + Gemma 4 LLM</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Swanki currently depends on two closed-source cloud services:</p>
+<ol>
+<li><strong>Mathpix CLI</strong> (<code>mpx convert</code>) for PDF-to-markdown OCR -- called per-page in <code>pipeline.py:517</code> via <code>os.system()</code>.</li>
+<li><strong>OpenAI API</strong> (gpt-5.2) for all text generation (card gen, summaries, feedback, audio transcripts, image summarization) and vision (image processing) -- routed through <code>llm/agents.py:get_model_string()</code>.</li>
+</ol>
+<p>Fish Speech TTS is already open-source and self-hosted on gilahyper (4x RTX 6000 Ada, 46 GB each) via SLURM jobs 839--842.</p>
+<p><strong>Goal:</strong> Replace both cloud services with self-hosted open-source alternatives:</p>
+<ul>
+<li><strong>MinerU</strong> (opendatalab/MinerU) for PDF-to-markdown+images OCR</li>
+<li><strong>Gemma 4 31B Dense IT</strong> (Int4 quantized, ~16 GB) via <strong>vLLM</strong> for all text AND vision generation</li>
+</ul>
+<p><strong>Two GPU modes must be supported:</strong></p>
+<ol>
+<li><strong>Single-GPU sequential:</strong> MinerU batch -> Gemma vLLM server -> Fish Speech server. Only one service occupies the GPU at a time. Servers spin up and tear down between phases.</li>
+<li><strong>Multi-GPU parallel:</strong> Gemma on one GPU, Fish Speech on 1--3 GPUs, MinerU as batch on any available GPU. Servers coexist. Current behavior for Fish Speech already works this way.</li>
+</ol>
+<p><strong>Test paper:</strong> <code>/scratch/projects/torchcell-scratch/Swanki_Data/luoWhenCausalInference2020</code></p>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<h3 id="architecture-decision-phase-based-gpu-orchestration"><a aria-hidden="true" class="anchor-heading icon-link" href="#architecture-decision-phase-based-gpu-orchestration"></a>Architecture Decision: Phase-Based GPU Orchestration</h3>
+<p>The pipeline stages naturally partition into three GPU phases:</p>
+<pre><code>Phase 1 -- OCR (MinerU, batch, no server)
+  PDF -> markdown + extracted images
+  GPU loaded/unloaded by MinerU internally
+
+Phase 2 -- LLM (Gemma 4 vLLM server)
+  Image summarization (vision)
+  Document summary generation
+  Card generation + self-refinement
+  Card feedback
+  Audio transcript generation (all four types) -> saved to sidecar files
+  Slide generation
+
+Phase 3 -- TTS (Fish Speech server)
+  TTS from saved transcript sidecars (cards, summary, reading, lecture)
+</code></pre>
+<p>In multi-GPU mode, phases 2 and 3 overlap (Gemma and Fish Speech run on separate GPUs). In single-GPU mode, they are strictly sequential.</p>
+<h3 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h3>
+<ol>
+<li>
+<p><strong>MinerU processes whole PDFs, not per-page.</strong> The current pipeline splits PDFs into pages first, then OCRs each page. MinerU takes the whole PDF and outputs a single markdown file + extracted images. We split MinerU's output back into per-page files using page boundary markers, preserving compatibility with the downstream segmenter and per-page card generation.</p>
+</li>
+<li>
+<p><strong>pydantic-ai base_url for vLLM.</strong> The <code>get_model_string()</code> function currently returns a <code>"provider:model"</code> string. For vLLM, we need to return a <code>pydantic_ai.models.openai.OpenAIModel</code> object with a custom <code>base_url</code>. pydantic-ai's <code>.run_sync(model=...)</code> accepts both strings and model objects, so this is backward-compatible.</p>
+</li>
+<li>
+<p><strong>Audio sidecar pattern.</strong> The audio modules already save transcripts to disk (card.py saves to <code>complementary_transcripts/</code>, reading/summary/lecture save to their own transcript dirs). We add a <code>tts_enabled: bool</code> parameter to each audio generator. When False, they do all LLM work and save transcripts but skip TTS calls. A new <code>tts_from_transcripts()</code> function reads saved transcripts and runs TTS. This keeps the refactoring minimal and makes transcript regeneration independent of TTS.</p>
+</li>
+<li>
+<p><strong>Generalized server pool.</strong> Extract the Fish Speech health-check + round-robin pattern from <code>_common.py</code> into a reusable <code>ServerPool</code> class. Both Fish Speech and vLLM use it.</p>
+</li>
+<li>
+<p><strong>Slide generator port.</strong> The only file using <code>instructor.patch(OpenAI())</code> is <code>slide_generator.py</code>. Port it to pydantic-ai with the <code>Presentation</code> response model, eliminating the instructor dependency for this path.</p>
+</li>
+</ol>
+<h2 id="file-specifications"><a aria-hidden="true" class="anchor-heading icon-link" href="#file-specifications"></a>File Specifications</h2>
+<h3 id="swankiocr__init__py-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiocr__init__py-new"></a><code>swanki/ocr/__init__.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> OCR package init, re-exports MinerU converter.</p>
+<p><strong>Skeleton:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token triple-quoted-string string">"""
+swanki/ocr/__init__.py
+[[swanki.ocr]]
+https://github.com/Mjvolk3/Swanki/tree/main/swanki/ocr/__init__.py
+
+OCR processing package for PDF-to-markdown conversion.
+"""</span>
+
+<span class="token keyword">from</span> <span class="token punctuation">.</span>mineru <span class="token keyword">import</span> MinerUConverter
+
+__all__ <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string">"MinerUConverter"</span><span class="token punctuation">]</span>
+</code></pre>
+<h3 id="swankiocrminerupy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiocrminerupy-new"></a><code>swanki/ocr/mineru.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Wraps MinerU (<code>magic-pdf</code>) for whole-PDF OCR, splits output into per-page markdown files matching the existing <code>md-singles/page-N.md</code> structure.</p>
+<p><strong>Depends on:</strong> <code>magic_pdf</code> (MinerU Python API), <code>pathlib</code>, <code>re</code>, <code>logging</code></p>
+<p><strong>Types:</strong></p>
+<ul>
+<li>No Pydantic models needed -- returns <code>list[Path]</code> like existing <code>convert_to_markdown()</code></li>
+</ul>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>MinerUConverter.__init__(self, output_base: Path, device: str = "cuda:0")</code> -- stores output paths</li>
+<li><code>MinerUConverter.convert_pdf(self, pdf_path: Path) -> list[Path]</code> -- runs MinerU on the whole PDF, splits output into <code>md-singles/page-N.md</code> files, copies extracted images to appropriate location
+<ul>
+<li>Calls MinerU via <code>magic_pdf</code> Python API (not CLI) for better error handling</li>
+<li>MinerU output includes page boundary markers (<code>\n---\n</code> between pages or page-header comments)</li>
+<li>Splits the single markdown into per-page files using <code>_split_by_pages()</code></li>
+<li>Copies extracted images to <code>md-singles/</code> so relative paths resolve</li>
+<li>Returns sorted list of page markdown paths</li>
+</ul>
+</li>
+<li><code>MinerUConverter._split_by_pages(self, markdown: str, images_dir: Path) -> list[str]</code> -- splits MinerU markdown at page boundaries
+<ul>
+<li>MinerU inserts <code>&#x3C;!-- Page N --></code> or horizontal rules between pages</li>
+<li>Falls back to splitting at <code>##</code> headers if no page markers found</li>
+<li>Rewrites image paths from MinerU's <code>images/</code> dir to the correct relative path</li>
+</ul>
+</li>
+<li><code>MinerUConverter._rewrite_image_paths(self, content: str, source_images_dir: Path, target_dir: Path) -> str</code> -- copies images and updates markdown image references to local paths</li>
+</ul>
+<p><strong>Skeleton:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">MinerUConverter</span><span class="token punctuation">:</span>
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> output_base<span class="token punctuation">:</span> Path<span class="token punctuation">,</span> device<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> <span class="token string">"cuda:0"</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>output_base <span class="token operator">=</span> output_base
+        self<span class="token punctuation">.</span>md_singles_dir <span class="token operator">=</span> output_base <span class="token operator">/</span> <span class="token string">"md-singles"</span>
+        self<span class="token punctuation">.</span>device <span class="token operator">=</span> device
+
+    <span class="token keyword">def</span> <span class="token function">convert_pdf</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> pdf_path<span class="token punctuation">:</span> Path<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">list</span><span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token keyword">from</span> magic_pdf<span class="token punctuation">.</span>data<span class="token punctuation">.</span>data_reader_writer <span class="token keyword">import</span> FileBasedDataWriter<span class="token punctuation">,</span> FileBasedDataReader
+        <span class="token keyword">from</span> magic_pdf<span class="token punctuation">.</span>pipe<span class="token punctuation">.</span>UNIPipe <span class="token keyword">import</span> UNIPipe
+
+        self<span class="token punctuation">.</span>md_singles_dir<span class="token punctuation">.</span>mkdir<span class="token punctuation">(</span>parents<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> exist_ok<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+        <span class="token comment"># ... run MinerU, split output, return page paths</span>
+</code></pre>
+<h3 id="swankiinfra__init__py-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiinfra__init__py-new"></a><code>swanki/infra/__init__.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Infrastructure package for server lifecycle and GPU orchestration.</p>
+<pre class="language-python"><code class="language-python"><span class="token triple-quoted-string string">"""
+swanki/infra/__init__.py
+[[swanki.infra]]
+https://github.com/Mjvolk3/Swanki/tree/main/swanki/infra/__init__.py
+
+Server lifecycle management and GPU orchestration.
+"""</span>
+
+<span class="token keyword">from</span> <span class="token punctuation">.</span>gpu_orchestrator <span class="token keyword">import</span> GpuOrchestrator
+<span class="token keyword">from</span> <span class="token punctuation">.</span>server_pool <span class="token keyword">import</span> ServerPool
+
+__all__ <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string">"GpuOrchestrator"</span><span class="token punctuation">,</span> <span class="token string">"ServerPool"</span><span class="token punctuation">]</span>
+</code></pre>
+<h3 id="swankiinfraserver_poolpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiinfraserver_poolpy-new"></a><code>swanki/infra/server_pool.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Generalized health-check + round-robin server pool. Replaces the Fish Speech-specific code in <code>_common.py:264-322</code>.</p>
+<p><strong>Depends on:</strong> <code>httpx</code>, <code>threading</code>, <code>logging</code></p>
+<p><strong>Types:</strong></p>
+<ul>
+<li><code>ServerPool</code> -- thread-safe server discovery and round-robin selection</li>
+</ul>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>ServerPool.__init__(self, name: str, ports: list[int], health_path: str, base_host: str = "http://localhost")</code> -- configure pool</li>
+<li><code>ServerPool.discover(self, force: bool = False) -> list[str]</code> -- health-check all ports, cache healthy list, re-discover when cached list is smaller than port list</li>
+<li><code>ServerPool.pick(self) -> str</code> -- round-robin across healthy servers (thread-safe)</li>
+<li><code>ServerPool.count(self) -> int</code> -- number of healthy servers</li>
+<li><code>ServerPool.reset(self) -> None</code> -- clear cached discovery state</li>
+</ul>
+<p><strong>Skeleton:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">ServerPool</span><span class="token punctuation">:</span>
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>
+        self<span class="token punctuation">,</span>
+        name<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span>
+        ports<span class="token punctuation">:</span> <span class="token builtin">list</span><span class="token punctuation">[</span><span class="token builtin">int</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+        health_path<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span>
+        base_host<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> <span class="token string">"http://localhost"</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>_name <span class="token operator">=</span> name
+        self<span class="token punctuation">.</span>_ports <span class="token operator">=</span> ports
+        self<span class="token punctuation">.</span>_health_path <span class="token operator">=</span> health_path
+        self<span class="token punctuation">.</span>_base_host <span class="token operator">=</span> base_host
+        self<span class="token punctuation">.</span>_lock <span class="token operator">=</span> threading<span class="token punctuation">.</span>Lock<span class="token punctuation">(</span><span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>_index <span class="token operator">=</span> <span class="token number">0</span>
+        self<span class="token punctuation">.</span>_healthy<span class="token punctuation">:</span> <span class="token builtin">list</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span> <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        self<span class="token punctuation">.</span>_discovered <span class="token operator">=</span> <span class="token boolean">False</span>
+
+    <span class="token keyword">def</span> <span class="token function">discover</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> force<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> <span class="token boolean">False</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">list</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">:</span>
+        <span class="token keyword">if</span> self<span class="token punctuation">.</span>_discovered <span class="token keyword">and</span> <span class="token keyword">not</span> force <span class="token keyword">and</span> <span class="token builtin">len</span><span class="token punctuation">(</span>self<span class="token punctuation">.</span>_healthy<span class="token punctuation">)</span> <span class="token operator">>=</span> <span class="token builtin">len</span><span class="token punctuation">(</span>self<span class="token punctuation">.</span>_ports<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            <span class="token keyword">return</span> self<span class="token punctuation">.</span>_healthy
+        healthy <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        <span class="token keyword">for</span> port <span class="token keyword">in</span> self<span class="token punctuation">.</span>_ports<span class="token punctuation">:</span>
+            url <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>_base_host<span class="token punctuation">}</span></span><span class="token string">:</span><span class="token interpolation"><span class="token punctuation">{</span>port<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+            <span class="token keyword">try</span><span class="token punctuation">:</span>
+                r <span class="token operator">=</span> httpx<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>url<span class="token punctuation">}</span></span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>_health_path<span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">,</span> timeout<span class="token operator">=</span><span class="token number">10.0</span><span class="token punctuation">)</span>
+                <span class="token keyword">if</span> r<span class="token punctuation">.</span>status_code <span class="token operator">==</span> <span class="token number">200</span><span class="token punctuation">:</span>
+                    healthy<span class="token punctuation">.</span>append<span class="token punctuation">(</span>url<span class="token punctuation">)</span>
+            <span class="token keyword">except</span> httpx<span class="token punctuation">.</span>HTTPError<span class="token punctuation">:</span>
+                <span class="token keyword">continue</span>
+        <span class="token keyword">if</span> <span class="token keyword">not</span> healthy<span class="token punctuation">:</span>
+            healthy <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>_base_host<span class="token punctuation">}</span></span><span class="token string">:</span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>_ports<span class="token punctuation">[</span><span class="token number">0</span><span class="token punctuation">]</span><span class="token punctuation">}</span></span><span class="token string">"</span></span><span class="token punctuation">]</span>
+        self<span class="token punctuation">.</span>_healthy <span class="token operator">=</span> healthy
+        self<span class="token punctuation">.</span>_discovered <span class="token operator">=</span> <span class="token boolean">True</span>
+        <span class="token keyword">return</span> healthy
+
+    <span class="token keyword">def</span> <span class="token function">pick</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+        servers <span class="token operator">=</span> self<span class="token punctuation">.</span>discover<span class="token punctuation">(</span><span class="token punctuation">)</span>
+        <span class="token keyword">with</span> self<span class="token punctuation">.</span>_lock<span class="token punctuation">:</span>
+            server <span class="token operator">=</span> servers<span class="token punctuation">[</span>self<span class="token punctuation">.</span>_index <span class="token operator">%</span> <span class="token builtin">len</span><span class="token punctuation">(</span>servers<span class="token punctuation">)</span><span class="token punctuation">]</span>
+            self<span class="token punctuation">.</span>_index <span class="token operator">+=</span> <span class="token number">1</span>
+        <span class="token keyword">return</span> server
+
+    <span class="token keyword">def</span> <span class="token function">count</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">int</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> <span class="token builtin">len</span><span class="token punctuation">(</span>self<span class="token punctuation">.</span>discover<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+
+    <span class="token keyword">def</span> <span class="token function">reset</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>_healthy <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token punctuation">]</span>
+        self<span class="token punctuation">.</span>_discovered <span class="token operator">=</span> <span class="token boolean">False</span>
+        self<span class="token punctuation">.</span>_index <span class="token operator">=</span> <span class="token number">0</span>
+</code></pre>
+<h3 id="swankiinfravllm_serverpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiinfravllm_serverpy-new"></a><code>swanki/infra/vllm_server.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Manage vLLM server process lifecycle (start, health-check, stop). Used by <code>GpuOrchestrator</code> in single-GPU mode.</p>
+<p><strong>Depends on:</strong> <code>subprocess</code>, <code>httpx</code>, <code>time</code>, <code>logging</code>, <code>signal</code></p>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>VllmServer.__init__(self, model_name: str, port: int = 8090, device: str = "cuda:0", quantization: str = "awq", max_model_len: int = 32768)</code> -- configure vLLM launch params</li>
+<li><code>VllmServer.start(self) -> None</code> -- launch vLLM as subprocess, poll <code>/health</code> until ready (timeout 120s)
+<ul>
+<li>Command: <code>python -m vllm.entrypoints.openai.api_server --model {model_name} --port {port} --device {device} --quantization {quantization} --max-model-len {max_model_len} --trust-remote-code</code></li>
+<li>Sets <code>CUDA_VISIBLE_DEVICES</code> based on device</li>
+</ul>
+</li>
+<li><code>VllmServer.stop(self) -> None</code> -- SIGTERM the subprocess, wait for exit, clear GPU memory</li>
+<li><code>VllmServer.is_healthy(self) -> bool</code> -- check <code>/health</code> endpoint</li>
+<li><code>VllmServer.__enter__</code> / <code>__exit__</code> -- context manager for automatic cleanup</li>
+<li><code>VllmServer.base_url</code> property -- returns <code>http://localhost:{port}/v1</code></li>
+</ul>
+<p><strong>Skeleton:</strong></p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">class</span> <span class="token class-name">VllmServer</span><span class="token punctuation">:</span>
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>
+        self<span class="token punctuation">,</span>
+        model_name<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span>
+        port<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">8090</span><span class="token punctuation">,</span>
+        device<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> <span class="token string">"cuda:0"</span><span class="token punctuation">,</span>
+        quantization<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> <span class="token string">"awq"</span><span class="token punctuation">,</span>
+        max_model_len<span class="token punctuation">:</span> <span class="token builtin">int</span> <span class="token operator">=</span> <span class="token number">32768</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>model_name <span class="token operator">=</span> model_name
+        self<span class="token punctuation">.</span>port <span class="token operator">=</span> port
+        self<span class="token punctuation">.</span>device <span class="token operator">=</span> device
+        self<span class="token punctuation">.</span>quantization <span class="token operator">=</span> quantization
+        self<span class="token punctuation">.</span>max_model_len <span class="token operator">=</span> max_model_len
+        self<span class="token punctuation">.</span>_process<span class="token punctuation">:</span> subprocess<span class="token punctuation">.</span>Popen <span class="token operator">|</span> <span class="token boolean">None</span> <span class="token operator">=</span> <span class="token boolean">None</span>
+
+    <span class="token decorator annotation punctuation">@property</span>
+    <span class="token keyword">def</span> <span class="token function">base_url</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span><span class="token punctuation">:</span>
+        <span class="token keyword">return</span> <span class="token string-interpolation"><span class="token string">f"http://localhost:</span><span class="token interpolation"><span class="token punctuation">{</span>self<span class="token punctuation">.</span>port<span class="token punctuation">}</span></span><span class="token string">/v1"</span></span>
+
+    <span class="token keyword">def</span> <span class="token function">start</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        gpu_id <span class="token operator">=</span> self<span class="token punctuation">.</span>device<span class="token punctuation">.</span>split<span class="token punctuation">(</span><span class="token string">":"</span><span class="token punctuation">)</span><span class="token punctuation">[</span><span class="token operator">-</span><span class="token number">1</span><span class="token punctuation">]</span> <span class="token keyword">if</span> <span class="token string">":"</span> <span class="token keyword">in</span> self<span class="token punctuation">.</span>device <span class="token keyword">else</span> <span class="token string">"0"</span>
+        env <span class="token operator">=</span> <span class="token punctuation">{</span><span class="token operator">**</span>os<span class="token punctuation">.</span>environ<span class="token punctuation">,</span> <span class="token string">"CUDA_VISIBLE_DEVICES"</span><span class="token punctuation">:</span> gpu_id<span class="token punctuation">}</span>
+        cmd <span class="token operator">=</span> <span class="token punctuation">[</span>
+            <span class="token string">"python"</span><span class="token punctuation">,</span> <span class="token string">"-m"</span><span class="token punctuation">,</span> <span class="token string">"vllm.entrypoints.openai.api_server"</span><span class="token punctuation">,</span>
+            <span class="token string">"--model"</span><span class="token punctuation">,</span> self<span class="token punctuation">.</span>model_name<span class="token punctuation">,</span>
+            <span class="token string">"--port"</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">(</span>self<span class="token punctuation">.</span>port<span class="token punctuation">)</span><span class="token punctuation">,</span>
+            <span class="token string">"--quantization"</span><span class="token punctuation">,</span> self<span class="token punctuation">.</span>quantization<span class="token punctuation">,</span>
+            <span class="token string">"--max-model-len"</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">(</span>self<span class="token punctuation">.</span>max_model_len<span class="token punctuation">)</span><span class="token punctuation">,</span>
+            <span class="token string">"--trust-remote-code"</span><span class="token punctuation">,</span>
+        <span class="token punctuation">]</span>
+        self<span class="token punctuation">.</span>_process <span class="token operator">=</span> subprocess<span class="token punctuation">.</span>Popen<span class="token punctuation">(</span>cmd<span class="token punctuation">,</span> env<span class="token operator">=</span>env<span class="token punctuation">)</span>
+        self<span class="token punctuation">.</span>_wait_healthy<span class="token punctuation">(</span>timeout<span class="token operator">=</span><span class="token number">120</span><span class="token punctuation">)</span>
+
+    <span class="token keyword">def</span> <span class="token function">stop</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        <span class="token keyword">if</span> self<span class="token punctuation">.</span>_process<span class="token punctuation">:</span>
+            self<span class="token punctuation">.</span>_process<span class="token punctuation">.</span>terminate<span class="token punctuation">(</span><span class="token punctuation">)</span>
+            self<span class="token punctuation">.</span>_process<span class="token punctuation">.</span>wait<span class="token punctuation">(</span>timeout<span class="token operator">=</span><span class="token number">30</span><span class="token punctuation">)</span>
+            self<span class="token punctuation">.</span>_process <span class="token operator">=</span> <span class="token boolean">None</span>
+
+    <span class="token keyword">def</span> <span class="token function">__enter__</span><span class="token punctuation">(</span>self<span class="token punctuation">)</span><span class="token punctuation">:</span> self<span class="token punctuation">.</span>start<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">;</span> <span class="token keyword">return</span> self
+    <span class="token keyword">def</span> <span class="token function">__exit__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> <span class="token operator">*</span>_<span class="token punctuation">)</span><span class="token punctuation">:</span> self<span class="token punctuation">.</span>stop<span class="token punctuation">(</span><span class="token punctuation">)</span>
+</code></pre>
+<h3 id="swankiinfragpu_orchestratorpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiinfragpu_orchestratorpy-new"></a><code>swanki/infra/gpu_orchestrator.py</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Orchestrate GPU-phase transitions for single-GPU mode. In multi-GPU mode, acts as a no-op passthrough.</p>
+<p><strong>Depends on:</strong> <code>VllmServer</code>, <code>subprocess</code>, <code>logging</code></p>
+<p><strong>Types:</strong></p>
+<ul>
+<li><code>GpuOrchestrator</code> -- manages phase transitions</li>
+</ul>
+<p><strong>Functions:</strong></p>
+<ul>
+<li><code>GpuOrchestrator.__init__(self, mode: str, gpu_device: str = "cuda:0", gemma_config: dict, fish_config: dict)</code> -- mode is "single-gpu" or "multi-gpu"</li>
+<li><code>GpuOrchestrator.ocr_phase(self) -> ContextManager</code> -- in single-gpu: ensures GPU is free. In multi-gpu: no-op</li>
+<li><code>GpuOrchestrator.llm_phase(self) -> ContextManager</code> -- in single-gpu: starts vLLM, yields, stops vLLM. In multi-gpu: no-op (assumes server already running)</li>
+<li><code>GpuOrchestrator.tts_phase(self) -> ContextManager</code> -- in single-gpu: starts Fish Speech, yields, stops Fish Speech. In multi-gpu: no-op</li>
+<li><code>GpuOrchestrator.vllm_base_url</code> property -- returns vLLM base URL for pydantic-ai</li>
+<li><code>GpuOrchestrator.fish_speech_url</code> property -- returns Fish Speech server URL</li>
+</ul>
+<h3 id="swankiconfmodelsgemma4yaml-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiconfmodelsgemma4yaml-new"></a><code>swanki/conf/models/gemma4.yaml</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Hydra config for Gemma 4 via vLLM + Fish Speech TTS.</p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">models</span><span class="token punctuation">:</span>
+  <span class="token key atrule">llm</span><span class="token punctuation">:</span>
+    <span class="token key atrule">provider</span><span class="token punctuation">:</span> openai
+    <span class="token key atrule">model</span><span class="token punctuation">:</span> gemma<span class="token punctuation">-</span>4<span class="token punctuation">-</span>31b<span class="token punctuation">-</span>it
+    <span class="token key atrule">base_url</span><span class="token punctuation">:</span> http<span class="token punctuation">:</span>//localhost<span class="token punctuation">:</span>8090/v1
+    <span class="token key atrule">temperature</span><span class="token punctuation">:</span> <span class="token number">0.7</span>
+    <span class="token key atrule">max_retries</span><span class="token punctuation">:</span> <span class="token number">3</span>
+  <span class="token key atrule">tts</span><span class="token punctuation">:</span>
+    <span class="token key atrule">provider</span><span class="token punctuation">:</span> fish_speech
+    <span class="token key atrule">server_url</span><span class="token punctuation">:</span> http<span class="token punctuation">:</span>//localhost<span class="token punctuation">:</span><span class="token number">8080</span>
+    <span class="token key atrule">reference_id</span><span class="token punctuation">:</span> british<span class="token punctuation">-</span>prof
+    <span class="token key atrule">reference_audio_path</span><span class="token punctuation">:</span> <span class="token string">""</span>
+    <span class="token key atrule">reference_text</span><span class="token punctuation">:</span> <span class="token string">""</span>
+    <span class="token key atrule">temperature</span><span class="token punctuation">:</span> <span class="token number">0.8</span>
+    <span class="token key atrule">format</span><span class="token punctuation">:</span> mp3
+  <span class="token key atrule">gpu</span><span class="token punctuation">:</span>
+    <span class="token key atrule">mode</span><span class="token punctuation">:</span> single<span class="token punctuation">-</span>gpu
+    <span class="token key atrule">device</span><span class="token punctuation">:</span> <span class="token string">"cuda:0"</span>
+    <span class="token key atrule">gemma_model</span><span class="token punctuation">:</span> nvidia/Gemma<span class="token punctuation">-</span>4<span class="token punctuation">-</span>31B<span class="token punctuation">-</span>IT<span class="token punctuation">-</span>NVFP4
+    <span class="token key atrule">gemma_quantization</span><span class="token punctuation">:</span> fp8
+    <span class="token key atrule">gemma_port</span><span class="token punctuation">:</span> <span class="token number">8090</span>
+    <span class="token key atrule">gemma_max_model_len</span><span class="token punctuation">:</span> <span class="token number">32768</span>
+    <span class="token key atrule">fish_speech_port</span><span class="token punctuation">:</span> <span class="token number">8080</span>
+</code></pre>
+<h3 id="swankillmagentspy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankillmagentspy-modify"></a><code>swanki/llm/agents.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> <code>get_model_string()</code> at line 40 returns <code>"provider:model"</code> string. No base_url support.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li>Import <code>pydantic_ai.models.openai.OpenAIModel</code> at top</li>
+<li>Modify <code>get_model_string()</code> to accept and use <code>base_url</code>:</li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">get_model_string</span><span class="token punctuation">(</span>config<span class="token punctuation">:</span> <span class="token builtin">dict</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">str</span> <span class="token operator">|</span> OpenAIModel<span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Build a pydantic-ai model string or object from Hydra config.
+
+    Args:
+        config: Dict with optional 'provider', 'model', and 'base_url' keys.
+
+    Returns:
+        Model string like ``"openai:gpt-4"`` or an ``OpenAIModel`` for custom endpoints.
+    """</span>
+    provider <span class="token operator">=</span> config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"provider"</span><span class="token punctuation">,</span> <span class="token string">"openai"</span><span class="token punctuation">)</span>
+    model <span class="token operator">=</span> config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"model"</span><span class="token punctuation">,</span> <span class="token string">"gpt-4"</span><span class="token punctuation">)</span>
+    base_url <span class="token operator">=</span> config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"base_url"</span><span class="token punctuation">)</span>
+
+    <span class="token keyword">if</span> base_url<span class="token punctuation">:</span>
+        <span class="token keyword">from</span> pydantic_ai<span class="token punctuation">.</span>models<span class="token punctuation">.</span>openai <span class="token keyword">import</span> OpenAIModel
+        <span class="token keyword">return</span> OpenAIModel<span class="token punctuation">(</span>model<span class="token punctuation">,</span> base_url<span class="token operator">=</span>base_url<span class="token punctuation">)</span>
+
+    <span class="token keyword">return</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>provider<span class="token punctuation">}</span></span><span class="token string">:</span><span class="token interpolation"><span class="token punctuation">{</span>model<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+</code></pre>
+<p>This is backward-compatible: existing configs without <code>base_url</code> get the current string behavior. Gemma4 config with <code>base_url</code> gets an <code>OpenAIModel</code> object.</p>
+<ol start="3">
+<li>Update the <code>__init__.py</code> re-export if needed (the return type changes to <code>str | OpenAIModel</code> but callers just pass it to <code>.run_sync(model=...)</code> which accepts both).</li>
+</ol>
+<h3 id="swankiaudio_commonpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudio_commonpy-modify"></a><code>swanki/audio/_common.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Fish Speech server pool hardcoded at lines 264-322. TTS functions have no skip mechanism.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li><strong>Replace hardcoded Fish Speech pool with <code>ServerPool</code></strong> (lines 264-322): Remove <code>_FISH_SPEECH_PORTS</code>, <code>_server_lock</code>, <code>_server_index</code>, <code>_healthy_servers</code>, <code>_servers_discovered</code>, <code>_discover_fish_speech_servers()</code>, <code>_pick_fish_speech_server()</code>. Replace with:</li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>infra<span class="token punctuation">.</span>server_pool <span class="token keyword">import</span> ServerPool
+
+_fish_pool<span class="token punctuation">:</span> ServerPool <span class="token operator">|</span> <span class="token boolean">None</span> <span class="token operator">=</span> <span class="token boolean">None</span>
+
+<span class="token keyword">def</span> <span class="token function">get_fish_speech_pool</span><span class="token punctuation">(</span>base_url<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> <span class="token string">"http://localhost:8080"</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> ServerPool<span class="token punctuation">:</span>
+    <span class="token keyword">global</span> _fish_pool
+    <span class="token keyword">if</span> _fish_pool <span class="token keyword">is</span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        <span class="token keyword">from</span> urllib<span class="token punctuation">.</span>parse <span class="token keyword">import</span> urlparse
+        parsed <span class="token operator">=</span> urlparse<span class="token punctuation">(</span>base_url<span class="token punctuation">)</span>
+        host <span class="token operator">=</span> <span class="token string-interpolation"><span class="token string">f"</span><span class="token interpolation"><span class="token punctuation">{</span>parsed<span class="token punctuation">.</span>scheme<span class="token punctuation">}</span></span><span class="token string">://</span><span class="token interpolation"><span class="token punctuation">{</span>parsed<span class="token punctuation">.</span>hostname<span class="token punctuation">}</span></span><span class="token string">"</span></span>
+        _fish_pool <span class="token operator">=</span> ServerPool<span class="token punctuation">(</span>
+            name<span class="token operator">=</span><span class="token string">"fish_speech"</span><span class="token punctuation">,</span>
+            ports<span class="token operator">=</span><span class="token punctuation">[</span><span class="token number">8080</span><span class="token punctuation">,</span> <span class="token number">8081</span><span class="token punctuation">,</span> <span class="token number">8082</span><span class="token punctuation">,</span> <span class="token number">8083</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+            health_path<span class="token operator">=</span><span class="token string">"/v1/health"</span><span class="token punctuation">,</span>
+            base_host<span class="token operator">=</span>host<span class="token punctuation">,</span>
+        <span class="token punctuation">)</span>
+    <span class="token keyword">return</span> _fish_pool
+</code></pre>
+<ol start="2">
+<li>
+<p><strong>Update <code>_tts_fish_speech()</code></strong> (line 348): Use <code>get_fish_speech_pool(server_url).pick()</code> instead of <code>_pick_fish_speech_server(server_url)</code>.</p>
+</li>
+<li>
+<p><strong>Update <code>tts_chunks_parallel()</code></strong> (line 467): Use <code>get_fish_speech_pool(...).count()</code> instead of <code>len(_discover_fish_speech_servers(...))</code>.</p>
+</li>
+</ol>
+<h3 id="swankiaudiocardpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudiocardpy-modify"></a><code>swanki/audio/card.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> <code>generate_card_audio()</code> at line 324 interleaves LLM transcript generation with TTS per card.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li><strong>Add <code>tts_enabled</code> parameter to <code>generate_card_audio()</code>:</strong></li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">generate_card_audio</span><span class="token punctuation">(</span>
+    card<span class="token punctuation">:</span> PlainCard<span class="token punctuation">,</span>
+    <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+    tts_enabled<span class="token punctuation">:</span> <span class="token builtin">bool</span> <span class="token operator">=</span> <span class="token boolean">True</span><span class="token punctuation">,</span>
+    <span class="token operator">**</span>tts_kwargs<span class="token punctuation">:</span> <span class="token builtin">object</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">tuple</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">str</span> <span class="token operator">|</span> <span class="token boolean">None</span><span class="token punctuation">]</span><span class="token punctuation">:</span>
+</code></pre>
+<ol start="2">
+<li>
+<p><strong>When <code>tts_enabled=False</code>:</strong> generate transcripts, save to sidecar files (already done by <code>_save_card_transcripts()</code>), store on card objects, but skip all <code>text_to_speech()</code> calls and <code>combine_audio()</code> calls. Return filenames that would be generated (for later matching).</p>
+</li>
+<li>
+<p><strong>Add <code>synthesize_card_audio_from_transcript()</code> function:</strong></p>
+</li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">synthesize_card_audio_from_transcript</span><span class="token punctuation">(</span>
+    card<span class="token punctuation">:</span> PlainCard<span class="token punctuation">,</span>
+    card_index<span class="token punctuation">:</span> <span class="token builtin">int</span><span class="token punctuation">,</span>
+    audio_dir<span class="token punctuation">:</span> Path<span class="token punctuation">,</span>
+    elevenlabs_api_key<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span>
+    voice_id<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">|</span> <span class="token boolean">None</span> <span class="token operator">=</span> <span class="token boolean">None</span><span class="token punctuation">,</span>
+    citation_key<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">|</span> <span class="token boolean">None</span> <span class="token operator">=</span> <span class="token boolean">None</span><span class="token punctuation">,</span>
+    speed<span class="token punctuation">:</span> <span class="token builtin">float</span> <span class="token operator">=</span> <span class="token number">1.0</span><span class="token punctuation">,</span>
+    <span class="token operator">**</span>tts_kwargs<span class="token punctuation">:</span> <span class="token builtin">object</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">tuple</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">str</span> <span class="token operator">|</span> <span class="token boolean">None</span><span class="token punctuation">]</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Synthesize audio from pre-generated transcripts stored on the card."""</span>
+</code></pre>
+<p>This reads <code>card.audio_front_transcript</code> and <code>card.audio_back_transcript</code> (already set during transcript generation) and runs TTS only.</p>
+<h3 id="swankiaudioreadingpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudioreadingpy-modify"></a><code>swanki/audio/reading.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> <code>generate_reading_audio()</code> does LLM (LaTeX humanize + transcript gen) then TTS.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li>
+<p><strong>Add <code>tts_enabled: bool = True</code> parameter.</strong> When False: generate transcript, save to <code>full_read/{stem}_transcript.md</code>, but skip all <code>text_to_speech()</code> / <code>tts_chunks_parallel()</code> calls.</p>
+</li>
+<li>
+<p><strong>Add <code>synthesize_reading_audio_from_transcript()</code> function:</strong> Reads saved transcript file, runs TTS pipeline (chunking, parallel dispatch, assembly).</p>
+</li>
+</ol>
+<h3 id="swankiaudiosummarypy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudiosummarypy-modify"></a><code>swanki/audio/summary.py</code> (MODIFY)</h3>
+<p><strong>Changes:</strong> Same pattern as reading.py. Add <code>tts_enabled</code> param and <code>synthesize_summary_audio_from_transcript()</code>.</p>
+<h3 id="swankiaudiolecturepy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiaudiolecturepy-modify"></a><code>swanki/audio/lecture.py</code> (MODIFY)</h3>
+<p><strong>Changes:</strong> Same pattern. Add <code>tts_enabled</code> param and <code>synthesize_lecture_audio_from_transcript()</code>.</p>
+<h3 id="swankipipelinepipelinepy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankipipelinepipelinepy-modify"></a><code>swanki/pipeline/pipeline.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> 2827 lines. Orchestrates the full pipeline.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li><strong><code>convert_to_markdown()</code> (line 476):</strong> Replace Mathpix with MinerU.</li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">convert_to_markdown</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> pages<span class="token punctuation">:</span> <span class="token builtin">list</span><span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token builtin">list</span><span class="token punctuation">[</span>Path<span class="token punctuation">]</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Convert PDF to markdown using MinerU or Mathpix."""</span>
+    models_config <span class="token operator">=</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"models"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"models"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+    ocr_provider <span class="token operator">=</span> models_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"ocr"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"provider"</span><span class="token punctuation">,</span> <span class="token string">"mathpix"</span><span class="token punctuation">)</span>
+
+    <span class="token keyword">if</span> ocr_provider <span class="token operator">==</span> <span class="token string">"mineru"</span><span class="token punctuation">:</span>
+        <span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>ocr<span class="token punctuation">.</span>mineru <span class="token keyword">import</span> MinerUConverter
+        gpu_config <span class="token operator">=</span> models_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"gpu"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+        device <span class="token operator">=</span> gpu_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"device"</span><span class="token punctuation">,</span> <span class="token string">"cuda:0"</span><span class="token punctuation">)</span>
+        converter <span class="token operator">=</span> MinerUConverter<span class="token punctuation">(</span>self<span class="token punctuation">.</span>output_base<span class="token punctuation">,</span> device<span class="token operator">=</span>device<span class="token punctuation">)</span>
+        <span class="token comment"># MinerU takes the original PDF, not split pages</span>
+        <span class="token keyword">return</span> converter<span class="token punctuation">.</span>convert_pdf<span class="token punctuation">(</span>self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>pdf_path<span class="token punctuation">)</span>
+    <span class="token keyword">else</span><span class="token punctuation">:</span>
+        <span class="token comment"># Existing Mathpix path (unchanged)</span>
+        <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+</code></pre>
+<ol start="2">
+<li><strong><code>process_full()</code> (line 153):</strong> Add GPU orchestration.</li>
+</ol>
+<p>Before any GPU work, create the orchestrator:</p>
+<pre class="language-python"><code class="language-python">models_config <span class="token operator">=</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"models"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"models"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+gpu_config <span class="token operator">=</span> models_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"gpu"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+gpu_mode <span class="token operator">=</span> gpu_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"mode"</span><span class="token punctuation">,</span> <span class="token string">"multi-gpu"</span><span class="token punctuation">)</span>
+
+<span class="token keyword">if</span> gpu_mode <span class="token operator">==</span> <span class="token string">"single-gpu"</span><span class="token punctuation">:</span>
+    <span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>infra<span class="token punctuation">.</span>gpu_orchestrator <span class="token keyword">import</span> GpuOrchestrator
+    orchestrator <span class="token operator">=</span> GpuOrchestrator<span class="token punctuation">(</span>
+        mode<span class="token operator">=</span><span class="token string">"single-gpu"</span><span class="token punctuation">,</span>
+        gpu_device<span class="token operator">=</span>gpu_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"device"</span><span class="token punctuation">,</span> <span class="token string">"cuda:0"</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+        gemma_config<span class="token operator">=</span>gpu_config<span class="token punctuation">,</span>
+        fish_config<span class="token operator">=</span>models_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"tts"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+<span class="token keyword">else</span><span class="token punctuation">:</span>
+    orchestrator <span class="token operator">=</span> <span class="token boolean">None</span>
+</code></pre>
+<p>Phase 1 -- OCR: Run MinerU (if single-gpu, OCR loads/unloads its own models):</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">if</span> orchestrator<span class="token punctuation">:</span>
+    <span class="token keyword">with</span> orchestrator<span class="token punctuation">.</span>ocr_phase<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        markdown_files <span class="token operator">=</span> self<span class="token punctuation">.</span>convert_to_markdown<span class="token punctuation">(</span>pages<span class="token punctuation">)</span>
+<span class="token keyword">else</span><span class="token punctuation">:</span>
+    markdown_files <span class="token operator">=</span> self<span class="token punctuation">.</span>convert_to_markdown<span class="token punctuation">(</span>pages<span class="token punctuation">)</span>
+</code></pre>
+<p>Phase 2 -- LLM: Start vLLM if single-gpu, run all LLM-dependent stages:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">if</span> orchestrator<span class="token punctuation">:</span>
+    <span class="token keyword">with</span> orchestrator<span class="token punctuation">.</span>llm_phase<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        cleaned_files <span class="token operator">=</span> self<span class="token punctuation">.</span>clean_markdown<span class="token punctuation">(</span>markdown_files<span class="token punctuation">)</span>
+        image_summaries <span class="token operator">=</span> self<span class="token punctuation">.</span>process_images<span class="token punctuation">(</span>cleaned_files<span class="token punctuation">)</span>
+        doc_summary <span class="token operator">=</span> self<span class="token punctuation">.</span>generate_document_summary<span class="token punctuation">(</span>cleaned_files<span class="token punctuation">,</span> image_summaries<span class="token punctuation">)</span>
+        <span class="token comment"># ... card gen, refinement, feedback ...</span>
+        <span class="token comment"># Audio transcripts (tts_enabled=False)</span>
+        self<span class="token punctuation">.</span>generate_audio<span class="token punctuation">(</span>cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">,</span> outputs<span class="token punctuation">,</span> cleaned_files<span class="token punctuation">,</span> image_summaries<span class="token punctuation">,</span> tts_enabled<span class="token operator">=</span><span class="token boolean">False</span><span class="token punctuation">)</span>
+<span class="token keyword">else</span><span class="token punctuation">:</span>
+    <span class="token comment"># Existing flow unchanged</span>
+    <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+</code></pre>
+<p>Phase 3 -- TTS: Start Fish Speech if single-gpu, run TTS from transcripts:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">if</span> orchestrator<span class="token punctuation">:</span>
+    <span class="token keyword">with</span> orchestrator<span class="token punctuation">.</span>tts_phase<span class="token punctuation">(</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>synthesize_audio_from_transcripts<span class="token punctuation">(</span>cards<span class="token punctuation">,</span> doc_summary<span class="token punctuation">,</span> outputs<span class="token punctuation">)</span>
+</code></pre>
+<ol start="3">
+<li>
+<p><strong><code>generate_audio()</code> (line 1828):</strong> Add <code>tts_enabled: bool = True</code> parameter. Pass it through to each audio generator.</p>
+</li>
+<li>
+<p><strong>New method <code>synthesize_audio_from_transcripts()</code>:</strong> Calls the <code>synthesize_*_from_transcript()</code> functions for each audio type that was configured.</p>
+</li>
+</ol>
+<h3 id="swankipresentationslide_generatorpy-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankipresentationslide_generatorpy-modify"></a><code>swanki/presentation/slide_generator.py</code> (MODIFY)</h3>
+<p><strong>Current state:</strong> Uses <code>instructor.patch(OpenAI())</code> at line 65.</p>
+<p><strong>Changes:</strong></p>
+<ol>
+<li>Replace instructor with pydantic-ai:</li>
+</ol>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> pydantic_ai <span class="token keyword">import</span> Agent
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>presentation<span class="token punctuation">.</span>models <span class="token keyword">import</span> Presentation<span class="token punctuation">,</span> PresentationSpec
+
+_slide_agent<span class="token punctuation">:</span> Agent<span class="token punctuation">[</span><span class="token boolean">None</span><span class="token punctuation">,</span> Presentation<span class="token punctuation">]</span> <span class="token operator">=</span> Agent<span class="token punctuation">(</span>
+    output_type<span class="token operator">=</span>Presentation<span class="token punctuation">,</span> retries<span class="token operator">=</span><span class="token number">3</span>
+<span class="token punctuation">)</span>
+
+<span class="token keyword">class</span> <span class="token class-name">SlideGenerator</span><span class="token punctuation">:</span>
+    <span class="token keyword">def</span> <span class="token function">__init__</span><span class="token punctuation">(</span>self<span class="token punctuation">,</span> model<span class="token punctuation">:</span> <span class="token builtin">str</span> <span class="token operator">=</span> <span class="token string">"openai:gpt-4o"</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+        self<span class="token punctuation">.</span>model <span class="token operator">=</span> model
+
+    <span class="token keyword">def</span> <span class="token function">generate</span><span class="token punctuation">(</span>
+        self<span class="token punctuation">,</span>
+        spec<span class="token punctuation">:</span> PresentationSpec<span class="token punctuation">,</span>
+        doc_summary_text<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span>
+        image_summaries<span class="token punctuation">:</span> <span class="token builtin">dict</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> <span class="token builtin">str</span><span class="token punctuation">]</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> Presentation<span class="token punctuation">:</span>
+        user_prompt <span class="token operator">=</span> USER_PROMPT_TEMPLATE<span class="token punctuation">.</span><span class="token builtin">format</span><span class="token punctuation">(</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">)</span>
+        result <span class="token operator">=</span> _slide_agent<span class="token punctuation">.</span>run_sync<span class="token punctuation">(</span>
+            user_prompt<span class="token punctuation">,</span>
+            instructions<span class="token operator">=</span>SYSTEM_PROMPT<span class="token punctuation">,</span>
+            model<span class="token operator">=</span>self<span class="token punctuation">.</span>model<span class="token punctuation">,</span>
+        <span class="token punctuation">)</span>
+        <span class="token keyword">return</span> result<span class="token punctuation">.</span>output
+</code></pre>
+<ol start="2">
+<li>Remove <code>import instructor</code> and <code>from openai import OpenAI</code>.</li>
+</ol>
+<h3 id="swankiconfmodelsgemma4yaml----ocr-section-addition"><a aria-hidden="true" class="anchor-heading icon-link" href="#swankiconfmodelsgemma4yaml----ocr-section-addition"></a><code>swanki/conf/models/gemma4.yaml</code> -- OCR section addition</h3>
+<p>Add OCR config alongside LLM/TTS:</p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">models</span><span class="token punctuation">:</span>
+  <span class="token key atrule">ocr</span><span class="token punctuation">:</span>
+    <span class="token key atrule">provider</span><span class="token punctuation">:</span> mineru
+    <span class="token key atrule">device</span><span class="token punctuation">:</span> <span class="token string">"cuda:0"</span>
+  <span class="token key atrule">llm</span><span class="token punctuation">:</span>
+    <span class="token key atrule">provider</span><span class="token punctuation">:</span> openai
+    <span class="token key atrule">model</span><span class="token punctuation">:</span> gemma<span class="token punctuation">-</span>4<span class="token punctuation">-</span>31b<span class="token punctuation">-</span>it
+    <span class="token key atrule">base_url</span><span class="token punctuation">:</span> http<span class="token punctuation">:</span>//localhost<span class="token punctuation">:</span>8090/v1
+    <span class="token key atrule">temperature</span><span class="token punctuation">:</span> <span class="token number">0.7</span>
+    <span class="token key atrule">max_retries</span><span class="token punctuation">:</span> <span class="token number">3</span>
+  <span class="token key atrule">tts</span><span class="token punctuation">:</span>
+    <span class="token key atrule">provider</span><span class="token punctuation">:</span> fish_speech
+    <span class="token key atrule">server_url</span><span class="token punctuation">:</span> http<span class="token punctuation">:</span>//localhost<span class="token punctuation">:</span><span class="token number">8080</span>
+    <span class="token key atrule">reference_id</span><span class="token punctuation">:</span> british<span class="token punctuation">-</span>prof
+    <span class="token key atrule">temperature</span><span class="token punctuation">:</span> <span class="token number">0.8</span>
+    <span class="token key atrule">format</span><span class="token punctuation">:</span> mp3
+  <span class="token key atrule">gpu</span><span class="token punctuation">:</span>
+    <span class="token key atrule">mode</span><span class="token punctuation">:</span> single<span class="token punctuation">-</span>gpu
+    <span class="token key atrule">device</span><span class="token punctuation">:</span> <span class="token string">"cuda:0"</span>
+    <span class="token key atrule">gemma_model</span><span class="token punctuation">:</span> nvidia/Gemma<span class="token punctuation">-</span>4<span class="token punctuation">-</span>31B<span class="token punctuation">-</span>IT<span class="token punctuation">-</span>NVFP4
+    <span class="token key atrule">gemma_quantization</span><span class="token punctuation">:</span> fp8
+    <span class="token key atrule">gemma_port</span><span class="token punctuation">:</span> <span class="token number">8090</span>
+    <span class="token key atrule">gemma_max_model_len</span><span class="token punctuation">:</span> <span class="token number">32768</span>
+</code></pre>
+<h3 id="scriptsslurmfish-speechsbatch-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#scriptsslurmfish-speechsbatch-new"></a><code>scripts/slurm/fish-speech.sbatch</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Document the current Fish Speech SLURM job setup (currently undocumented, jobs 839-842 were launched ad-hoc).</p>
+<pre class="language-bash"><code class="language-bash"><span class="token shebang important">#!/bin/bash</span>
+<span class="token comment">#SBATCH --job-name=fish-speech</span>
+<span class="token comment">#SBATCH --partition=main</span>
+<span class="token comment">#SBATCH --gres=gpu:rtx6000:1</span>
+<span class="token comment">#SBATCH --cpus-per-task=8</span>
+<span class="token comment">#SBATCH --mem=32G</span>
+<span class="token comment">#SBATCH --time=UNLIMITED</span>
+<span class="token comment">#SBATCH --output=logs/fish-speech-%j.log</span>
+
+<span class="token comment"># Usage: sbatch --export=GPU_ID=0,PORT=8080 fish-speech.sbatch</span>
+<span class="token comment"># Launch 4 instances: for i in 0 1 2 3; do sbatch --export=GPU_ID=$i,PORT=$((8080+i)) fish-speech.sbatch; done</span>
+
+<span class="token assign-left variable">GPU_ID</span><span class="token operator">=</span><span class="token variable">${GPU_ID<span class="token operator">:-</span>0}</span>
+<span class="token assign-left variable">PORT</span><span class="token operator">=</span><span class="token variable">${PORT<span class="token operator">:-</span>8080}</span>
+
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">CUDA_VISIBLE_DEVICES</span><span class="token operator">=</span><span class="token variable">$GPU_ID</span>
+
+<span class="token function">docker</span> run --gpus <span class="token string">"device=<span class="token variable">$GPU_ID</span>"</span> <span class="token punctuation">\</span>
+  -p <span class="token variable">$PORT</span>:8080 <span class="token punctuation">\</span>
+  --name fish-speech-<span class="token variable">$GPU_ID</span> <span class="token punctuation">\</span>
+  --rm <span class="token punctuation">\</span>
+  fishaudio/fish-speech:latest <span class="token punctuation">\</span>
+  tools/api_server.py --listen <span class="token number">0.0</span>.0.0:8080
+</code></pre>
+<h3 id="scriptsslurmgemma-vllmsbatch-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#scriptsslurmgemma-vllmsbatch-new"></a><code>scripts/slurm/gemma-vllm.sbatch</code> (NEW)</h3>
+<p><strong>Purpose:</strong> Template for launching Gemma 4 vLLM as a SLURM job.</p>
+<pre class="language-bash"><code class="language-bash"><span class="token shebang important">#!/bin/bash</span>
+<span class="token comment">#SBATCH --job-name=gemma-vllm</span>
+<span class="token comment">#SBATCH --partition=main</span>
+<span class="token comment">#SBATCH --gres=gpu:rtx6000:1</span>
+<span class="token comment">#SBATCH --cpus-per-task=16</span>
+<span class="token comment">#SBATCH --mem=64G</span>
+<span class="token comment">#SBATCH --time=UNLIMITED</span>
+<span class="token comment">#SBATCH --output=logs/gemma-vllm-%j.log</span>
+
+<span class="token assign-left variable">GPU_ID</span><span class="token operator">=</span><span class="token variable">${GPU_ID<span class="token operator">:-</span>0}</span>
+<span class="token assign-left variable">PORT</span><span class="token operator">=</span><span class="token variable">${PORT<span class="token operator">:-</span>8090}</span>
+
+<span class="token builtin class-name">export</span> <span class="token assign-left variable">CUDA_VISIBLE_DEVICES</span><span class="token operator">=</span><span class="token variable">$GPU_ID</span>
+
+python -m vllm.entrypoints.openai.api_server <span class="token punctuation">\</span>
+  --model nvidia/Gemma-4-31B-IT-NVFP4 <span class="token punctuation">\</span>
+  --port <span class="token variable">$PORT</span> <span class="token punctuation">\</span>
+  --quantization fp8 <span class="token punctuation">\</span>
+  --max-model-len <span class="token number">32768</span> <span class="token punctuation">\</span>
+  --trust-remote-code <span class="token punctuation">\</span>
+  --gpu-memory-utilization <span class="token number">0.95</span>
+</code></pre>
+<h3 id="teststest_minerupy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_minerupy-new"></a><code>tests/test_mineru.py</code> (NEW)</h3>
+<p><strong>Test cases:</strong></p>
+<ul>
+<li><code>test_convert_pdf_produces_page_files</code> -- given a test PDF, MinerU produces <code>md-singles/page-N.md</code> files</li>
+<li><code>test_image_extraction</code> -- MinerU extracts images and markdown references resolve</li>
+<li><code>test_page_splitting_accuracy</code> -- page boundary detection matches expected page count</li>
+<li><code>test_image_path_rewriting</code> -- image paths in markdown point to correct local files</li>
+<li><code>test_fallback_when_no_page_markers</code> -- splits at headers if MinerU doesn't emit page markers</li>
+</ul>
+<h3 id="teststest_server_poolpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_server_poolpy-new"></a><code>tests/test_server_pool.py</code> (NEW)</h3>
+<p><strong>Test cases:</strong></p>
+<ul>
+<li><code>test_discover_healthy_servers</code> -- mock httpx to return healthy/unhealthy, verify discovery</li>
+<li><code>test_round_robin_distribution</code> -- verify pick() cycles through servers evenly</li>
+<li><code>test_thread_safety</code> -- concurrent pick() calls don't produce index errors</li>
+<li><code>test_rediscovery_on_fewer_servers</code> -- when cached list shrinks, re-discovers</li>
+<li><code>test_fallback_to_first_port</code> -- when no servers healthy, falls back to first port</li>
+</ul>
+<h3 id="teststest_gpu_orchestratorpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#teststest_gpu_orchestratorpy-new"></a><code>tests/test_gpu_orchestrator.py</code> (NEW)</h3>
+<p><strong>Test cases:</strong></p>
+<ul>
+<li><code>test_single_gpu_phases_sequential</code> -- verify phases don't overlap in single-gpu mode</li>
+<li><code>test_multi_gpu_passthrough</code> -- verify no server management in multi-gpu mode</li>
+<li><code>test_vllm_start_stop</code> -- mock subprocess, verify start waits for health, stop sends SIGTERM</li>
+<li><code>test_context_manager_cleanup</code> -- verify server stopped even on exception</li>
+</ul>
+<h3 id="pyprojecttoml-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#pyprojecttoml-modify"></a><code>pyproject.toml</code> (MODIFY)</h3>
+<p><strong>Changes:</strong></p>
+<ol>
+<li>Add <code>magic-pdf</code> (MinerU) to dependencies</li>
+<li>Add <code>vllm</code> to optional dependencies (not everyone needs it)</li>
+<li>Keep <code>instructor</code> for now (only used by legacy path, removal is a follow-up)</li>
+</ol>
+<h2 id="edge-cases"><a aria-hidden="true" class="anchor-heading icon-link" href="#edge-cases"></a>Edge Cases</h2>
+<ol>
+<li>
+<p><strong>MinerU produces no page markers.</strong> Fall back to splitting at <code>##</code> headers, or if no headers, treat entire document as one "page" (the segmenter will handle chunking).</p>
+</li>
+<li>
+<p><strong>MinerU image paths differ from Mathpix CDN URLs.</strong> MinerU uses local relative paths. The <code>ImageProcessor._generate_image_summary()</code> already handles local images via <code>BinaryContent</code> (line 191-216). No change needed there.</p>
+</li>
+<li>
+<p><strong>vLLM server fails to start (OOM, wrong model, etc.).</strong> <code>VllmServer.start()</code> has a 120s timeout. If health check fails, raise with clear error message including GPU memory state.</p>
+</li>
+<li>
+<p><strong>Gemma 4 structured output compatibility.</strong> vLLM supports <code>guided_json</code> for structured output via the OpenAI-compatible API. pydantic-ai's OpenAI provider uses <code>response_format</code> which maps to this. Must empirically test with <code>card_gen_agent</code> (complex nested Pydantic model) before declaring the swap complete.</p>
+</li>
+<li>
+<p><strong>Single-GPU memory fragmentation.</strong> After stopping vLLM, CUDA memory may not fully release. If Fish Speech fails to start, add explicit <code>torch.cuda.empty_cache()</code> between phases, or use <code>CUDA_VISIBLE_DEVICES</code> isolation.</p>
+</li>
+<li>
+<p><strong>Audio transcript files missing (interrupted run).</strong> <code>synthesize_*_from_transcript()</code> functions should check for transcript file existence and log clear errors rather than crashing.</p>
+</li>
+<li>
+<p><strong>Existing Mathpix config still works.</strong> The <code>convert_to_markdown()</code> change is gated on <code>ocr.provider</code>. Default configs keep <code>mathpix</code> behavior. Users opt in to MinerU via <code>models=gemma4</code>.</p>
+</li>
+<li>
+<p><strong>pydantic-ai OpenAI provider requires <code>OPENAI_API_KEY</code>.</strong> When using vLLM, set <code>OPENAI_API_KEY=dummy</code> in the gemma4 config or environment. vLLM doesn't validate keys.</p>
+</li>
+<li>
+<p><strong>Lecture module has duplicate <code>_humanize_latex</code> and <code>_LATEX_SYSTEM_PROMPT</code>.</strong> Both <code>_common.py:870</code> and <code>reading.py:287</code> have their own copies. Not in scope for this plan, but the plan should not break this duplication.</p>
+</li>
+<li>
+<p><strong>MinerU GPU memory consumption.</strong> MinerU's layout analysis and OCR models use ~6-10 GB. In single-GPU mode, this must fully unload before vLLM starts. MinerU's Python API should handle this if we don't hold references to its models.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li>
+<p><strong>Unit tests:</strong></p>
+<pre><code>pytest tests/test_mineru.py tests/test_server_pool.py tests/test_gpu_orchestrator.py -xvs
+</code></pre>
+</li>
+<li>
+<p><strong>Type check:</strong></p>
+<pre><code>mypy swanki/ocr/ swanki/infra/ swanki/llm/agents.py swanki/audio/_common.py
+</code></pre>
+</li>
+<li>
+<p><strong>Lint:</strong></p>
+<pre><code>ruff check swanki/ocr/ swanki/infra/ swanki/llm/agents.py swanki/audio/ swanki/pipeline/pipeline.py swanki/presentation/slide_generator.py
+</code></pre>
+</li>
+<li>
+<p><strong>Integration test (single-GPU, test paper):</strong></p>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># Ensure no other GPU jobs running</span>
+squeue  <span class="token comment"># should show no jobs</span>
+
+<span class="token comment"># Run pipeline with gemma4 config</span>
+swanki <span class="token assign-left variable">pdf_path</span><span class="token operator">=</span>/scratch/projects/torchcell-scratch/Swanki_Data/luoWhenCausalInference2020/luoWhenCausalInference2020.pdf <span class="token punctuation">\</span>
+  <span class="token assign-left variable">citation_key</span><span class="token operator">=</span>luoWhenCausalInference2020 <span class="token punctuation">\</span>
+  <span class="token assign-left variable">models</span><span class="token operator">=</span>gemma4 <span class="token punctuation">\</span>
+  <span class="token assign-left variable">audio</span><span class="token operator">=</span>all
+</code></pre>
+</li>
+<li>
+<p><strong>Verify output quality:</strong></p>
+<ul>
+<li>Check <code>md-singles/</code> for complete page extraction (compare page count to original PDF)</li>
+<li>Check <code>image-summaries/</code> for vision model output quality</li>
+<li>Check <code>cards-plain.md</code> for card quality and structured output compliance</li>
+<li>Check audio files for TTS quality</li>
+<li>Compare results to a run with <code>models=default</code> (OpenAI) for quality regression</li>
+</ul>
+</li>
+</ol>
+<h2 id="execution"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution"></a>Execution</h2>
+<p>To implement, start a new Claude Code session:</p>
+<pre><code>/read-codebase
+</code></pre>
+<p>Then:</p>
+<pre><code>Implement the plan at notes/plan.open-source-pipeline-mineru-ocr-gemma-4-llm.2026.04.15.md. Read the plan first, then implement each file specification in order. Run verification after each file. Commit with /update-notes -> /stage -> /commit after each logical unit.
+</code></pre>
+<p><strong>Implementation order (respects dependencies):</strong></p>
+<ol>
+<li><code>swanki/infra/server_pool.py</code> + tests (no deps)</li>
+<li><code>swanki/infra/vllm_server.py</code> (depends on 1)</li>
+<li><code>swanki/infra/gpu_orchestrator.py</code> + tests (depends on 2)</li>
+<li><code>swanki/llm/agents.py</code> modification (independent)</li>
+<li><code>swanki/conf/models/gemma4.yaml</code> (depends on 4)</li>
+<li><code>swanki/audio/_common.py</code> modification (depends on 1)</li>
+<li><code>swanki/audio/card.py</code> modification (depends on 6)</li>
+<li><code>swanki/audio/reading.py</code> modification (depends on 6)</li>
+<li><code>swanki/audio/summary.py</code> modification (depends on 6)</li>
+<li><code>swanki/audio/lecture.py</code> modification (depends on 6)</li>
+<li><code>swanki/ocr/mineru.py</code> + tests (independent)</li>
+<li><code>swanki/pipeline/pipeline.py</code> modification (depends on all above)</li>
+<li><code>swanki/presentation/slide_generator.py</code> modification (depends on 4)</li>
+<li>SLURM scripts (independent)</li>
+<li>Integration test on <code>luoWhenCausalInference2020</code></li>
+</ol>
+<h2 id="critic-review"><a aria-hidden="true" class="anchor-heading icon-link" href="#critic-review"></a>Critic Review</h2>
+<p>A full-codebase critic review was performed. All findings have been addressed below.</p>
+<h3 id="feasibility-issues-all-resolved"><a aria-hidden="true" class="anchor-heading icon-link" href="#feasibility-issues-all-resolved"></a>Feasibility Issues (all resolved)</h3>
+<p><strong>F1. <code>pipeline.py:1952</code> imports <code>_discover_fish_speech_servers</code> directly.</strong>
+The line <code>from ..audio._common import _discover_fish_speech_servers</code> in <code>pipeline.py:1952</code> will break after the <code>_common.py</code> refactor removes that function. <strong>Fix:</strong> add to <code>pipeline.py</code> MODIFY spec: change this import to <code>from ..infra.server_pool import ServerPool</code> and update the usage at line 1955 to use <code>get_fish_speech_pool(server_url).count()</code> instead of <code>len(_discover_fish_speech_servers(server_url))</code>. Also update the import at line 1952-1953.</p>
+<p><strong>F2. Type annotation mismatch: <code>model: str</code> in audio generators.</strong>
+<code>get_model_string()</code> now returns <code>str | OpenAIModel</code>. All four audio generators (<code>card.py:30</code>, <code>reading.py:40</code>, <code>summary.py:37</code>, <code>lecture.py:41</code>) have <code>model: str = "openai:gpt-5-mini"</code> parameters. pydantic-ai's <code>.run_sync(model=...)</code> accepts both types, so these annotations should widen to <code>model: str | Any = "openai:gpt-5-mini"</code> or use a type alias. <strong>Fix:</strong> define <code>ModelType = str | Any</code> in <code>llm/agents.py</code> and re-export it. Update all audio module <code>model:</code> params to use it. For simplicity the implementation can just use <code>model: str | object</code> since pydantic-ai is duck-typed on this parameter.</p>
+<p><strong>F3. vLLM <code>--device</code> flag does not exist.</strong>
+vLLM uses <code>CUDA_VISIBLE_DEVICES</code> env var, not a <code>--device</code> CLI flag. <strong>Fix:</strong> Remove <code>--device</code> from the <code>VllmServer.start()</code> command. GPU selection is already done via <code>CUDA_VISIBLE_DEVICES</code> in the env dict.</p>
+<p><strong>F4. <code>OPENAI_API_KEY</code> must be set for pydantic-ai's OpenAI provider.</strong>
+When using vLLM, pydantic-ai still looks for <code>OPENAI_API_KEY</code>. <strong>Fix:</strong> <code>VllmServer.start()</code> should set <code>OPENAI_API_KEY=not-needed</code> in its env. Also add a note in <code>gemma4.yaml</code> comments and in <code>.env.example</code>.</p>
+<p><strong>F5. Fish Speech lifecycle in <code>GpuOrchestrator.tts_phase()</code> is unspecified.</strong>
+The existing Fish Speech deployment uses Docker containers via SLURM. In single-GPU mode, the orchestrator needs to start/stop a Fish Speech container. <strong>Fix:</strong> <code>GpuOrchestrator.tts_phase()</code> will launch Fish Speech via <code>docker run --rm --gpus device={gpu_id} -p {port}:8080 fishaudio/fish-speech:latest</code> as a subprocess (same as current SLURM jobs but without sbatch). Use the same health-check pattern as vLLM. Add a <code>FishSpeechServer</code> class in <code>swanki/infra/fish_speech_server.py</code> mirroring <code>VllmServer</code>.</p>
+<h3 id="completeness-gaps-all-resolved"><a aria-hidden="true" class="anchor-heading icon-link" href="#completeness-gaps-all-resolved"></a>Completeness Gaps (all resolved)</h3>
+<p><strong>C1. <code>swanki/infra/fish_speech_server.py</code> is missing.</strong>
+Added to file specs. Mirrors <code>VllmServer</code> but launches Docker container.</p>
+<p><strong>C2. <code>swanki/audio/__init__.py</code> needs re-exports for new synthesize functions.</strong>
+The new <code>synthesize_*_from_transcript()</code> functions need to be importable. <strong>Fix:</strong> add re-exports to <code>audio/__init__.py</code>.</p>
+<p><strong>C3. <code>swanki/processing/__init__.py</code> unchanged but <code>MarkdownConverter</code> may need updating.</strong>
+<code>MarkdownConverter</code> is dead code (not used by the main pipeline path). No change needed. Can be deprecated in a follow-up.</p>
+<p><strong>C4. Duplicate <code>gemma4.yaml</code> listing.</strong>
+The plan listed the yaml twice (lines 305 and 575). <strong>Fix:</strong> These are one file. The second listing adds the <code>ocr:</code> section. The final yaml should contain all three sections (ocr, llm, tts, gpu).</p>
+<p><strong>C5. <code>pipeline.py</code> MODIFY spec is underspecified (rated RED by critic).</strong>
+Additional detail for the <code>pipeline.py</code> changes:</p>
+<ul>
+<li><strong>Where to insert orchestrator creation:</strong> After <code>self.state = ProcessingState(...)</code> at line 215, before the stage loop begins.</li>
+<li><strong><code>convert_to_markdown()</code> change location:</strong> Lines 476-541. The MinerU branch bypasses the page-by-page loop entirely. The <code>pages</code> parameter is still passed (from <code>split_pdf</code>) but ignored when using MinerU (MinerU re-reads the original PDF).</li>
+<li><strong><code>split_pdf()</code> still runs:</strong> In MinerU mode, <code>split_pdf()</code> still runs to get page count (used by segmenter). But its output is not fed to OCR. Alternatively, <code>convert_to_markdown()</code> with MinerU can also return page count from MinerU's metadata. For simplicity: skip <code>split_pdf()</code> entirely when using MinerU and get page count from MinerU output.</li>
+<li><strong><code>generate_audio()</code> with <code>tts_enabled=False</code>:</strong> Guard each <code>text_to_speech()</code>, <code>tts_chunks_parallel()</code>, and <code>combine_audio*()</code> call behind <code>if tts_enabled:</code>. The transcript generation and saving already happen before TTS in each audio module.</li>
+<li><strong><code>synthesize_audio_from_transcripts()</code> skeleton:</strong></li>
+</ul>
+<pre class="language-python"><code class="language-python"><span class="token keyword">def</span> <span class="token function">synthesize_audio_from_transcripts</span><span class="token punctuation">(</span>
+    self<span class="token punctuation">,</span>
+    cards<span class="token punctuation">:</span> <span class="token builtin">list</span><span class="token punctuation">[</span>PlainCard<span class="token punctuation">]</span><span class="token punctuation">,</span>
+    summary<span class="token punctuation">:</span> DocumentSummary<span class="token punctuation">,</span>
+    outputs<span class="token punctuation">:</span> <span class="token builtin">dict</span><span class="token punctuation">[</span><span class="token builtin">str</span><span class="token punctuation">,</span> Path<span class="token punctuation">]</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+    <span class="token triple-quoted-string string">"""Run TTS from pre-generated transcript sidecars (single-GPU phase 3)."""</span>
+    audio_config <span class="token operator">=</span> self<span class="token punctuation">.</span>config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"audio"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span><span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"audio"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+    <span class="token comment"># ... setup tts_kwargs same as generate_audio() lines 1872-1908 ...</span>
+
+    <span class="token keyword">if</span> audio_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"generate_complementary"</span><span class="token punctuation">,</span> <span class="token boolean">False</span><span class="token punctuation">)</span> <span class="token keyword">and</span> cards<span class="token punctuation">:</span>
+        <span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>audio<span class="token punctuation">.</span>card <span class="token keyword">import</span> synthesize_card_audio_from_transcript
+        <span class="token keyword">for</span> i<span class="token punctuation">,</span> card <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>cards<span class="token punctuation">)</span><span class="token punctuation">:</span>
+            front_fn<span class="token punctuation">,</span> back_fn <span class="token operator">=</span> synthesize_card_audio_from_transcript<span class="token punctuation">(</span>
+                card<span class="token punctuation">,</span> i <span class="token operator">+</span> <span class="token number">1</span><span class="token punctuation">,</span> audio_dir<span class="token punctuation">,</span> elevenlabs_api_key<span class="token punctuation">,</span> voice_id<span class="token punctuation">,</span>
+                self<span class="token punctuation">.</span>citation_key<span class="token punctuation">,</span> speed<span class="token punctuation">,</span> <span class="token operator">**</span>tts_kwargs
+            <span class="token punctuation">)</span>
+            <span class="token comment"># ... set audio URIs on cards ...</span>
+
+    <span class="token keyword">if</span> audio_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"generate_summary"</span><span class="token punctuation">,</span> <span class="token boolean">False</span><span class="token punctuation">)</span><span class="token punctuation">:</span>
+        <span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>audio<span class="token punctuation">.</span>summary <span class="token keyword">import</span> synthesize_summary_audio_from_transcript
+        synthesize_summary_audio_from_transcript<span class="token punctuation">(</span>
+            transcript_dir<span class="token operator">=</span>self<span class="token punctuation">.</span>output_base <span class="token operator">/</span> <span class="token string">"summary_transcript"</span><span class="token punctuation">,</span>
+            output_path<span class="token operator">=</span>summary_audio_path<span class="token punctuation">,</span>
+            <span class="token comment"># ... same TTS params ...</span>
+        <span class="token punctuation">)</span>
+    <span class="token comment"># ... repeat for reading and lecture ...</span>
+</code></pre>
+<ul>
+<li>
+<p><strong>Direct import fix (line 1952-1953):</strong> Replace:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>audio<span class="token punctuation">.</span>_common <span class="token keyword">import</span> _discover_fish_speech_servers
+</code></pre>
+<p>With:</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> <span class="token punctuation">.</span><span class="token punctuation">.</span>audio<span class="token punctuation">.</span>_common <span class="token keyword">import</span> get_fish_speech_pool
+</code></pre>
+<p>And update line 1955:</p>
+<pre class="language-python"><code class="language-python">num_servers <span class="token operator">=</span> get_fish_speech_pool<span class="token punctuation">(</span>
+    <span class="token builtin">str</span><span class="token punctuation">(</span>tts_kwargs<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"server_url"</span><span class="token punctuation">,</span> <span class="token string">"http://localhost:8080"</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+<span class="token punctuation">)</span><span class="token punctuation">.</span>count<span class="token punctuation">(</span><span class="token punctuation">)</span>
+</code></pre>
+</li>
+</ul>
+<h3 id="specification-quality-summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#specification-quality-summary"></a>Specification Quality Summary</h3>
+<p>After addressing the above findings:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File Spec</th><th>Rating</th></tr></thead><tbody><tr><td><code>swanki/ocr/__init__.py</code></td><td>GREEN</td></tr><tr><td><code>swanki/ocr/mineru.py</code></td><td>YELLOW (MinerU API specifics need empirical testing)</td></tr><tr><td><code>swanki/infra/__init__.py</code></td><td>GREEN</td></tr><tr><td><code>swanki/infra/server_pool.py</code></td><td>GREEN</td></tr><tr><td><code>swanki/infra/vllm_server.py</code></td><td>GREEN (after --device removal)</td></tr><tr><td><code>swanki/infra/fish_speech_server.py</code></td><td>GREEN (new, mirrors vllm_server)</td></tr><tr><td><code>swanki/infra/gpu_orchestrator.py</code></td><td>GREEN (after Fish Speech lifecycle clarification)</td></tr><tr><td><code>swanki/conf/models/gemma4.yaml</code></td><td>GREEN</td></tr><tr><td><code>swanki/llm/agents.py</code></td><td>GREEN</td></tr><tr><td><code>swanki/audio/_common.py</code></td><td>GREEN</td></tr><tr><td><code>swanki/audio/card.py</code></td><td>YELLOW (TTS guard points identifiable from code)</td></tr><tr><td><code>swanki/audio/reading.py</code></td><td>YELLOW (same)</td></tr><tr><td><code>swanki/audio/summary.py</code></td><td>YELLOW (same)</td></tr><tr><td><code>swanki/audio/lecture.py</code></td><td>YELLOW (same)</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>YELLOW (improved from RED with added detail)</td></tr><tr><td><code>swanki/presentation/slide_generator.py</code></td><td>GREEN</td></tr><tr><td>SLURM scripts</td><td>GREEN</td></tr><tr><td>Tests</td><td>YELLOW (test cases clear, implementation requires mocking)</td></tr><tr><td><code>pyproject.toml</code></td><td>GREEN</td></tr></tbody></table>
+<p>All RED ratings resolved. Remaining YELLOW items are implementable by an agent that reads the existing code alongside the plan.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+</ul>

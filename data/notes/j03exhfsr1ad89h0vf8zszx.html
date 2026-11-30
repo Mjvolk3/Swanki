@@ -1,0 +1,8 @@
+<h1 id="test_utils_formatting"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_utils_formatting"></a>Test_utils_formatting</h1>
+<h2 id="20260514---initial-chapter-slug-humanization-theme-8"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---initial-chapter-slug-humanization-theme-8"></a>2026.05.14 - Initial: chapter-slug humanization (Theme 8)</h2>
+<p>Tests for <code>swanki.utils.formatting.humanize_chapter_slug</code> (NEW) and a regression guard for <code>humanize_citation_key</code> against chapter inputs.</p>
+<ul>
+<li><code>humanize_chapter_slug</code> (7): two-digit <code>_03_</code> Hamming chapter, single-digit <code>_1_</code> no-padding, two-digit chapter number, non-chapter returns <code>None</code>, empty input returns <code>None</code>, missing chapter number returns <code>None</code>, <code>@</code>-prefix stripping.</li>
+<li><code>humanize_citation_key</code> regression (2): chapter input still produces the legacy comma-joined format; base-only input ("hammingArtDoingScience2020") still produces "Hamming, Art Doing Science, 2020".</li>
+</ul>
+<p>Pure-string tests; no ffmpeg dependency.</p>

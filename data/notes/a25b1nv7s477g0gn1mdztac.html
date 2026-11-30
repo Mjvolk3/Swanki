@@ -1,0 +1,22 @@
+<h1 id="versioning"><a aria-hidden="true" class="anchor-heading icon-link" href="#versioning"></a>Versioning</h1>
+<h2 id="20261127---releases-are-deliberate-and-reach-pypi-again"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---releases-are-deliberate-and-reach-pypi-again"></a>2026.11.27 - Releases are deliberate, and reach PyPI again</h2>
+<p>GitHub tags had reached <code>v2.29.1</code> (2026.06.06) while PyPI still showed <code>2.0.0</code>, and the 79 commits on main after <code>v2.29.1</code> produced no release at all. Two causes, the same two torchcell had (its <code>notes/versioning.md</code>, 2026.09.29 and 2026.09.30):</p>
+<ul>
+<li><code>commit_parser = "scipy"</code> accepts only <code>TAG: subject</code>. The repo writes <code>feat(scope): subject</code>, which that parser cannot read, so every push ended green with nothing released.</li>
+<li><code>upload_to_pypi = "true"</code> is a python-semantic-release v7 option that later versions ignore. Nothing built a distribution and nothing uploaded one.</li>
+</ul>
+<p>What changed, following torchcell:</p>
+<ul>
+<li>The parser is <code>conventional</code>, with an explicit <code>allowed_tags</code> list holding both spellings found in the history.</li>
+<li>A bump is a deliberate act. <code>REL</code> cuts a minor release, <code>PATCH</code> a patch release, and <code>!</code> after the type or a <code>BREAKING CHANGE:</code> paragraph a major. Everything else, <code>feat</code> and <code>fix</code> included, parses with no bump, so main stays "latest" between releases.</li>
+<li><code>build_command</code> builds the wheel and sdist inside the release step. The workflow then attaches <code>dist/*</code> to the GitHub release and publishes to PyPI by trusted publishing from the <code>pypi</code> environment, so no PyPI token is stored. Both publish steps run only when <code>released == 'true'</code>. The action is pinned to <code>v10.7.0</code>.</li>
+<li><code>gh workflow run semantic-release.yaml -f tag=vX.Y.Z</code> (job <code>publish-tag</code>) builds an existing tag and publishes it without bumping. A failed PyPI step cannot be retried by re-running the release job, because on a re-run nothing is new and the publish steps are skipped.</li>
+</ul>
+<p>One step is outside the repository: the trusted publisher has to be registered once on pypi.org (project <code>swanki</code>, owner <code>Mjvolk3</code>, repository <code>Swanki</code>, workflow <code>semantic-release.yaml</code>, environment <code>pypi</code>). Until then a <code>REL</code> push still tags and creates the GitHub release, and only the PyPI step fails; <code>publish-tag</code> finishes it afterwards.</p>
+<p>Every release produces two runs of the workflow. The first, on the <code>REL</code> commit, bumps and publishes. The second, on the bot's own bump commit, finds nothing to release and ends green. Check <code>https://pypi.org/pypi/swanki/&#x3C;version>/json</code>, not the colour of the second run.</p>
+<p>To cut a release: <code>git commit --allow-empty -m "REL: &#x3C;what this release is>"</code> on main and push.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

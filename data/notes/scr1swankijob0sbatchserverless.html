@@ -1,0 +1,130 @@
+<h1 id="swanki-job-sbatch"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-job-sbatch"></a>Swanki Job (sbatch)</h1>
+<p><code>scripts/swanki_job.sbatch</code> -- the per-paper SLURM job for the serverless-Fish
+model. One <code>--gres=gpu:1</code> allocation owns a single GPU end to end.</p>
+<h2 id="20260606---created"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---created"></a>2026.06.06 - created</h2>
+<p>Submitted by <a href="/Dendron-Template/notes/scr1swankienqueue0dualbackend">Swanki Enqueue</a> (<code>SWANKI_QUEUE_EXECUTOR=slurm</code>) or the
+<a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a> slurm bridge, which export the inputs as <code>SWANKI_JOB_*</code>
+and <code>sbatch --export=ALL</code>. Flow: derive a free host port (apptainer shares the
+host network -- no <code>-p</code> map -- so concurrent jobs must not collide) -> bring up
+Fish from the baked <code>.sif</code> via <code>apptainer --nv</code> on the allocated GPU, with a
+<code>trap</code> that stops the instance on EXIT -> wait on <code>/v1/health</code> -> export
+<code>SWANKI_FISH_PORTS=&#x3C;port></code> -> <code>conda activate swanki</code> (native; MinerU's
+<code>swanki-mineru</code> sibling stays resolvable) -> <code>swanki ...</code> with gilahyper defaults
+-> locate the newest output dir (mtime) -> deliver.</p>
+<p>Delivery honors "DONE = delivered" (<a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">feedback_queue_done_means_delivered (Private)</a>): an
+AnkiConnect health-check defers (exit 75, artifacts kept, resumable) if Anki is
+down; otherwise <code>deliver --targets zotero</code> (parallel-safe) then
+<code>flock deliver --targets anki</code> (one headless Anki cannot serve concurrent
+import+sync, so ONLY this phase is serialized across the node), then touch
+<code>abs-dirty</code> for the singleton finalizer (<a href="/Dendron-Template/notes/scr1swankifinalizeabs0singleton">Swanki Finalize ABS (sbatch)</a>). The
+delivery Python module is unchanged; only the call site moved here from the
+drainer. Full design: <a href="/Dendron-Template/notes/iht7s0teac3ovgwytil5ama">06</a>;
+cutover: <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>.</p>
+<h2 id="20260607---first-live-cutover-four-bugs-found-and-fixed"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260607---first-live-cutover-four-bugs-found-and-fixed"></a>2026.06.07 - First live cutover: four bugs found and fixed</h2>
+<p>The serverless path went live (Docker Fish decommissioned, drainer disabled) and
+the first real runs surfaced four issues, all now fixed:</p>
+<ul>
+<li><strong>Fish interpreter</strong> (<code>9fb2179</code>): <code>apptainer exec ... python</code> fails -- the
+image's venv is not on <code>PATH</code> once the entrypoint is bypassed. Call the venv
+binary directly: <code>/app/.venv/bin/python</code> (override <code>SWANKI_FISH_PYTHON</code>).</li>
+<li><strong>Un-baked image writes</strong> (<code>3935542</code>): the read-only <code>.sif</code> needs
+<code>--writable-tmpfs</code> so the image's runtime writes land in an ephemeral overlay
+(<code>SWANKI_FISH_WRITABLE=0</code> once deps are baked at build time). Cold start ~64s.</li>
+<li><strong>Generation-only</strong> (<code>4533c9c</code>): <code>SWANKI_JOB_DELIVER=0</code> stops after generation,
+skipping the card-oriented Zotero+Anki delivery. Needed for <code>mode=audio_only</code>
+(no apkg) and for parallel runs over a shared Zotero item (concurrent backups
+race); push audio to ABS separately.</li>
+<li><strong>Orphaned-Fish GPU leak</strong> (<code>8a1416d</code>, the important one): Fish was an
+<code>apptainer instance</code> (daemon). On <code>scancel</code>/SIGKILL the <code>EXIT</code> trap never fires,
+so the daemon kept ~22GB of VRAM; the next job on that "free" card OOM'd
+(job 853: "44GB used, this process 6.9GB"). Now Fish runs as a background CHILD
+(<code>apptainer exec ... &#x26;</code>) in the job's cgroup, so SLURM cgroup-kill reaps it on
+any termination; trap also catches TERM/INT.</li>
+</ul>
+<p>Confirmed NOT a problem: GPU pinning. Two concurrent jobs get distinct physical
+GPUs (cgroup-isolated, local index 0 each), and <code>apptainer --nv</code> honors the
+cgroup -- the OOMs were leaked memory, not pile-up. See <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>.</p>
+<h2 id="20260608---layer-2-fish-restart-supervisor--crash-capture"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260608---layer-2-fish-restart-supervisor--crash-capture"></a>2026.06.08 - Layer 2: Fish restart-supervisor + crash capture</h2>
+<p>The client-side TTS retry (<code>0d95eaf</code>, <code>_tts_fish_speech</code>) re-discovers a healthy
+server between attempts but was proven necessary-not-sufficient: when the in-job
+Fish is hard-killed mid-generation (SIGKILL/SIGSEGV after dozens of chunks --
+silent, no traceback, no CUDA OOM, no dmesg OOM-killer, VRAM flat ~23-25GB), the
+single launched Fish stays dead, so the retry has nothing to reconnect to and the
+job fails. The three LONGEST Hamming chapters (CH04/05/07) failed all three batch
+runs; in the last batch all three died at the <strong>same millisecond across three
+different GPUs</strong> while CH03 completed at that instant -- a shared/node-level kill
+event, not per-job VRAM flakiness. Root cause still unknown; this makes the job
+<strong>survive</strong> it.</p>
+<p>Layer 2 wraps only the generation step (the supervisor is a generation-phase
+concern; delivery 130-168 and the exit-75 Anki-deferred path are untouched):</p>
+<ul>
+<li><strong><code>start_fish</code></strong> factors the original launch+health-wait into a function that
+reassigns the GLOBAL <code>fish_pid</code> and returns non-zero if Fish dies or never goes
+healthy. The initial launch and every respawn call it -- a respawned Fish is
+identical (same <code>.sif</code>, port, checkpoints, <code>apptainer exec</code> child not
+<code>instance</code>, preserving the <code>8a1416d</code> cgroup-reap guarantee).</li>
+<li><strong>Unified poll loop</strong> backgrounds <code>swanki</code> and polls both PIDs from the one
+shell that owns <code>fish_pid</code> + the late-bound trap (no sidecar process, no PID
+file -- the trap re-reads the var at fire time so it always reaps the current
+Fish). swanki is checked FIRST so a completed run is never masked by a
+simultaneous Fish teardown. On Fish death: reap, capture a crash record,
+respawn same port, re-wait health, continue.</li>
+<li><strong><code>capture_fish_crash</code></strong> appends a timestamped record (exit code, <code>dmesg</code>/
+<code>journalctl -k</code>/<code>/var/log/messages</code> tail, <code>nvidia-smi -q</code> Xid) to
+<code>$QUEUE_DIR/logs/swanki-job-$job-fish-crash.log</code> (/tmp fallback). Best-effort,
+always returns 0 -- instrumentation must never abort the job. This is the
+diagnostic that finally names the killer on the next occurrence.</li>
+<li><strong>Knobs:</strong> <code>SWANKI_FISH_RESTART_ENABLED</code> (default 1; <code>=0</code> restores launch-once
+for crash-loop debugging), <code>SWANKI_FISH_MAX_RESTARTS</code> (default 3 respawns, then
+final crash capture + exit 1 so "DONE = delivered" holds),
+<code>SWANKI_FISH_RESPAWN_SETTLE</code> (default 5s, lets the socket release before
+re-binding the same port), <code>SWANKI_FISH_POLL_S</code> (default 3s). The sbatch also
+exports <code>SWANKI_FISH_TTS_ATTEMPTS=8</code> (up from the client default 4) so the
+client's 2/5/15/30s backoff outlasts a respawn's ~30-60s model reload.</li>
+</ul>
+<p><strong>Load-bearing finding -- the voice reference survives a respawn for free.</strong>
+<code>ensure_fish_speech_reference</code> runs ONCE at TTS setup (<code>pipeline.py:2159</code>), not
+per-TTS, and <code>_tts_fish_speech</code> keeps sending only <code>reference_id</code>. A respawned
+Fish has empty in-memory reference state -- but Fish's <code>/v1/references/add</code>
+persists the reference to <code>references/&#x3C;id>/</code> ON DISK, and that dir is
+bind-mounted from the host (<code>$FISH_REPO/references:/app/references</code>). On the cold
+process, <code>load_by_id</code> re-reads and re-encodes the reference from that disk dir
+(its in-memory cache miss just triggers a re-encode, not a failure). So the
+supervisor needs NO re-registration logic and <code>_common.py</code> stays untouched (it is
+in-flux from today and owns the HTTP boundary). The post-health cold re-encode on
+the first post-respawn TTS fits inside the client's 1800s read timeout, so the
+same <code>/v1/health</code> gate that the proven initial launch uses is sufficient on
+respawn too.</p>
+<p>Verified with a standalone control-flow harness (happy path, single-respawn
+recovery, bound-exceeded -> exit 1 + final event, swanki-failure propagation,
+respawn-unhealthy -> exit 1, /tmp fallback) -- no GPU needed; the real path is
+the post-cutover re-queue of a LONGEST chapter. <code>git diff</code> confirms zero change
+under <code>swanki/</code> (card/audio content untouched). Plan:
+<a href="/Dendron-Template/notes/0nd509oe4pl9hffokl7e7gl">8</a>.</p>
+<h2 id="20260609---default-slurm-log-path-moved-out-of-the-repo-root"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---default-slurm-log-path-moved-out-of-the-repo-root"></a>2026.06.09 - Default slurm log path moved out of the repo root</h2>
+<p>Same change as <a href="/Dendron-Template/notes/scr1swankiaudioedit0slurm">Swanki Audio Edit (SLURM surgical)</a>: the header <code>--output</code> fallback now
+points at <code>/home/michaelvolk/.swanki-queue/logs/slurm-%j.log</code> so direct sbatch
+submissions stop dumping logs into the repo root; enqueue-driven submissions
+already overrode it to the same dir.</p>
+<h2 id="20261117---swanki_tts_backenddrama3"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261117---swanki_tts_backenddrama3"></a>2026.11.17 - <code>SWANKI_TTS_BACKEND=drama3</code></h2>
+<p>Selects the in-job TTS server. Default <code>fish</code> is the S2-Pro <code>.sif</code>; <code>drama3</code>
+launches <code>sgl-omni serve</code> from the <code>sglang-omni</code> conda env on the derived port
+with <code>fishaudio/drama-3-int4</code> (GPU fractions 0.55 engine / 0.15 vocoder, about
+32 GB idle on a 46 GB card, alongside MinerU). Pair it with
+<code>--voice fish_drama3</code>. <code>SGLANG_OMNI_STARTUP_TIMEOUT=7200</code> covers the first
+start, which JIT-compiles a kernel for over 10 minutes; later starts take
+about 70 s. The job also exports <code>SWANKI_TTS_VERIFY_CMD</code> so every take is
+ASR-verified (<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>).</p>
+<h2 id="20261127---take-verification-on-for-both-tts-backends"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---take-verification-on-for-both-tts-backends"></a>2026.11.27 - Take verification on for both TTS backends</h2>
+<p>The job exports <code>SWANKI_TTS_VERIFY_CMD</code> for S2-Pro as well as Drama 3, unless <code>SWANKI_TTS_VERIFY=0</code>. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankiaudioedit0slurm">Swanki Audio Edit (SLURM surgical)</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankienqueue0dualbackend">Swanki Enqueue</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankifinalizeabs0singleton">Swanki Finalize ABS (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

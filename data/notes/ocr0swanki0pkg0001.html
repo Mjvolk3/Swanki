@@ -1,0 +1,26 @@
+<h1 id="ocr"><a aria-hidden="true" class="anchor-heading icon-link" href="#ocr"></a>ocr</h1>
+<h2 id="2026-05-21--new-ocr-package-dual-path-dispatch-mathpix--mineru"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-21--new-ocr-package-dual-path-dispatch-mathpix--mineru"></a>2026-05-21 — New OCR package: dual-path dispatch (mathpix | mineru)</h2>
+<p>New <code>swanki/ocr/</code> package added to support a second OCR backend (MinerU) alongside Mathpix, selected by <code>models.ocr.provider</code> (default <code>mathpix</code>).</p>
+<ul>
+<li><code>convert_to_markdown(provider, *, pages, pdf_path, output_base, ocr_config)</code> dispatches to <code>convert_pages_mathpix</code> or <code>convert_pdf_mineru</code>; raises <code>ValueError</code> for unknown providers.</li>
+<li>Dispatch mirrors the existing TTS provider switch in <code>pipeline.py</code> (string-branch on a config key, no Protocol/factory).</li>
+<li>Both providers return naturally-sorted <code>md-singles/page-N.md</code> paths so every downstream stage (cleaner, segmenter, classifier, image-card placement) is unchanged.</li>
+</ul>
+<p>Rationale and full design history: <a href="/Dendron-Template/notes/y1tumqecayoqw3mvc4tbt0e">19</a>.
+Related: <a href="/Dendron-Template/notes/ocr0mathpix0mod0001">mathpix</a>, <a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a>, <a href="/Dendron-Template/notes/scripts0runmineru0001">run_mineru_swanki</a>.</p>
+<hr>
+<strong>Children</strong>
+<ol>
+<li><a href="/Dendron-Template/notes/mris3k8bcjrgd14ndreo3pb">Figures</a></li>
+<li><a href="/Dendron-Template/notes/1k8eda0hrfykwb50fe0upo3">Init</a></li>
+<li><a href="/Dendron-Template/notes/amfyw5wclzau0n5d3lfk0av">Reading Order</a></li>
+<li><a href="/Dendron-Template/notes/v1gmxw304sj21rzjcpqjgu3">Text Layer</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mathpix0mod0001">mathpix</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a></li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

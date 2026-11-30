@@ -1,0 +1,31 @@
+<h1 id="refresh"><a aria-hidden="true" class="anchor-heading icon-link" href="#refresh"></a>Refresh</h1>
+<h2 id="20260609---full-refresh-as-module-function--seconds-scale-targeted-refresh"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---full-refresh-as-module-function--seconds-scale-targeted-refresh"></a>2026.06.09 - Full refresh as module function + seconds-scale targeted refresh</h2>
+<p><code>full_refresh(wait=...)</code> reproduces the 7 steps of the legacy
+<code>scripts/abs_refresh.sh</code> pipeline in Python. The flock moved with it:
+<code>fcntl.flock</code> on the SAME <code>/tmp/abs-refresh.lock</code> (same syscall as flock(1)),
+so during the migration window an in-flight bash cron run and a module run
+still exclude each other. <code>wait=False</code> = cron semantics (skip when contended);
+<code>wait=True</code> = delivery semantics (block; queue DONE means delivered).
+Environment-agnostic: bash drainer, SLURM finalizer, cron shim, and
+interactive use call the same function.</p>
+<ul>
+<li><code>targeted_refresh(citation_key=..., output_dir=...)</code> is the hot republish
+loop: the full refresh costs ~20 min (Zotero multi-projection repagination,
+not ABS), where drop -> scan affected libraries -> verify -> per-item
+chapter fix-up takes seconds. NOT scan-only: the republished file's new
+<code>-&#x3C;TS>-&#x3C;hash></code> name leaves chapters pointing at a deleted file until
+<code>fix_item_chapters</code> runs.</li>
+<li>Routing is by existing group dir, fanned out across every push_audio
+projection that already carries the item (a republish always has a prior
+sync). A genuinely new item raises and goes through the full refresh.</li>
+<li>Verification polls the item until its audioFiles serve the new filenames
+(60s budget); a timeout raises rather than reporting false success.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/i9vupzberl2ulptgyeqkt12">Abs_refresh</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+<li><a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

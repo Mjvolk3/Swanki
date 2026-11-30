@@ -1,0 +1,22 @@
+<h1 id="projections"><a aria-hidden="true" class="anchor-heading icon-link" href="#projections"></a>Projections</h1>
+<h2 id="20260609---single-home-for-projection-routing"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---single-home-for-projection-routing"></a>2026.06.09 - Single home for projection routing</h2>
+<p>The citation-key fallback chain (<code>data.citationKey</code> -> <code>"Citation Key:"</code> regex
+on <code>extra</code> -> Zotero item key), <code>resolve_library</code>, <code>classify</code>, and <code>group_key</code>
+were copy-pasted across three scripts; they live here once. <code>projections.yml</code>
+stays external hand-tuned infra data (<code>~/Documents/projects/infra/abs/</code>),
+never Hydra-ized; every entry point takes a <code>projections_path</code> with that
+expanduser default.</p>
+<ul>
+<li>Configs stay raw dicts deliberately: <code>scripts/swanki_anki_sync.py</code> and its
+tests consume the dict shape directly, and pydantic-izing them would force
+churn for no functional gain.</li>
+<li><code>kind_for_key</code> infers Paper/Book from the <code>_CH##_</code> suffix alone -- used by
+the targeted refresh, which works from local artifacts without a Zotero
+round trip (the full refresh classifies from the Zotero item type).</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a></li>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+</ul>

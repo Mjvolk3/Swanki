@@ -1,0 +1,3 @@
+<h1 id="test_audio_card"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_audio_card"></a>Test_audio_card</h1>
+<h2 id="20260312---update-mocks-for-pydantic-ai-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---update-mocks-for-pydantic-ai-migration"></a>2026.03.12 - Update mocks for pydantic-ai migration</h2>
+<p>Updated test mocks from patching <code>OpenAI</code> client to patching <code>swanki.audio.card.text_agent.run_sync</code>. Mock return values now use pydantic-ai <code>RunResult</code>-style objects with <code>.output</code> attribute. Removed <code>openai_client</code> and <code>client</code> parameters from test function calls.</p>

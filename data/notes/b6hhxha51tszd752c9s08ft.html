@@ -1,0 +1,24 @@
+<h1 id="problem-set-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#problem-set-models"></a>Problem Set Models</h1>
+<h2 id="20260426---initial-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---initial-implementation"></a>2026.04.26 - Initial implementation</h2>
+<p>Foundation Pydantic models for <code>mode=solution_manual</code>. Owns:</p>
+<ul>
+<li><code>ProblemSubtype</code> and <code>CardSubtype</code> literals.</li>
+<li><code>ProblemPart</code>, <code>ProblemUnit</code> — one numbered problem with statement, optional inline solution, parts, page span, char count, and referenced figures/equations.</li>
+<li><code>CardPlan</code> (with consistency model_validator), <code>ProvenanceSpan</code>/<code>ProblemProvenance</code>/<code>ProvenanceLog</code>.</li>
+<li><code>ProblemLocation</code>, <code>ProblemPairing</code>, <code>PairingResult</code> — far-apart problem-solution pairing artifact persisted to <code>&#x3C;output_dir>/problem-pairings.yaml</code>.</li>
+<li><code>ProblemTag</code> — strongly-typed parser/renderer for the <code>&#x3C;citation_key>.problem.&#x3C;id></code> tag (replaces fragile <code>str.startswith</code> audit logic with a strict regex round-trip).</li>
+<li>Four pydantic-ai response wrappers (<code>ProblemEnumerationResponse</code>, <code>CardPlanResponse</code>, <code>ProblemCardBatchResponse</code>, <code>ProblemPairingResponse</code>).</li>
+</ul>
+<p><strong>Why response wrappers live here, not in <code>pipeline/problem_set.py</code>:</strong> <code>llm/agents.py</code> imports response types from <code>models/</code>, and <code>pipeline/problem_set.py</code> imports the agents. Importing response types from the pipeline module would cycle.</p>
+<h2 id="20260504---problemtag-regex-extended-for-chapter-prefixed-ids"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260504---problemtag-regex-extended-for-chapter-prefixed-ids"></a>2026.05.04 - ProblemTag regex extended for chapter-prefixed IDs</h2>
+<p>Updated <code>_PROBLEM_TAG_RE</code> to accept chapter-prefixed problem IDs introduced by the MC / Matching / True-False / Completion enumeration work. The middle alternation went from <code>[0-9]+\.[0-9]+|MC-\d+|[A-Z]+-\d+</code> to <code>[0-9]+\.[0-9]+|[A-Z]+(?:-CH\d+)?-\d+</code>. The <code>(?:-CH\d+)?</code> group covers the chapter-prefixed primary form (<code>MC-CH1-7</code>, <code>MAT-CH1-3</code>, <code>TF-CH1-7</code>, <code>CMP-CH2-9</code>) while the optional makes it pick up the bare fallback form (<code>MC-7</code>, <code>MAT-3</code>) used when chapter context is unknown. Verified empirically: the prior regex rejected <code>MC-CH1-7</code> because <code>[A-Z]+-\d+</code> requires the prefix-letters to be immediately followed by <code>-\d+</code>, not by <code>-CH\d+-\d+</code>. Without this fix, <code>audit_coverage</code> Part 3 (which calls <code>ProblemTag.parse</code> per <code>problem_main</code> card tag) would hard-fail with every newly-enumerated review-section problem reported as missing-from-cards.</p>
+<p>No other model changes — <code>ProblemSubtype</code> Literal already covered all five subtypes from the initial implementation, and <code>ProblemUnit</code> shape is unchanged because subtype-specific data (MC choices, Column B options, T/F replacement word, Completion blank position) is encoded as prose inside <code>statement</code> and <code>solution</code> rather than as new optional fields. That keeps the schema single-shape and makes the LLM the single source of card-content rendering.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a></li>
+<li><a href="/Dendron-Template/notes/0gkxjr6lmqdl8pi1z07xij1">__init__</a></li>
+<li><a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a></li>
+<li><a href="/Dendron-Template/notes/glsmodelsglossary000001">Glossary Models</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

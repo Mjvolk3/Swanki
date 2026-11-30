@@ -1,0 +1,44 @@
+<h1 id="concept-diagrams"><a aria-hidden="true" class="anchor-heading icon-link" href="#concept-diagrams"></a>Concept Diagrams</h1>
+<h2 id="20261116---concept-diagrams-as-a-configurable-pipeline-stage"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261116---concept-diagrams-as-a-configurable-pipeline-stage"></a>2026.11.16 - Concept diagrams as a configurable pipeline stage</h2>
+<p>The post-hoc prototype (<a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a>) patched diagrams onto
+live Anki notes, so a regenerate wiped them. This moves the classifier +
+renderer into the pipeline: <code>generate_outputs</code> runs it after the correctness
+and image-leak gates (only final card text is classified) and before any
+markdown / .apkg is written, so the diagram ships in <code>cards-plain.md</code>,
+<code>cards-with-audio.md</code>, the apkg, and the Zotero bundle.</p>
+<ul>
+<li>Config group <code>concept_diagrams</code> (<code>swanki/conf/concept_diagrams/</code>): OFF by
+default; <code>concept_diagrams=on</code> enables it. Keys: <code>model</code>, <code>max_workers</code>,
+<code>selectivity</code>, <code>min_nodes</code>, <code>max_fraction</code>, <code>skip_cards_with_image</code>,
+<code>focus</code>.</li>
+<li>One <code>concept_diagram_agent</code> call per eligible card (no cloze, no existing
+figure) returns a <code>CardDiagramDecision</code>; the v2 lint in
+<a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a> runs inside the pydantic validators, so a
+malformed graph is retried by pydantic-ai rather than rendered.</li>
+<li>The PNG lands in <code>&#x3C;output>/concept-diagrams/concept_&#x3C;card_id>.png</code> (48
+chars, under Anki's 120-char media limit) and is referenced by the new
+<code>PlainCard.diagram_path</code>, emitted by <code>to_md</code> after the answer text.
+It is deliberately not <code>back.image_path</code>: that field means a source figure
+and drives the spoken image summary in <a href="/Dendron-Template/notes/eec275051e774ac494ab386">Card</a>.</li>
+<li>Entity registry: after the first pass, the majority kind per normalised
+label wins; cards that typed a shared label differently are re-asked once
+with the required kinds named.</li>
+<li>Fail-open: a classifier or render failure is logged <code>failed</code> in
+<code>concept-diagram-assessment.json</code> and the card ships without a diagram.</li>
+</ul>
+<p><strong>Selectivity is enforced on the graph, not only in the prompt.</strong> Trial on the
+44 existing montanolopezPhysiologicalLimitationsOpportunities2022 cards (32
+eligible): <code>balanced</code> gave 26 diagrams, <code>strict</code> 24. A review made of
+"why/how" cards really is mostly causal chains, so the prompt dial barely
+moves. <code>min_nodes</code> (default 4) drops the sentence-redrawn 3-node chains and
+<code>max_fraction</code> is a hard cap that keeps the graphs with the most structure
+(<code>structure_rank</code>: cycle rank, then distinct edge kinds, then size).</p>
+<p>Not done: the 374 live Feldmann / Kuchel / Alcamo diagrams are still first
+grammar on the server; re-emitting them is the <code>--regrammar</code> step of
+<a href="/Dendron-Template/notes/9m3tqx7kc2vp5hw8rn1ld0fa">Concept Graph Design Language v2 Rollout</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a></li>
+<li><a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a></li>
+</ul>

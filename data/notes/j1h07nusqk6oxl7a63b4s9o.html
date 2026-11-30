@@ -1,0 +1,399 @@
+<h1 id="04"><a aria-hidden="true" class="anchor-heading icon-link" href="#04"></a>04</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Today "delivery" — getting generated artifacts from a finished pipeline run onto
+the user's self-hosted endpoints — is a pile of loosely-coupled shell + Python
+scripts glued by convention, not a subsystem. <code>sync_to_zotero</code>
+(<code>swanki/sync/zotero.py</code>) runs at pipeline end and is the only step the queue
+knows about; everything after (Anki, ABS) is invoked by hand via
+<code>scripts/swanki_sync.sh</code>. This produces three concrete failures the user hit:</p>
+<ol>
+<li><strong>Queue DONE lies.</strong> <code>scripts/swanki_queue.sh</code> marks a job <code>done/</code> on swanki
+exit 0, which only guarantees the Zotero backup. The contract (per auto-memory
+"Queue DONE = fully delivered") is Zotero backup -> headless Anki -> ABS, in
+order. A job can be DONE yet never reach Anki or ABS.</li>
+<li><strong>Anki push walks the whole library.</strong> <code>scripts/swanki_anki_sync.py</code> re-pushes
+every fox-tagged Zotero item on every run — O(library), slow, and couples a
+per-job delivery to global state.</li>
+<li><strong>ABS refresh is per-invocation and Zotero-flaky.</strong> It both round-trips through
+Zotero (upload then re-download) and inherits pyzotero's short read timeout with
+no retry, so a single 502/504 aborts delivery.</li>
+</ol>
+<p>This plan builds a real, configurable delivery subsystem (<code>swanki/delivery/</code>) with
+two orthogonal axes — <strong>SyncSource</strong> (where canonical artifacts come from:
+<code>local</code> on-disk <code>SWANKI_DATA</code> output, or <code>zotero</code>) and <strong>SyncTarget</strong> (per server:
+<code>anki</code>, <code>abs</code>) — driven by a Hydra config group. It absorbs the proven logic of
+the stable scripts rather than rewriting it, hardens the Zotero client, and fixes
+the queue DONE semantics. No kanban issues are tracked for this work.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>path</th><th>action</th><th>purpose</th><th>stance</th></tr></thead><tbody><tr><td><code>swanki/delivery/__init__.py</code></td><td>NEW</td><td>export <code>SyncSource</code>, <code>SyncTarget</code>, <code>deliver()</code> orchestrator</td><td>n-a</td></tr><tr><td><code>swanki/delivery/source.py</code></td><td>NEW</td><td><code>LocalSource</code> / <code>ZoteroSource</code> resolvers yielding canonical apkg+zip set for a key</td><td>n-a</td></tr><tr><td><code>swanki/delivery/targets/anki.py</code></td><td>NEW</td><td>Anki target: per-item importPackage + single final sync (absorbs <code>swanki_anki_sync.py</code>)</td><td>n-a</td></tr><tr><td><code>swanki/delivery/targets/abs.py</code></td><td>NEW</td><td>ABS target: 7-step scan + projections (absorbs <code>abs_refresh.sh</code> + <code>swanki_abs_sync.py</code>)</td><td>n-a</td></tr><tr><td><code>swanki/delivery/zotero_target.py</code></td><td>NEW</td><td>thin wrapper marking the Zotero backup as a target (delegates to <code>sync_to_zotero</code>)</td><td>n-a</td></tr><tr><td><code>swanki/delivery/markers.py</code></td><td>NEW</td><td>read/write <code>.delivery.json</code> per-target markers for crash-consistent re-drain</td><td>n-a</td></tr><tr><td><code>swanki/delivery/orchestrator.py</code></td><td>NEW</td><td>run targets in order Zotero->Anki->ABS, honor enable flags, ABS debounce hook</td><td>n-a</td></tr><tr><td><code>swanki/conf/delivery/default.yaml</code></td><td>NEW</td><td><code>source: local</code>, all targets enabled, retry knobs</td><td>n-a</td></tr><tr><td><code>swanki/conf/delivery/zotero_source.yaml</code></td><td>NEW</td><td>variant: <code>source: zotero</code> for users without on-disk data</td><td>n-a</td></tr><tr><td><code>swanki/conf/config.yaml</code></td><td>MODIFY</td><td>register <code>delivery: default</code> in the defaults list</td><td>stable</td></tr><tr><td><code>swanki/sync/zotero.py</code></td><td>MODIFY</td><td>harden: explicit <code>httpx.Client</code> timeout + call-site retry wrapper; stays sole fox-tag writer</td><td>stable</td></tr><tr><td><code>swanki/sync/__init__.py</code></td><td>MODIFY</td><td>re-export hardened client helper if shared with delivery</td><td>stable</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>MODIFY</td><td>call <code>deliver()</code> (Zotero backup) at pipeline end behind config, replacing bare <code>sync_to_zotero</code></td><td>stable</td></tr><tr><td><code>scripts/swanki_queue.sh</code></td><td>MODIFY</td><td>DONE = delivered Zotero->Anki->ABS; per-item Anki; ABS debounced once at drain end</td><td>in-flux</td></tr><tr><td><code>scripts/swanki_anki_sync.py</code></td><td>MODIFY</td><td>becomes thin shim -> <code>swanki.delivery</code> anki target (keeps Sync Terminology + tests)</td><td>stable</td></tr><tr><td><code>scripts/abs_refresh.sh</code></td><td>MODIFY</td><td>becomes thin shim -> ABS target; preserves <code>flock -n</code> (cron) vs <code>--wait</code> (delivery)</td><td>stable</td></tr><tr><td><code>scripts/swanki_abs_sync.py</code></td><td>MODIFY</td><td>logic absorbed by ABS target; file kept as shim</td><td>stable</td></tr><tr><td><code>scripts/swanki_sync.sh</code></td><td>MODIFY</td><td>thin shim chaining the subsystem (<code>--projection</code>/<code>--dry-run</code> forwarded)</td><td>stable</td></tr><tr><td><code>scripts/_swanki_zotero_artifacts.py</code></td><td>REFERENCE</td><td>reuse newest-per-content-prefix + <code>_chapter_base</code> logic from local source</td><td>stable</td></tr><tr><td><code>scripts/swanki_enqueue.sh</code></td><td>REFERENCE</td><td>job spec writer; unchanged but informs source key derivation</td><td>provisional</td></tr><tr><td><code>~/Documents/projects/infra/abs/projections.yml</code></td><td>REFERENCE</td><td>ABS target's DATA file (per-projection push_audio/push_anki); consumed, not duplicated into Hydra</td><td>undocumented</td></tr><tr><td><code>tests/test_delivery_source.py</code></td><td>NEW</td><td>local-source globbing + newest-per-prefix selection</td><td>n-a</td></tr><tr><td><code>tests/test_delivery_anki.py</code></td><td>NEW</td><td>migrated 16 assertions from <code>test_swanki_anki_sync.py</code> (importPackage-per-item, single sync, v6)</td><td>n-a</td></tr><tr><td><code>tests/test_delivery_markers.py</code></td><td>NEW</td><td><code>.delivery.json</code> round-trip + resume-on-redrain</td><td>n-a</td></tr><tr><td><code>tests/test_zotero_retry.py</code></td><td>NEW</td><td>retry on 502/504/timeout, 404 skips, exhausts after 3</td><td>n-a</td></tr><tr><td><code>tests/test_swanki_anki_sync.py</code></td><td>MODIFY</td><td>repoint at shim or migrate assertions; keep green</td><td>stable</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Default source = <code>local</code> on gilahyper; <code>zotero</code> selectable.</strong>
+<em>Why:</em> the deliberation verified Zotero API flakiness, and <code>local</code> avoids the
+upload-then-redownload round trip — the artifacts already sit at
+<code>$SWANKI_DATA/&#x3C;key>/&#x3C;content_key></code> the moment the pipeline finishes. Zotero
+stays the backup/provenance sink and is still written every run; it is just not
+the primary read channel. <em>Rejected:</em> zotero-default (Scout-leaning) — adds a
+network dependency to the happy path and makes delivery fail when Zotero is down
+even though the bytes are local.</p>
+</li>
+<li>
+<p><strong>Build the real subsystem, not a thin wrapper.</strong>
+<em>Why:</em> the user's explicit ask is two orthogonal axes (source x target) with
+per-target enable and retry — a feature a shell wrapper cannot express cleanly.
+<em>Rejected:</em> Scout B's minimal-diff "just fix the queue hook" — it leaves the
+walk-all Anki push and per-job ABS refresh untouched, i.e. fixes one of three
+failures.</p>
+</li>
+<li>
+<p><strong>Absorb proven script logic; do not rewrite from scratch; keep scripts as
+shims.</strong> <em>Why:</em> <code>swanki_anki_sync.py</code>, <code>abs_refresh.sh</code>, <code>swanki_abs_sync.py</code>,
+<code>swanki_sync.sh</code>, <code>_swanki_zotero_artifacts.py</code> are STABLE — they carry paired
+dendron notes with documented invariants (2026-04 to 05-27) and a 16-test pin.
+Their behavior is correct; only the <em>orchestration</em> around them is broken.
+Lifting their bodies into <code>swanki/delivery/</code> and leaving the scripts as thin
+shims preserves the Sync Terminology shortcuts, the cron entrypoint, and the
+existing tests. <em>Rejected:</em> deleting the scripts — breaks "land on abs" /
+"push to anki" muscle memory and the cron job, for no gain.</p>
+</li>
+<li>
+<p><strong>Zotero hardening via explicit <code>httpx.Client</code> + call-site retry, NOT the
+<code>DEFAULT_TIMEOUT</code> poke.</strong> <em>Why:</em> pyzotero 1.11.0 is entirely httpx-based
+(established by the deliberation's verification); the existing
+<code>pyzotero._client.DEFAULT_TIMEOUT = 180</code> poke is read at client construction and
+is ineffective unless the bound name is mutated before the client is built — a
+fragile internal. Constructing the client with
+<code>httpx.Client(timeout=httpx.Timeout(180, connect=60))</code> and wrapping
+<code>items()/children()/file()</code> with a retry decorator that catches <strong>httpx</strong>
+exceptions (not <code>requests.exceptions</code>) is robust and explicit. <strong>This lands
+first</strong>, independently, so the existing scripts benefit immediately. <em>Rejected:</em>
+keeping the poke — silently no-ops on current pyzotero.</p>
+</li>
+<li>
+<p><strong>Queue DONE = delivered to all enabled targets in order, recorded by
+per-target markers.</strong> <em>Why:</em> exit-0 only proves Zotero. Emitting a
+<code>.delivery.json</code> per content key ({zotero, anki, abs} timestamps) makes DONE a
+verifiable state and lets a re-drain after a crash resume mid-delivery instead of
+re-pushing. <em>Rejected:</em> a single boolean DONE — loses which target succeeded,
+forcing full re-delivery on any partial failure.</p>
+</li>
+<li>
+<p><strong>ABS refresh debounced once at end-of-drain, not per job.</strong>
+<em>Why:</em> the ABS scan is a library-wide operation; running it per job is
+redundant and slow. The queue collects "ABS dirty" across drained jobs and fires
+one <code>--wait</code> refresh at the end. <em>Rejected:</em> per-job refresh (status quo).</p>
+</li>
+<li>
+<p><strong>projections.yml stays the ABS target's DATA file.</strong>
+<em>Why:</em> it is hand-tuned per-projection routing (push_audio/push_anki), already
+the right shape, and lives outside the repo at
+<code>~/Documents/projects/infra/abs/projections.yml</code>. Duplicating it into Hydra would
+create two sources of truth. Hydra configures <em>source selection + target enable +
+retry</em>; projections.yml configures <em>which projection gets what</em>. <em>Rejected:</em>
+migrating projections into the Hydra group.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<h3 id="contracts"><a aria-hidden="true" class="anchor-heading icon-link" href="#contracts"></a>Contracts</h3>
+<p>Two small structures. <code>SyncSource</code> is a Protocol with one method:
+<code>resolve(key, content_key) -> ArtifactSet</code>, where <code>ArtifactSet</code> is a frozen
+dataclass <code>{apkgs: list[Path], zips: list[Path], key, content_key}</code>. Two
+implementations: <code>LocalSource</code> and <code>ZoteroSource</code>. <code>SyncTarget</code> is a Protocol:
+<code>push(artifacts, *, dry_run) -> TargetResult</code> plus a <code>name</code> ("anki"|"abs"|
+"zotero") and an <code>enabled</code> flag read from Hydra. Keeping these as Protocols (not a
+<code>_target_</code> registry) matches the existing plain-nested-dict Hydra style — no
+instantiation magic.</p>
+<h3 id="localsource"><a aria-hidden="true" class="anchor-heading icon-link" href="#localsource"></a>LocalSource</h3>
+<p>Globs <code>$SWANKI_DATA/&#x3C;key>/&#x3C;content_key>/</code> for <code>*.apkg</code> and audio <code>*.zip</code>, then
+reuses the <strong>newest-per-content-prefix</strong> selection from
+<code>scripts/_swanki_zotero_artifacts.py</code> (<code>latest_apkgs</code>/<code>latest_zips</code> +
+<code>_chapter_base</code> truncation) so multi-chapter directories pick one current artifact
+per chapter base, not every historical timestamped file. This is the same dedupe
+the Zotero pruner already trusts; lifting it into a shared helper avoids divergence.
+ZoteroSource keeps the existing download-newest-attachment behavior for users
+without on-disk data.</p>
+<h3 id="anki-target"><a aria-hidden="true" class="anchor-heading icon-link" href="#anki-target"></a>Anki target</h3>
+<p>Absorbs <code>swanki_anki_sync.py</code>: assert AnkiConnect <code>version >= 6</code> (fail loud — the
+addon is archived, so a silent skip would hide breakage), then
+<code>importPackage</code> <strong>per resolved apkg for this item only</strong> (the per-item fix —
+no library walk), then a <strong>single</strong> final <code>sync</code> action. The 16 assertions in
+<code>tests/test_swanki_anki_sync.py</code> (importPackage-per-apkg, one final sync, v6 gate)
+migrate verbatim into <code>tests/test_delivery_anki.py</code>.</p>
+<h3 id="abs-target"><a aria-hidden="true" class="anchor-heading icon-link" href="#abs-target"></a>ABS target</h3>
+<p>Absorbs the 7-step <code>abs_refresh.sh</code> pipeline (Zotero->ABS folder sync via
+<code>swanki_abs_sync.py</code> reading projections.yml, stale-chapter clean, chapter-title
+set, library scan) and <code>swanki_abs_sync.py</code>'s per-projection push_audio/push_anki
+routing. Critically it preserves the <strong>lock distinction</strong>: cron uses <code>flock -n</code>
+(skip if busy), delivery-driven refresh uses <code>--wait</code> (block until the lock frees)
+so a drain never silently no-ops its ABS step. Debounce lives in the orchestrator,
+not here — the target stays a pure "do one refresh" unit.</p>
+<h3 id="zotero-hardening-lands-first"><a aria-hidden="true" class="anchor-heading icon-link" href="#zotero-hardening-lands-first"></a>Zotero hardening (lands first)</h3>
+<p>Independent first PR. Replace the ineffective <code>DEFAULT_TIMEOUT</code> poke with an
+explicit client and a retry wrapper:</p>
+<pre class="language-python"><code class="language-python">client <span class="token operator">=</span> httpx<span class="token punctuation">.</span>Client<span class="token punctuation">(</span>timeout<span class="token operator">=</span>httpx<span class="token punctuation">.</span>Timeout<span class="token punctuation">(</span><span class="token number">180.0</span><span class="token punctuation">,</span> connect<span class="token operator">=</span><span class="token number">60.0</span><span class="token punctuation">)</span><span class="token punctuation">)</span>
+<span class="token comment"># wrap items()/children()/file(): 3 tries, exp backoff + jitter,</span>
+<span class="token comment"># retry on httpx.TimeoutException + 502/503/504; 404 -> skip, do not retry</span>
+</code></pre>
+<p><code>sync_to_zotero</code> keeps its 600s upload timeout patch and remains the <strong>sole</strong>
+fox-tag writer (idempotent append on success) — the delivery layer never touches
+the tag.</p>
+<h3 id="queue-done-rework"><a aria-hidden="true" class="anchor-heading icon-link" href="#queue-done-rework"></a>Queue DONE rework</h3>
+<p><code>swanki_queue.sh</code> after a swanki exit 0 invokes <code>python -m swanki.delivery</code> for the
+job's key, which runs targets in order <strong>Zotero backup -> Anki -> ABS</strong> and writes
+<code>.delivery.json</code> markers (one per target with a timestamp) into the job's output
+dir. The job moves to <code>done/</code> only when all <em>enabled</em> targets are marked; partial
+failure goes to <code>failed/</code> with the marker showing exactly which target stuck, so a
+re-drain resumes from the unmarked target. ABS is <strong>not</strong> run per job here — the
+orchestrator records "ABS dirty" and the drainer fires one debounced ABS refresh
+after the pending queue empties.</p>
+<h3 id="execution-order"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution-order"></a>Execution order</h3>
+<ol>
+<li>Zotero hardening (<code>swanki/sync/zotero.py</code> + <code>test_zotero_retry.py</code>) — isolated,
+immediately useful.</li>
+<li><code>swanki/delivery/</code> package: source resolvers, anki + abs + zotero targets,
+markers, orchestrator; register <code>delivery</code> group in <code>config.yaml</code> defaults.</li>
+<li>Rewire <code>pipeline.py</code> to call <code>deliver()</code> for the Zotero backup target.</li>
+<li>Rework <code>swanki_queue.sh</code> DONE + ABS debounce.</li>
+<li>Convert <code>swanki_anki_sync.py</code> / <code>abs_refresh.sh</code> / <code>swanki_abs_sync.py</code> /
+<code>swanki_sync.sh</code> to shims; migrate/repoint tests.</li>
+</ol>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li><strong>pyzotero is httpx, not requests.</strong> Retry/except clauses must catch
+<code>httpx.TimeoutException</code> / <code>httpx.HTTPStatusError</code>, never
+<code>requests.exceptions.*</code> — the latter would never fire. (Established by the
+deliberation's verification of pyzotero 1.11.0.)</li>
+<li><strong>Zotero 404 must skip, not retry.</strong> A missing item/attachment is terminal —
+retrying wastes the backoff budget and masks the real "artifact absent"
+condition. Only 502/503/504 + timeouts retry.</li>
+<li><strong><code>abs_refresh.sh</code> <code>flock -n</code> silently skips.</strong> The cron path is correct to skip
+when busy, but the delivery path must use <code>--wait</code> or a contended drain will mark
+ABS delivered without doing anything. Keep both modes (Decision/ABS target).</li>
+<li><strong>Lockfile in <code>/tmp</code> is lost on reboot.</strong> <code>flock /tmp/abs-refresh.lock</code> is fine
+for mutual exclusion but do not treat lock presence as durable delivery state —
+that is what <code>.delivery.json</code> is for.</li>
+<li><strong>Queue crash-consistency.</strong> If the drainer dies mid-delivery, exit code is
+unreliable; recovery reads <code>.delivery.json</code> and re-runs only unmarked targets.
+Markers are the source of truth, not the <code>done/</code>/<code>failed/</code> directory move.</li>
+<li><strong>Flatpak <code>--filesystem</code> allowlist.</strong> Headless Anki runs <code>--filesystem=/scratch:ro</code>
+— apkgs handed to <code>importPackage</code> must resolve under <code>/scratch</code> (where
+<code>SWANKI_DATA</code> lives on gilahyper). A staged copy outside the allowlist would
+import-fail with an opaque error.</li>
+<li><strong>AnkiConnect addon is archived.</strong> Assert <code>version >= 6</code> and fail loud; do not
+degrade to a skip — a silent skip would let DONE be marked with no Anki push.</li>
+<li><strong>import + sync is non-atomic.</strong> <code>importPackage</code> per item then one <code>sync</code>: if
+sync fails after imports succeed, the Anki marker must NOT be written, so re-drain
+re-syncs (importPackage is idempotent on identical apkg).</li>
+<li><strong>Local-source newest-by-mtime ambiguity.</strong> Two artifacts for the same chapter
+base with near-equal mtimes can tie; reuse <code>_chapter_base</code> truncation +
+timestamp-in-filename ordering (the existing pruner logic), not raw <code>st_mtime</code>,
+to pick deterministically.</li>
+<li><strong>New Hydra group must be in <code>config.yaml</code> defaults.</strong> Adding
+<code>swanki/conf/delivery/*.yaml</code> without the <code>delivery: default</code> line in the
+defaults list makes composition fail at startup — easy to miss.</li>
+<li><strong>Commit hash before Zotero sync.</strong> <code>sync_to_zotero</code> embeds the git HEAD short
+hash as artifact provenance (auto-memory rule). The Zotero backup target must
+run after the final commit/rebase, or re-sync; the delivery ordering
+(Zotero first) must not front-run the commit step.</li>
+<li><strong>Staging dir cleanup.</strong> If any target copies into a temp staging dir, clean it
+on both success and failure so re-drains do not accumulate or read stale stages.</li>
+<li><strong>projections.yml lives outside the repo.</strong> At
+<code>~/Documents/projects/infra/abs/projections.yml</code>; the ABS target must resolve it
+by the documented home-relative path (as <code>swanki_abs_sync.py</code> does), not a
+repo-relative one.</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li><strong>pytest:</strong> <code>tests/test_delivery_source.py</code>, <code>tests/test_delivery_anki.py</code>
+(migrated 16 assertions: importPackage-per-item, single final sync, v6 gate),
+<code>tests/test_delivery_markers.py</code> (round-trip + resume), <code>tests/test_zotero_retry.py</code>
+(502/504/timeout retry, 404 skip, exhaust-after-3). Existing
+<code>tests/test_swanki_anki_sync.py</code>, <code>tests/test_zotero_prune.py</code>,
+<code>tests/test_abs_bookmarks.py</code> stay green (shims).</li>
+<li><strong>mypy</strong> + <strong>ruff</strong> on <code>swanki/delivery/**</code> and modified files.</li>
+<li><strong>Config composition:</strong> <code>~/opt/miniconda3/envs/swanki/bin/Swanki swanki --cfg=job</code>
+resolves with the new <code>delivery</code> group present and <code>source: local</code>.</li>
+<li><strong>Manual smoke (dry-run):</strong> deliver an already-generated chapter (e.g. Kuchel
+CH01) via <code>source=local</code> to anki + abs targets with <code>--dry-run</code>; confirm the
+local source globs <code>$SWANKI_DATA/&#x3C;key>/&#x3C;content_key></code> and resolves one apkg + one
+zip per chapter base, no Zotero round trip. Then a live run: verify three
+<code>.delivery.json</code> markers appear in order, and a single ABS refresh fires after the
+(single-job) queue drains, not per job.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a></li>
+<li><a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a></li>
+<li><a href="/Dendron-Template/notes/86je3irxsdghpon5i5ffqaz">Zotero</a></li>
+<li><a href="/Dendron-Template/notes/qa6hj5ksj7udscnpq92ufg5">Zotero_client</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

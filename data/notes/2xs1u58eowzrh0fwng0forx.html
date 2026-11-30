@@ -1,0 +1,94 @@
+<h1 id="swanki-queue"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-queue"></a>Swanki Queue</h1>
+<h2 id="20260601---serial-generation-drain-queue"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260601---serial-generation-drain-queue"></a>2026.06.01 - Serial generation drain queue</h2>
+<p>Fire-and-forget queue for running many swanki sources without babysitting
+blocking. <code>scripts/swanki_enqueue.sh</code> drops a JSON spec into
+<code>~/.swanki-queue/pending/</code>; <code>scripts/swanki_queue.sh</code> (run by the
+<code>swanki-queue.service</code> systemd --user unit) drains it one job at a time and
+moves each spec to <code>done/</code> or <code>failed/</code> with a per-job log under <code>logs/</code>.</p>
+<p><strong>Why serial, not SLURM/parallel.</strong> The bottleneck is the single shared Fish
+TTS server, not compute slots — one swanki run already saturates all its
+workers, so parallelism only thrashes the GPU. SLURM's strengths (multi-node,
+fair-share, preemption) are wasted on one box + one service. So the queue is a
+serial drainer whose concurrency knob keys off <strong>Fish capacity, not GPU
+count</strong>.</p>
+<p><strong>Knobs (env, settable via <code>systemctl --user edit swanki-queue</code>):</strong></p>
+<ul>
+<li><code>SWANKI_QUEUE_CONCURRENCY</code> (default 1) — in-flight jobs. Keep at 1 while one
+Fish server backs the box; raise only if Fish is scaled to serve more
+concurrent streams.</li>
+<li><code>SWANKI_QUEUE_EXECUTOR</code> (<code>local</code> | <code>noop</code> | <code>slurm</code>) — <code>local</code> runs swanki
+directly; <code>noop</code> is a dry-run that logs the composed argv (handy to verify a
+job before committing GPU time); <code>slurm</code> is a forward-compat stub.</li>
+<li><code>SWANKI_REPO</code>, <code>SWANKI_CONDA_SH</code>, <code>SWANKI_QUEUE_DIR</code>, <code>SWANKI_QUEUE_POLL</code>.</li>
+</ul>
+<p><strong>Usage.</strong></p>
+<pre class="language-bash"><code class="language-bash"><span class="token comment"># paper</span>
+scripts/swanki_enqueue.sh --pdf /path/paper.pdf --key smith2024
+<span class="token comment"># book chapter (author voice + extra override)</span>
+scripts/swanki_enqueue.sh --pdf /path/ch01.pdf --key someBook2020 <span class="token punctuation">\</span>
+  --content-key someBook2020_CH01_intro --voice fish_speech_bechtel <span class="token punctuation">\</span>
+  --author <span class="token string">"Jane Doe"</span> --extra <span class="token string">"pipeline.processing.cards_per_segment=4"</span>
+</code></pre>
+<p>Each job runs <code>swanki pdf_path=… citation_key=… audio=all anki=default ocr=mineru models=&#x3C;voice> zotero=sync [content_key=… +output_dir=&#x3C;key>/&#x3C;ck>] [+author=…] confirm_before_generation=false [extra]</code>. <code>zotero=sync</code> + the cron
+<code>abs_refresh</code> land artifacts automatically; the Zotero item for <code>citation_key</code>
+must already exist (else run with <code>--extra "zotero=default"</code> for local-only).</p>
+<p><strong>Install (machine-level — references the main repo scripts path):</strong></p>
+<pre class="language-bash"><code class="language-bash"><span class="token function">mkdir</span> -p ~/.config/systemd/user
+<span class="token function">ln</span> -sf ~/Documents/projects/Swanki/scripts/swanki-queue.service <span class="token punctuation">\</span>
+       ~/.config/systemd/user/swanki-queue.service
+systemctl --user daemon-reload
+systemctl --user <span class="token builtin class-name">enable</span> --now swanki-queue.service
+</code></pre>
+<p>Inspect: <code>systemctl --user status swanki-queue</code>, <code>journalctl --user -u swanki-queue -f</code>, <code>tail -f ~/.swanki-queue/queue.log</code>, <code>ls ~/.swanki-queue/pending</code> (depth).</p>
+<p><strong>Robustness.</strong> A restart requeues any spec orphaned in <code>running/</code> (systemd
+kills in-flight children); swanki auto-increments <code>output_dir</code>, so a re-run is
+safe. FIFO by filename timestamp. Spec claim is an atomic <code>mv pending→running</code>.</p>
+<p><strong>Dual-purpose future.</strong> When the box runs Fish on half the GPUs and SLURM jobs
+on the rest, the same spec/interface survives: either bump
+<code>SWANKI_QUEUE_CONCURRENCY</code> to Fish's concurrent-stream capacity, or flip
+<code>SWANKI_QUEUE_EXECUTOR=slurm</code> and implement the stub (submit <code>sbatch</code> with
+<code>--dependency=singleton</code> or array <code>%N</code>, capped to Fish capacity). Truly
+efficient GPU sharing — parallel OCR across SLURM GPUs while TTS serializes on
+Fish, without a job holding a GPU idle during the long TTS wait — would need
+the pipeline split into per-phase jobs (OCR/card job releases its GPU; a
+GPU-less TTS job streams Fish). That refactor is deferred; the spec-file
+interface survives it.</p>
+<h2 id="20260604---done--delivered-zotero---anki---abs"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260604---done--delivered-zotero---anki---abs"></a>2026.06.04 - DONE = delivered (Zotero -> Anki -> ABS)</h2>
+<p><a href="/Dendron-Template/notes/j1h07nusqk6oxl7a63b4s9o">04</a>, <a href="/Dendron-Template/notes/l2ht1mry2lnq5h6pxszowe6">Delivery</a>.
+Closes the gap flagged in <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">feedback_queue_done_means_delivered (Private)</a>: jobs used to
+move to <code>done/</code> on swanki exit 0 (Zotero upload only). Now, after a clean
+generation, the drainer runs <code>python -m swanki.delivery deliver</code> for the job,
+which delivers Zotero backup -> Anki (per item) and writes <code>.delivery.json</code>
+markers. A spec moves to <code>done/</code> only when that succeeds.</p>
+<ul>
+<li>Job invocation changed <code>zotero=sync</code> -> <code>zotero=default</code>: the delivery step
+owns the Zotero upload now, so the pipeline must not also upload.</li>
+<li>New outcome <code>undelivered/</code> (generation ok, delivery failed) keeps artifacts +
+markers on disk for a resumeable re-run — distinct from <code>failed/</code> (generation
+failed) so a delivery flake never forces a regenerate.</li>
+<li>ABS is debounced: each delivered job touches <code>$SWANKI_QUEUE_DIR/abs-dirty</code>;
+the drainer fires ONE <code>finalize-abs</code> (blocking <code>--wait</code> lock) on the
+busy->idle edge, then clears the flag.</li>
+<li><code>SWANKI_QUEUE_DELIVER=0</code> opts out of delivery (generation-only). Delivery only
+runs under <code>EXECUTOR=local</code>.</li>
+</ul>
+<h2 id="20260606---slurm-native-bridge-the-slurm-executor-is-real-now"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---slurm-native-bridge-the-slurm-executor-is-real-now"></a>2026.06.06 - SLURM-native bridge (the <code>slurm</code> executor is real now)</h2>
+<p>The <code>slurm</code> executor stub is implemented as an additive bridge: it exports the
+spec as <code>SWANKI_JOB_*</code> and submits <a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a> via
+<code>sbatch --parsable --export=ALL</code>, then moves the spec to <code>done/</code> (SLURM owns the
+job lifecycle + in-job delivery from there). <code>DRY_RUN=1</code> prints the submission
+instead of running it. The <code>local</code> drain path is unchanged, so the live drainer
+keeps working until the cutover retires it. End-state: enqueue == sbatch
+(<code>SWANKI_QUEUE_EXECUTOR=slurm</code> on <a href="/Dendron-Template/notes/scr1swankienqueue0dualbackend">Swanki Enqueue</a>) and this loop is
+disabled. Bridge-not-delete keeps the change additive while the box still runs the
+Docker-Fish + drainer setup. Concurrency moves from <code>SWANKI_QUEUE_CONCURRENCY</code>
+(Fish-capacity) to a SLURM QOS <code>GrpTRES=gres/gpu=N</code> cap and
+<code>--dependency=singleton</code>. Plan: <a href="/Dendron-Template/notes/iht7s0teac3ovgwytil5ama">06</a>;
+cutover: <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scr1swankifinalizeabs0singleton">Swanki Finalize ABS (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

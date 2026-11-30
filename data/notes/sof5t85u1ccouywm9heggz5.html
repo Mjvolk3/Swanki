@@ -1,0 +1,23 @@
+<h1 id="libraries"><a aria-hidden="true" class="anchor-heading icon-link" href="#libraries"></a>Libraries</h1>
+<h2 id="20260609---library-ensure--index-durable-record-for-deleted-setup-script"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---library-ensure--index-durable-record-for-deleted-setup-script"></a>2026.06.09 - Library ensure + index (durable record for deleted setup script)</h2>
+<p><code>ensure_libraries</code> is the port of the deleted, previously undocumented
+<code>scripts/abs_setup_libraries.py</code>: idempotently create
+<code>/audiobooks/&#x3C;proj>/Swanki-&#x3C;Kind>-&#x3C;Audiotype></code> libraries per projection;
+existing folders are left untouched; a library name colliding across
+projections gets the <code>&#x3C;proj>:</code> prefix.</p>
+<ul>
+<li><code>build_library_index</code> inverts folder paths to
+<code>(projection, kind, audiotype) -> library_id</code>, normalizing audiotype to
+lowercase on BOTH store and lookup. The legacy scripts disagreed on case,
+which left <code>abs_setup_collections.py</code> lookups silently missing -- a latent
+bug fixed by the normalization.</li>
+<li><code>library_items_by_title</code> documents the ABS&#x3C;->Zotero contract: item title /
+folder name == citation key (group key for books); unmatched folders are
+silently skipped ON PURPOSE so non-swanki items coexist in the libraries.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/yj4v1xvnx4vx7r33bjkdrfu">Abs</a></li>
+<li><a href="/Dendron-Template/notes/4pyuqs6e1y5snq5594bzep4">Metadata</a></li>
+</ul>

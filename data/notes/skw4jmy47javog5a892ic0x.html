@@ -1,0 +1,55 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>Plan 0</h1>
+<p>Zotero Paper Import for Swanki</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Papers to process are tracked in scratch notes (e.g., <code>scratch.2026.02.06.104018-CO-Biotech2026-papers.md</code>) as checkbox lists with citation keys. Currently importing requires manually downloading PDFs. We want: give a citation key -> download PDF(s) from Zotero -> create <code>Swanki_Data/{key}/</code> -> then <code>/clean-pdf</code> handles the rest.</p>
+<p>Test case: <code>montanolopezPhysiologicalLimitationsOpportunities2022</code> -- should create <code>../Swanki_Data/montanolopezPhysiologicalLimitationsOpportunities2022/</code> with the PDF.</p>
+<h2 id="files-to-createmodify"><a aria-hidden="true" class="anchor-heading icon-link" href="#files-to-createmodify"></a>Files to Create/Modify</h2>
+<h3 id="1-scriptszotero_importpy-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-scriptszotero_importpy-new"></a>1. <code>scripts/zotero_import.py</code> (new)</h3>
+<p>Simple script. Takes citation key(s) as args. Reads <code>ZOTERO_API_KEY</code> and <code>ZOTERO_LIBRARY_ID</code> from <code>.env</code>. Connects via pyzotero as user library. Searches for item by citation key, downloads PDF attachment(s) to <code>../Swanki_Data/{key}/</code>. Prints what it downloaded.</p>
+<h3 id="2-claudeskillszotero-importskillmd-new"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-claudeskillszotero-importskillmd-new"></a>2. <code>.claude/skills/zotero-import/SKILL.md</code> (new)</h3>
+<p>Skill that takes citation key(s), tells user to run the script, then after download runs <code>/clean-pdf</code>.</p>
+<h3 id="3-pyprojecttoml-modify"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-pyprojecttoml-modify"></a>3. <code>pyproject.toml</code> (modify)</h3>
+<p>Add <code>pyzotero</code> to dependencies.</p>
+<h3 id="4-env-user-adds-manually"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-env-user-adds-manually"></a>4. <code>.env</code> (user adds manually)</h3>
+<pre><code>ZOTERO_API_KEY=&#x3C;your-key>
+ZOTERO_LIBRARY_ID=&#x3C;your-user-id>
+</code></pre>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p>Run <code>python scripts/zotero_import.py montanolopezPhysiologicalLimitationsOpportunities2022</code> and confirm PDF appears in <code>../Swanki_Data/montanolopezPhysiologicalLimitationsOpportunities2022/</code>.</p>
+<h2 id="extra-context"><a aria-hidden="true" class="anchor-heading icon-link" href="#extra-context"></a>Extra Context</h2>
+<p>Papers are tracked in scratch notes as citation key checklists. Currently importing requires manually downloading PDFs from Zotero. This adds a script and skill: give a citation key -> download PDF(s) from Zotero -> create <code>Swanki_Data/{key}/</code> -> then <code>/clean-pdf</code> handles the rest.</p>
+<h2 id="changes"><a aria-hidden="true" class="anchor-heading icon-link" href="#changes"></a>Changes</h2>
+<h3 id="1-create-scriptszotero_importpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-create-scriptszotero_importpy"></a>1. Create <code>scripts/zotero_import.py</code></h3>
+<ul>
+<li>Uses <code>pyzotero</code> to connect as user library (<code>Zotero(library_id, 'user', api_key)</code>)</li>
+<li>Reads <code>ZOTERO_API_KEY</code> and <code>ZOTERO_LIBRARY_ID</code> from <code>.env</code> via <code>python-dotenv</code></li>
+<li>Search strategy: <code>zot.items(q=citation_key)</code> for server-side narrowing, then client-side filter on <code>data["extra"]</code> for <code>Citation Key: {key}</code> (BetterBibTeX) or <code>data.get("citationKey")</code> (Zotero 7 native)</li>
+<li>Falls back to <code>qmode="everything"</code> if first search finds nothing</li>
+<li>Gets PDF attachments via <code>zot.children(item_key)</code>, filters <code>contentType == "application/pdf"</code></li>
+<li>Downloads via <code>zot.file(attachment_key)</code> -> writes bytes to <code>../Swanki_Data/{key}/{key}.pdf</code></li>
+<li>Multiple PDFs: <code>{key}.pdf</code>, <code>{key}_si1.pdf</code>, <code>{key}_si2.pdf</code></li>
+<li>Uses Pydantic models for config and download results (project convention)</li>
+<li>argparse CLI: <code>python scripts/zotero_import.py &#x3C;key1> [key2 ...]</code></li>
+<li>No try-except — asserts for preconditions, raises LookupError on no match</li>
+</ul>
+<h3 id="2-create-claudeskillszotero-importskillmd"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-create-claudeskillszotero-importskillmd"></a>2. Create <code>.claude/skills/zotero-import/SKILL.md</code></h3>
+<ul>
+<li>Skill that accepts citation key(s) as arguments</li>
+<li>Step 1: Run <code>python scripts/zotero_import.py &#x3C;keys></code></li>
+<li>Step 2: For each key, chain to <code>/clean-pdf {key}</code></li>
+<li>Step 3: Report summary</li>
+</ul>
+<h3 id="3-modify-pyprojecttoml"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-modify-pyprojecttoml"></a>3. Modify <code>pyproject.toml</code></h3>
+<ul>
+<li>Add <code>"pyzotero"</code> to dependencies (line 36, before closing <code>]</code>)</li>
+</ul>
+<h2 id="verification-commands"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification-commands"></a>Verification Commands</h2>
+<pre class="language-bash"><code class="language-bash">/Users/michaelvolk/miniconda3/bin/python scripts/zotero_import.py montanolopezPhysiologicalLimitationsOpportunities2022
+<span class="token function">ls</span> <span class="token punctuation">..</span>/Swanki_Data/montanolopezPhysiologicalLimitationsOpportunities2022/
+</code></pre>
+<p>Confirm PDF appears in the directory.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ltb6tnuikdyy1zswq4uph7">9</a></li>
+</ul>

@@ -1,0 +1,322 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>plan-0</h1>
+<h2 id="problem"><a aria-hidden="true" class="anchor-heading icon-link" href="#problem"></a>Problem</h2>
+<p>The codebase is 100% OpenAI-coupled in two distinct ways:</p>
+<ol>
+<li><strong>Instructor-patched <code>OpenAI()</code></strong> — structured extraction (cards, summaries, feedback critique)</li>
+<li><strong>Raw <code>OpenAI()</code> client</strong> — free-form text generation (audio transcripts, image summaries, citation humanization)</li>
+</ol>
+<p>Both must be addressed for multi-provider support (Anthropic Claude, etc.).</p>
+<h3 id="where-openai-is-hardcoded"><a aria-hidden="true" class="anchor-heading icon-link" href="#where-openai-is-hardcoded"></a>Where OpenAI Is Hardcoded</h3>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Location</th><th>Pattern</th><th>Purpose</th></tr></thead><tbody><tr><td><code>pipeline/pipeline.py:145</code></td><td><code>instructor.patch(OpenAI())</code></td><td>Card gen, summary, feedback</td></tr><tr><td><code>pipeline/pipeline.py:2190</code></td><td><code>OpenAI()</code> raw</td><td>Audio transcript generation</td></tr><tr><td><code>audio/lecture.py:527</code></td><td><code>instructor.from_openai()</code></td><td>Lecture critique (structured)</td></tr><tr><td><code>audio/lecture.py:273</code></td><td>raw <code>openai_client.chat.completions.create()</code></td><td>Lecture transcript generation</td></tr><tr><td><code>audio/card.py:190,576</code></td><td>raw <code>client.chat.completions.create()</code></td><td>Card audio transcripts, citation humanization</td></tr><tr><td><code>audio/reading.py:98,257</code></td><td>raw <code>openai_client.chat.completions.create()</code></td><td>Reading audio (2-pass)</td></tr><tr><td><code>audio/summary.py:79</code></td><td>raw <code>openai_client.chat.completions.create()</code></td><td>Summary narration</td></tr><tr><td><code>processing/image_processor.py:119</code></td><td><code>OpenAI()</code> raw</td><td>Vision-based image summarization</td></tr><tr><td><code>utils/pdf_classifier.py:80</code></td><td><code>instructor.from_openai(OpenAI())</code></td><td>Page classification</td></tr></tbody></table>
+<p><strong>Note:</strong> <code>card.py:577</code> hardcodes <code>"gpt-4o-mini"</code> for citation humanization — the only place a model name is hardcoded rather than configured via Hydra.</p>
+<h2 id="three-options"><a aria-hidden="true" class="anchor-heading icon-link" href="#three-options"></a>Three Options</h2>
+<h3 id="option-a-stay-with-instructor--add-litellm"><a aria-hidden="true" class="anchor-heading icon-link" href="#option-a-stay-with-instructor--add-litellm"></a>Option A: Stay with instructor + add litellm</h3>
+<p><strong>Approach:</strong> Use litellm as a drop-in replacement for the raw <code>OpenAI()</code> client, and use instructor's litellm integration for structured calls.</p>
+<ul>
+<li>litellm provides an OpenAI-compatible interface for 100+ providers</li>
+<li>instructor already supports <code>instructor.from_litellm(completion)</code></li>
+<li>Raw calls: <code>litellm.completion()</code> has the same signature as <code>openai.chat.completions.create()</code></li>
+<li>Model names become <code>"anthropic/claude-sonnet-4-20250514"</code>, <code>"openai/gpt-5"</code>, etc.</li>
+</ul>
+<p><strong>Pros:</strong></p>
+<ul>
+<li>Minimal code restructuring — same call patterns, just swap client creation</li>
+<li>Per-call <code>response_model</code> stays first-class</li>
+<li>Per-call tenacity <code>Retrying</code> objects still work</li>
+<li><code>response_model=None</code> still works (it's just a raw litellm call)</li>
+<li>Smallest migration effort</li>
+</ul>
+<p><strong>Cons:</strong></p>
+<ul>
+<li>litellm is a large dependency with many transitive deps</li>
+<li>litellm is a third-party translation layer — adds a point of failure</li>
+<li>Provider-specific features (like Anthropic's extended thinking) harder to access</li>
+</ul>
+<h3 id="option-b-migrate-to-pydanticai"><a aria-hidden="true" class="anchor-heading icon-link" href="#option-b-migrate-to-pydanticai"></a>Option B: Migrate to pydanticAI</h3>
+<p><strong>Approach:</strong> Replace both instructor and raw OpenAI calls with pydanticAI <code>Agent</code> objects.</p>
+<p><strong>Pros:</strong></p>
+<ul>
+<li>Native multi-provider support (OpenAI, Anthropic, Gemini, etc.)</li>
+<li>Maintained by the Pydantic team — tight Pydantic v2 integration</li>
+<li>Built-in observability via Logfire</li>
+<li>Growing ecosystem, likely to become the standard</li>
+</ul>
+<p><strong>Cons:</strong></p>
+<ul>
+<li>Agent-oriented design doesn't fit Swanki's stateless extraction pattern</li>
+<li>Need 6+ separate <code>Agent</code> instances (one per <code>response_model</code>)</li>
+<li>Per-call tenacity retry strategies lost — only integer retries or transport-level config</li>
+<li><code>response_model=None</code> (raw text output, used in pipeline.py:3094) has no equivalent</li>
+<li>Dual-client pattern in lecture.py (raw for generation, instructor for critique) becomes awkward</li>
+<li>13+ call sites across 3 files to restructure</li>
+<li>Async-first design, Swanki is synchronous</li>
+</ul>
+<h3 id="option-c-thin-abstraction-layer-diy"><a aria-hidden="true" class="anchor-heading icon-link" href="#option-c-thin-abstraction-layer-diy"></a>Option C: Thin abstraction layer (DIY)</h3>
+<p><strong>Approach:</strong> Create <code>swanki/llm/client.py</code> with a factory that returns a provider-appropriate client based on Hydra config. Keep instructor for structured calls.</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># swanki/llm/client.py</span>
+<span class="token keyword">def</span> <span class="token function">create_client</span><span class="token punctuation">(</span>provider<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span> api_key<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> OpenAI <span class="token operator">|</span> Anthropic<span class="token punctuation">:</span>
+    <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+
+<span class="token keyword">def</span> <span class="token function">create_instructor_client</span><span class="token punctuation">(</span>provider<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">,</span> api_key<span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">)</span> <span class="token operator">-</span><span class="token operator">></span> instructor<span class="token punctuation">.</span>Instructor<span class="token punctuation">:</span>
+    <span class="token punctuation">.</span><span class="token punctuation">.</span><span class="token punctuation">.</span>
+</code></pre>
+<p><strong>Pros:</strong></p>
+<ul>
+<li>Full control, no extra dependencies</li>
+<li>Can use each provider's native SDK features</li>
+<li>Can be as thin or thick as needed</li>
+</ul>
+<p><strong>Cons:</strong></p>
+<ul>
+<li>Must maintain provider-specific code paths</li>
+<li>Each new provider requires manual integration</li>
+<li>Vision API differences between providers are non-trivial</li>
+</ul>
+<h2 id="decision-migrate-to-pydanticai-option-b"><a aria-hidden="true" class="anchor-heading icon-link" href="#decision-migrate-to-pydanticai-option-b"></a>Decision: Migrate to pydanticAI (Option B)</h2>
+<p>We are familiar with pydanticAI and want multi-provider support (Anthropic Claude, etc.). The agent-oriented design concerns are manageable — pydanticAI agents can be used as lightweight structured-output extractors without full agent workflows.</p>
+<h2 id="migration-risk-self-critic-and-retry-mechanisms"><a aria-hidden="true" class="anchor-heading icon-link" href="#migration-risk-self-critic-and-retry-mechanisms"></a>Migration Risk: Self-Critic and Retry Mechanisms</h2>
+<p>The highest-risk area of this migration is faithfully replicating instructor's self-critic/refinement patterns in pydanticAI. Swanki relies heavily on these — card feedback loops, lecture transcript critique, audio transcript validation — and subtle behavioral differences could degrade output quality silently.</p>
+<p>To mitigate this, we have cloned both libraries locally as reference:</p>
+<ul>
+<li><strong>instructor</strong>: <code>/Users/michaelvolk/Documents/projects/instructor</code></li>
+<li><strong>pydantic-ai</strong>: <code>/Users/michaelvolk/Documents/projects/pydantic-ai</code></li>
+</ul>
+<p>During migration, consult these repos directly to understand:</p>
+<ol>
+<li><strong>Retry + validation loops</strong> — how instructor's <code>max_retries</code> with <code>response_model</code> validation triggers re-prompting vs how pydanticAI's <code>retries</code> param and <code>output_validator</code> decorator work. Instructor re-sends the validation error as a follow-up message; confirm pydanticAI does the same.</li>
+<li><strong>Self-critique pattern</strong> — instructor's <code>response_model</code> validation errors become part of the conversation context for the retry. In pydanticAI, use <code>@agent.output_validator</code> to replicate this. Read <code>pydantic_ai_slim/pydantic_ai/agent.py</code> and <code>pydantic_ai_slim/pydantic_ai/result.py</code> for the retry mechanics.</li>
+<li><strong>Structured output enforcement</strong> — instructor patches the OpenAI client to inject JSON schema into the API call. PydanticAI uses its own output parsing. Compare failure modes (malformed JSON, partial responses, schema violations).</li>
+<li><strong>Tenacity integration</strong> — some Swanki calls wrap instructor calls in tenacity <code>Retrying</code> objects with custom wait/stop strategies. PydanticAI only supports integer retries natively. Determine which calls need external tenacity wrapping preserved.</li>
+</ol>
+<p>For each migrated call site, verify that the retry/validation behavior matches by comparing outputs on the same input before and after migration.</p>
+<h2 id="addressing-the-cons"><a aria-hidden="true" class="anchor-heading icon-link" href="#addressing-the-cons"></a>Addressing the Cons</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Concern</th><th>Solution</th></tr></thead><tbody><tr><td>6+ Agent instances needed</td><td>Define them in a central <code>swanki/llm/agents.py</code> — one agent per output type is clean separation</td></tr><tr><td>Per-call tenacity retries lost</td><td>Use pydanticAI's <code>retries</code> param (integer) + wrap critical calls with external tenacity if needed</td></tr><tr><td><code>response_model=None</code> (raw text)</td><td>Use <code>Agent</code> with <code>output_type=str</code> — pydanticAI supports plain string output</td></tr><tr><td>Dual-client in lecture.py</td><td>Two agents: <code>Agent[..., str]</code> for generation, <code>Agent[..., LectureTranscriptFeedback]</code> for critique</td></tr><tr><td>Async-first design</td><td>pydanticAI provides <code>agent.run_sync()</code> for synchronous usage</td></tr></tbody></table>
+<h2 id="migration-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#migration-plan"></a>Migration Plan</h2>
+<h3 id="phase-0--centralize-client-creation-no-library-change"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-0--centralize-client-creation-no-library-change"></a>Phase 0 — Centralize client creation (no library change)</h3>
+<p>Create <code>swanki/llm/client.py</code> to centralize all <code>OpenAI()</code> instantiation. All files import from this module. Add <code>provider</code> field to Hydra models config. Zero behavior change — just preparation.</p>
+<p><strong>Files to modify:</strong></p>
+<ul>
+<li><code>swanki/pipeline/pipeline.py</code> — replace <code>OpenAI()</code> at lines 145, 2190</li>
+<li><code>swanki/audio/lecture.py</code> — replace <code>instructor.from_openai()</code> at line 527</li>
+<li><code>swanki/utils/pdf_classifier.py</code> — replace <code>instructor.from_openai(OpenAI())</code> at line 80</li>
+<li><code>swanki/processing/image_processor.py</code> — replace <code>OpenAI()</code> at line 119</li>
+<li><code>.swanki_config/models/default.yaml</code> — add <code>provider: openai</code></li>
+</ul>
+<p><strong>New files:</strong></p>
+<ul>
+<li><code>swanki/llm/__init__.py</code></li>
+<li><code>swanki/llm/client.py</code></li>
+</ul>
+<h3 id="phase-1--migrate-pdf_classifierpy-lowest-risk-1-call-site"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-1--migrate-pdf_classifierpy-lowest-risk-1-call-site"></a>Phase 1 — Migrate pdf_classifier.py (lowest risk, 1 call site)</h3>
+<p>Replace the single instructor call in <code>classify_pdf()</code> with a pydanticAI agent. This is the proof-of-concept phase.</p>
+<pre class="language-python"><code class="language-python"><span class="token keyword">from</span> pydantic_ai <span class="token keyword">import</span> Agent
+
+pdf_classifier_agent <span class="token operator">=</span> Agent<span class="token punctuation">(</span>
+    <span class="token string">"openai:gpt-5"</span><span class="token punctuation">,</span>
+    output_type<span class="token operator">=</span>PDFCutPlan<span class="token punctuation">,</span>
+    retries<span class="token operator">=</span><span class="token number">2</span><span class="token punctuation">,</span>
+    system_prompt<span class="token operator">=</span><span class="token string">"..."</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+
+result <span class="token operator">=</span> pdf_classifier_agent<span class="token punctuation">.</span>run_sync<span class="token punctuation">(</span>user_prompt<span class="token punctuation">)</span>
+plan <span class="token operator">=</span> result<span class="token punctuation">.</span>output
+</code></pre>
+<p><strong>Files to modify:</strong></p>
+<ul>
+<li><code>swanki/utils/pdf_classifier.py</code></li>
+<li><code>pyproject.toml</code> — add <code>pydantic-ai</code>, keep <code>instructor</code> temporarily</li>
+</ul>
+<h3 id="phase-2--migrate-audio-modules-medium-risk"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-2--migrate-audio-modules-medium-risk"></a>Phase 2 — Migrate audio modules (medium risk)</h3>
+<p>Replace raw <code>OpenAI()</code> and instructor calls in audio modules:</p>
+<ul>
+<li>
+<p><code>swanki/audio/lecture.py</code> — dual-client becomes two agents:</p>
+<ul>
+<li><code>lecture_generator = Agent("openai:gpt-5", output_type=str)</code> for transcript generation</li>
+<li><code>lecture_critic = Agent("openai:gpt-5", output_type=LectureTranscriptFeedback)</code> for critique</li>
+</ul>
+</li>
+<li>
+<p><code>swanki/audio/card.py</code> — raw OpenAI calls become:</p>
+<ul>
+<li><code>card_transcript_agent = Agent(..., output_type=str)</code> for transcript generation</li>
+<li><code>citation_agent = Agent(..., output_type=str)</code> for citation humanization</li>
+<li>Fix hardcoded <code>"gpt-4o-mini"</code> → use configured model</li>
+</ul>
+</li>
+<li>
+<p><code>swanki/audio/reading.py</code> — two-pass LLM becomes two agents:</p>
+<ul>
+<li><code>latex_humanizer = Agent(..., output_type=str)</code> for pass 1</li>
+<li><code>audio_optimizer = Agent(..., output_type=str)</code> for pass 2</li>
+</ul>
+</li>
+<li>
+<p><code>swanki/audio/summary.py</code> — single raw call becomes one agent</p>
+</li>
+</ul>
+<h3 id="phase-3--migrate-pipelinepy-highest-risk-13-call-sites"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-3--migrate-pipelinepy-highest-risk-13-call-sites"></a>Phase 3 — Migrate pipeline.py (highest risk, 13+ call sites)</h3>
+<p>Replace all instructor calls in the main pipeline:</p>
+<ul>
+<li><code>CardGenerationResponse</code> extraction (multiple call sites with different retry configs)</li>
+<li><code>DocumentSummary</code> extraction</li>
+<li><code>CardFeedback</code> critique calls</li>
+<li><code>AudioTranscriptFeedback</code> calls</li>
+<li>The <code>response_model=None</code> call at line 3094 → <code>Agent[..., str]</code></li>
+</ul>
+<p>Define all agents in <code>swanki/llm/agents.py</code>:</p>
+<pre class="language-python"><code class="language-python">card_gen_agent <span class="token operator">=</span> Agent<span class="token punctuation">(</span><span class="token string">"openai:gpt-5"</span><span class="token punctuation">,</span> output_type<span class="token operator">=</span>CardGenerationResponse<span class="token punctuation">,</span> retries<span class="token operator">=</span><span class="token number">3</span><span class="token punctuation">)</span>
+summary_agent <span class="token operator">=</span> Agent<span class="token punctuation">(</span><span class="token string">"openai:gpt-5"</span><span class="token punctuation">,</span> output_type<span class="token operator">=</span>DocumentSummary<span class="token punctuation">,</span> retries<span class="token operator">=</span><span class="token number">3</span><span class="token punctuation">)</span>
+card_feedback_agent <span class="token operator">=</span> Agent<span class="token punctuation">(</span><span class="token string">"openai:gpt-5"</span><span class="token punctuation">,</span> output_type<span class="token operator">=</span>CardFeedback<span class="token punctuation">,</span> retries<span class="token operator">=</span><span class="token number">2</span><span class="token punctuation">)</span>
+audio_feedback_agent <span class="token operator">=</span> Agent<span class="token punctuation">(</span><span class="token string">"openai:gpt-5"</span><span class="token punctuation">,</span> output_type<span class="token operator">=</span>AudioTranscriptFeedback<span class="token punctuation">,</span> retries<span class="token operator">=</span><span class="token number">2</span><span class="token punctuation">)</span>
+</code></pre>
+<h3 id="phase-4--multi-provider-configs-and-cleanup"><a aria-hidden="true" class="anchor-heading icon-link" href="#phase-4--multi-provider-configs-and-cleanup"></a>Phase 4 — Multi-provider configs and cleanup</h3>
+<ul>
+<li>Add Anthropic model config preset to <code>.swanki_config/models/</code></li>
+<li>Remove <code>instructor</code> dependency from <code>pyproject.toml</code></li>
+<li>Remove tenacity dependency if no longer used elsewhere</li>
+<li>Test full pipeline with both OpenAI and Anthropic models</li>
+</ul>
+<h2 id="agent-registry-design"><a aria-hidden="true" class="anchor-heading icon-link" href="#agent-registry-design"></a>Agent Registry Design</h2>
+<p>All agents live in <code>swanki/llm/agents.py</code>. The model is configured at runtime from Hydra config:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># swanki/llm/agents.py</span>
+<span class="token keyword">from</span> pydantic_ai <span class="token keyword">import</span> Agent
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>models<span class="token punctuation">.</span>cards <span class="token keyword">import</span> CardGenerationResponse<span class="token punctuation">,</span> CardFeedback
+<span class="token keyword">from</span> swanki<span class="token punctuation">.</span>models<span class="token punctuation">.</span>pipeline <span class="token keyword">import</span> DocumentSummary
+
+card_gen_agent <span class="token operator">=</span> Agent<span class="token punctuation">(</span>
+    <span class="token string">"openai:gpt-5"</span><span class="token punctuation">,</span>
+    output_type<span class="token operator">=</span>CardGenerationResponse<span class="token punctuation">,</span>
+    retries<span class="token operator">=</span><span class="token number">3</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+
+<span class="token comment"># At call time, override model from Hydra config:</span>
+result <span class="token operator">=</span> card_gen_agent<span class="token punctuation">.</span>run_sync<span class="token punctuation">(</span>
+    user_prompt<span class="token punctuation">,</span>
+    model<span class="token operator">=</span><span class="token string">"anthropic:claude-sonnet-4-20250514"</span><span class="token punctuation">,</span>
+<span class="token punctuation">)</span>
+</code></pre>
+<h2 id="sequencing-note-see-plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#sequencing-note-see-plan-0"></a>Sequencing Note (see <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>)</h2>
+<p>This is <strong>step 5</strong> (final) of the major refactor sequence.</p>
+<h3 id="adjustments-from-prior-steps"><a aria-hidden="true" class="anchor-heading icon-link" href="#adjustments-from-prior-steps"></a>Adjustments from prior steps</h3>
+<ul>
+<li>All <code>.swanki_config/</code> references become <code>swanki/conf/</code> (config refactor completed in step 2)</li>
+<li><code>swanki/conf/models/default.yaml</code> is where <code>provider: openai</code> gets added (Phase 0)</li>
+<li>Anthropic model preset goes to <code>swanki/conf/models/anthropic.yaml</code></li>
+<li>Card generation method is now <code>_generate_cards_for_segment()</code> (renamed in step 3) — agent calls must use this name</li>
+<li><code>lecture.py</code> now has additional functions from step 4: <code>build_si_index()</code>, <code>extract_relevant_si()</code>, <code>generate_and_validate_chunk()</code> has <code>si_reference_content</code> param — all LLM calls in these functions must also be migrated</li>
+<li><code>LectureTranscriptFeedback</code> now has <code>si_balance</code> field (added in step 4) — the lecture critic agent must handle it</li>
+<li>Phase 2 agent count increases: lecture module now has 2 generation agents + 1 critic (was 1+1), plus the new SI-aware prompt patterns</li>
+</ul>
+<h3 id="quality-gates-for-this-step"><a aria-hidden="true" class="anchor-heading icon-link" href="#quality-gates-for-this-step"></a>Quality gates for this step</h3>
+<ul>
+<li>All new/modified code must pass <code>mypy --strict</code> on touched files</li>
+<li>Google-style docstrings on all functions in <code>swanki/llm/agents.py</code>, <code>swanki/llm/client.py</code></li>
+<li>Frontmatter header blocks on new files per project conventions</li>
+<li>Frontmatter updated via <code>/update-py-notes</code> for all touched <code>.py</code> files</li>
+<li>Unit tests for agent registry (mock pydanticAI agents, verify correct output types)</li>
+<li>Unit tests for client factory (verify correct provider instantiation)</li>
+<li>Integration tests with <code>@pytest.mark.llm</code> for at least one end-to-end agent call</li>
+<li>Sphinx docs updated for new <code>swanki/llm/</code> module, <code>provider</code> config option</li>
+<li><code>ruff check</code> and <code>ruff format</code> pass</li>
+<li>Verify <code>instructor</code> and <code>tenacity</code> fully removed from <code>pyproject.toml</code></li>
+</ul>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li>Which Anthropic models to target? Claude Sonnet for cost-efficiency, Opus for quality?</li>
+<li>Should TTS also be multi-provider? Currently ElevenLabs only, but OpenAI TTS config exists.</li>
+<li>How to handle vision (image summarization)? Anthropic vision API differs from OpenAI's.</li>
+<li>pydanticAI model string format — confirm exact model ID format for Hydra configs.</li>
+<li>Dynamic system prompts — many prompts are built inline with f-strings containing page content, word counts, etc. Need to use pydanticAI's <code>system_prompt</code> decorator with dynamic deps or pass as <code>user_prompt</code> content.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/t4435hi0hdk9yc9yul40jei">wip</a></li>
+<li><a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

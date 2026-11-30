@@ -1,0 +1,472 @@
+<h1 id="24"><a aria-hidden="true" class="anchor-heading icon-link" href="#24"></a>24</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>The generation queue was built as a producer/consumer pair in <code>b5a072f</code> (2026-06-01,
+"fire-and-forget serial generation queue"): <code>scripts/swanki_enqueue.sh</code> writes a JSON
+spec into <code>~/.swanki-queue/pending/</code>, and <code>scripts/swanki_queue.sh</code> — a systemd <code>--user</code>
+unit, <code>swanki-queue.service</code> — drains one spec at a time with FIFO ordering, an atomic
+claim, and orphan requeue. <code>notes/scripts.swanki_queue.md</code> is explicit about why it was
+serial rather than SLURM: "The bottleneck is the single shared Fish TTS server, not
+compute slots — one swanki run already saturates all its workers, so parallelism only
+thrashes the GPU." SLURM was carried only as a "forward-compat stub".</p>
+<p>That premise is dead. Per-job Fish — a TTS server brought up <em>inside</em> each SLURM job on
+a derived free port exported as <code>SWANKI_FISH_PORTS</code> — removed the single-shared-server
+bottleneck entirely. On 2026-06-06 the stub became the real backend
+(<a href="/Dendron-Template/notes/iht7s0teac3ovgwytil5ama">06</a>, <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>), and every
+job since has gone through <code>sbatch scripts/swanki_job.sbatch</code>. The drainer has not run
+in months: <code>systemctl --user list-unit-files | grep -i swanki</code> returns nothing, and
+<code>~/.swanki-queue/pending/</code> holds zero specs.</p>
+<p>What makes this urgent rather than cosmetic is a silent-success failure mode.
+<code>scripts/swanki_enqueue.sh:39</code> reads <code>EXECUTOR="${SWANKI_QUEUE_EXECUTOR:-local}"</code> — the
+default is the <strong>dead</strong> backend. A bare <code>scripts/swanki_enqueue.sh --pdf … --key …</code>
+validates its arguments, writes a spec to <code>pending/</code>, prints <code>queued: &#x3C;path></code>, and exits
+<code>0</code>. Nothing will ever pick it up. This is the same species of bug as the prompt-routing
+one that opened this session: the command succeeds, the work never happens, and nobody
+finds out until someone wonders where the cards went.</p>
+<p>Compounding it, the token <code>local</code> means two different things across the pair. In
+<code>swanki_enqueue.sh:106+</code> <code>local</code> means "write a JSON spec and stop." In
+<code>swanki_queue.sh:89-93</code> <code>local</code> means "conda activate swanki &#x26;&#x26; swanki ${args[@]}" — run
+it <em>now</em>, inline. One is a queue operation, the other is an execution strategy. That
+collision is the concrete form of "things getting confused."</p>
+<p>So: retire the bash queue, and replace it with a <strong>dispatch layer</strong> — a typed
+job-submission contract in Python with pluggable backend connectors. On gilahyper the
+connector is SLURM, and <strong>SLURM remains the protocol here</strong>; "retire the queue" must not
+be read as "stop using SLURM." The point of the layer is that a future VM without SLURM
+gets a <em>different connector</em> — some cheaper, lighter queueing system for this job shape —
+rather than a fork of the submission logic. "Endpoint" here means a stable typed
+contract other code can call (<code>submit(spec) -> handle</code>), not a shell script and not a
+network service; nothing in this plan opens a socket.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/dispatch/__init__.py</code></td><td>NEW</td><td>Package export surface: <code>JobSpec</code>, <code>SubmitResult</code>, <code>get_backend</code>.</td><td>n-a</td></tr><tr><td><code>swanki/dispatch/spec.py</code></td><td>NEW</td><td>Pydantic <code>JobSpec</code> (pdf, key, content_key, voice, author, extra, chaining) + hydra argv composition.</td><td>n-a</td></tr><tr><td><code>swanki/dispatch/backend.py</code></td><td>NEW</td><td><code>DispatchBackend</code> Protocol + registry keyed by name.</td><td>n-a</td></tr><tr><td><code>swanki/dispatch/backends/slurm.py</code></td><td>NEW</td><td>sbatch connector: <code>SWANKI_JOB_*</code> export, dependency composition, <code>--parsable</code> jobid.</td><td>n-a</td></tr><tr><td><code>swanki/dispatch/backends/local.py</code></td><td>NEW</td><td>Inline connector (the VM-without-SLURM path); the drainer's 4-line branch, lifted.</td><td>n-a</td></tr><tr><td><code>swanki/dispatch/backends/noop.py</code></td><td>NEW</td><td>Dry-run connector: compose and print the argv, submit nothing.</td><td>n-a</td></tr><tr><td><code>swanki/dispatch/__main__.py</code></td><td>NEW</td><td>Thin CLI: same flags as today's enqueue script, so recipes keep working.</td><td>n-a</td></tr><tr><td><code>tests/test_dispatch_spec.py</code></td><td>NEW</td><td>Argv composition, validation, <code>extra</code> splitting, author-with-space.</td><td>n-a</td></tr><tr><td><code>tests/test_dispatch_backends.py</code></td><td>NEW</td><td>Backend selection, slurm command construction (no real sbatch), noop output.</td><td>n-a</td></tr><tr><td><code>scripts/swanki_enqueue.sh</code></td><td>MODIFY</td><td>Becomes a ~10-line shim that execs the Python CLI; slurm default.</td><td>in-flux</td></tr><tr><td><code>scripts/swanki_queue.sh</code></td><td>DELETE</td><td>226-line bash drainer. Not installed, not running, no pending specs.</td><td>n-a</td></tr><tr><td><code>scripts/swanki-queue.service</code></td><td>DELETE</td><td>systemd unit for the drainer. Not installed on any machine.</td><td>n-a</td></tr><tr><td><code>scripts/swanki_dequeue.sh</code></td><td>DELETE</td><td>192-line spec slicer/dashboard; operates only on <code>pending/</code> for the drainer.</td><td>n-a</td></tr><tr><td><code>Makefile</code></td><td>MODIFY</td><td><code>queue</code>, <code>queue-list</code>, <code>queue-clean-failed</code> all shell out to <code>swanki_dequeue.sh</code>.</td><td>stable</td></tr><tr><td><code>scripts/swanki_job.sbatch</code></td><td>REFERENCE</td><td>The SLURM job body. Do not restructure — see Gotcha 6.</td><td>stable</td></tr><tr><td><code>scripts/swanki_finalize_abs.sbatch</code></td><td>REFERENCE</td><td>No-GPU ABS finalizer, chained per chapter. Dispatch must keep submitting it.</td><td>stable</td></tr><tr><td><code>CLAUDE.md</code></td><td>MODIFY</td><td>"Generation Queue" section + the "Legacy local drainer" paragraph.</td><td>stable</td></tr><tr><td><code>.claude/skills/swanki-queue/SKILL.md</code></td><td>MODIFY</td><td>86-line skill whose premise (edit specs in <code>pending/</code>) largely evaporates.</td><td>in-flux</td></tr><tr><td><code>notes/scripts.swanki_queue.md</code></td><td>MODIFY</td><td>Append a retirement section; keep the rationale as history.</td><td>stable</td></tr><tr><td><code>notes/scripts.swanki_enqueue.md</code></td><td>MODIFY</td><td>Record the shim + where the logic moved.</td><td>stable</td></tr><tr><td><code>notes/scripts.swanki_dequeue.md</code></td><td>MODIFY</td><td>Append retirement.</td><td>stable</td></tr><tr><td><code>notes/runbook.slurm-cutover.md</code></td><td>REFERENCE</td><td>The 2026-06-06 migration record; this plan finishes it.</td><td>stable</td></tr><tr><td><code>swanki/delivery/source.py</code></td><td>REFERENCE</td><td><code>SyncSource</code> Protocol at line 52 — the in-repo precedent to copy.</td><td>stable</td></tr><tr><td><code>notes/plan.guard-book-voice-prompts-in-enqueue-path.2026.08.23.md</code></td><td>REFERENCE</td><td>Wants a submit-time voice/prompt gate; this layer is where it lands.</td><td>in-flux</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Delete the drainer outright rather than deprecate it.</strong> <code>swanki_queue.sh</code> (226
+lines) plus <code>swanki_dequeue.sh</code> (192 lines) plus the unit file is ~420 lines of
+unexercised machinery guarding a directory with zero files in it. Leaving it in place
+is what produced the <code>local</code>-default trap: a plausible-looking path that silently does
+nothing. A tombstone section in <code>notes/scripts.swanki_queue.md</code> preserves the
+rationale; git preserves the code.</p>
+</li>
+<li>
+<p><strong>Dispatch lives in <code>swanki/</code>, not <code>scripts/</code>.</strong> This is the decisive constraint.
+<code>.pre-commit-config.yaml</code> scopes ruff and ruff-format to <code>^(swanki|tests)/</code>, mypy to
+<code>^swanki/</code>, and pytest to <code>^(swanki|tests)/.*\.py$</code>; there is no shellcheck hook.
+Nothing in the repo lints, type-checks, or tests <code>scripts/</code> — a scripts-only change
+gets <strong>zero</strong> automated coverage. Under <code>swanki/</code> the same code gets <code>mypy --strict</code>
+and pytest for free. Rejected: rewriting the pair as better bash — it would be
+correct today and unverified forever, and it cannot express a typed contract.</p>
+</li>
+<li>
+<p><strong>A <code>DispatchBackend</code> Protocol, following <code>SyncSource</code>.</strong> <code>swanki/delivery/source.py:52</code>
+already establishes the pattern: a <code>typing.Protocol</code> with a small method surface and
+concrete implementations registered by name. A future queueing system becomes a new
+class plus a registry entry — the user's "some other queueing sys … cheaper for this
+kind of job" — not a fork of the submission path. Rejected: an ABC with shared base
+behavior; there is nothing meaningful to share between "sbatch this" and "run it now,"
+and a Protocol keeps the connectors independent.</p>
+</li>
+<li>
+<p><strong>Argv composition moves into <code>JobSpec</code>, once.</strong> Three places compose the identical
+hydra argv today and can drift: <code>scripts/swanki_job.sbatch:169-176</code>,
+<code>scripts/swanki_queue.sh:78-84</code>, and the hand-run recipe in the CLAUDE.md "Workstation
+Defaults" section. Deleting the drainer removes one. Putting composition in the model
+makes it testable, and the sbatch's copy stays only because the sbatch must run
+standalone (Gotcha 6). Two copies with a test pinning one beats three with none.</p>
+</li>
+<li>
+<p><strong>The default executor flips <code>local</code> -> <code>slurm</code>.</strong> A bare invocation on gilahyper
+should do the right thing. This is the direct fix for <code>swanki_enqueue.sh:39</code>. The
+knob keeps its name — <code>SWANKI_QUEUE_EXECUTOR</code> is in muscle memory, CLAUDE.md, and
+auto-memory (<code>reference_slurm_enqueue_audio_default.md</code>) — but an unknown value must
+now be a hard error, never a silent fallback.</p>
+</li>
+<li>
+<p><strong><code>local</code> is redefined to mean "run it inline, now."</strong> The queue-writing sense dies
+with the spec directories, so the collision resolves itself: one token, one meaning,
+and it is the meaning <code>swanki_queue.sh:89-93</code> already used. This is precisely the VM
+path the user described — a box with no SLURM runs <code>local</code> and blocks until done.</p>
+</li>
+<li>
+<p><strong>Keep a CLI entry point at the current path.</strong> <code>scripts/swanki_enqueue.sh</code> becomes a
+shim that execs the Python CLI, so every CLAUDE.md recipe, chaining script, and habit
+keeps working unchanged. Rejected: a hard cutover to a new command name — it would
+invalidate the documented enqueue line in the middle of an active generation campaign.
+Whether the <em>name</em> should eventually change is deliberately left open (Open Questions).</p>
+</li>
+<li>
+<p><strong>The voice/prompt validation gate is designed for, not built here.</strong>
+<a href="/Dendron-Template/notes/u4ngz6al0x6j1meb2ujpmu4">23</a> wants a submit-time
+(pre-GPU) check that voice and prompt config agree. <code>JobSpec</code> validation is exactly
+the right seam — it runs before a GPU is allocated, and a Pydantic validator fails
+loudly. Rejected: folding that gate into <code>swanki_job.sbatch</code>, which only fires <em>after</em>
+SLURM has granted a GPU, wasting an allocation to discover a config mismatch. This
+plan builds the seam and stops; that plan fills it.</p>
+</li>
+<li>
+<p><strong>No spec files, no FIFO, no state machine.</strong> SLURM already owns queueing, ordering,
+dependencies, and retry. Reimplementing <code>pending/ running/ done/ failed/</code> in Python
+would rebuild the thing being retired. <code>submit()</code> returns a handle and the backend
+owns the job from there. Consequence: <code>.claude/skills/swanki-queue/</code>'s reorder and
+edit-a-spec workflows have no replacement — by design, since <code>scancel</code> and re-submit
+cover them.</p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p><strong>The contract.</strong> <code>JobSpec</code> is a Pydantic model holding what a generation job needs:
+<code>pdf</code> (a path that must exist — today's <code>[ -f "$pdf" ]</code> check at <code>swanki_enqueue.sh:62</code>,
+promoted to a validator), <code>citation_key</code>, optional <code>content_key</code>, <code>voice</code> (defaulting to
+<code>fish_speech</code>), optional <code>author</code>, and <code>extra</code> as a raw override string. Chaining fields
+— <code>singleton: bool</code>, <code>after: str | None</code>, <code>dependency: str | None</code> — ride along on the
+spec even though only the SLURM connector reads them; a future backend with its own
+ordering primitive can interpret them, and a backend that has none rejects them
+explicitly rather than dropping them. The model exposes two derived views: the hydra
+argv (<code>pdf_path=…</code>, <code>citation_key=…</code>, the pinned <code>audio=all anki=default ocr=mineru models=&#x3C;voice> zotero=default</code>, the conditional <code>content_key</code>/<code>+output_dir</code>/<code>+author</code>,
+<code>pipeline.processing.confirm_before_generation=false</code>, then the split <code>extra</code>), and the
+<code>SWANKI_JOB_*</code> environment mapping the sbatch consumes.</p>
+<p><strong>The connector.</strong> <code>DispatchBackend</code> is a Protocol with one required method,
+<code>submit(spec: JobSpec) -> SubmitResult</code>, plus a <code>name</code> attribute. <code>SubmitResult</code> carries
+a backend-opaque <code>job_id</code> (a SLURM jobid; <code>None</code> or a synthetic id for <code>local</code>/<code>noop</code>)
+and the log path, so the caller can chain and so the finalizer submission has something
+to depend on. Registry lookup by name, with an unknown name raising — never defaulting.</p>
+<p><strong>The three connectors.</strong></p>
+<ul>
+<li><code>slurm</code> — a faithful port of <code>swanki_enqueue.sh:66-105</code>. Compose <code>deps</code> from
+<code>singleton</code> / <code>afterok:&#x3C;after></code> / raw <code>dependency</code>, comma-join (comma is AND in
+sbatch), build the <code>sbatch --parsable --job-name --export=ALL --output=…</code> argv, splice
+<code>SWANKI_SBATCH_EXTRA</code> word-split, export the <code>SWANKI_JOB_*</code> block, and return the
+jobid. Log path stays <code>~/.swanki-queue/logs/slurm-%j.log</code>.</li>
+<li><code>local</code> — the drainer's <code>swanki_queue.sh:89-93</code> branch: activate the env, run <code>swanki</code>
+with the composed argv, block, propagate the exit code. This is the VM path.</li>
+<li><code>noop</code> — compose everything, print it, submit nothing. Replaces both today's <code>noop</code>
+branch and the <code>DRY_RUN=1</code> path, which collapse into one thing.</li>
+</ul>
+<p><strong>Job inputs cross into the sbatch as exported <code>SWANKI_JOB_*</code> variables, not <code>--export=…</code>
+key/value pairs.</strong> This is deliberate and documented (<code>notes/scripts.swanki_enqueue.md</code>,
+2026.06.06): <code>--export</code> splits on commas, which mangles a multi-token <code>--extra</code> and a
+spaced <code>--author</code>. Python must reproduce this exactly — mutate the child environment, do
+not build an <code>--export</code> list:</p>
+<pre class="language-python"><code class="language-python">env <span class="token operator">=</span> <span class="token punctuation">{</span><span class="token operator">**</span>os<span class="token punctuation">.</span>environ<span class="token punctuation">,</span> <span class="token string">"SWANKI_JOB_PDF"</span><span class="token punctuation">:</span> <span class="token builtin">str</span><span class="token punctuation">(</span>spec<span class="token punctuation">.</span>pdf<span class="token punctuation">)</span><span class="token punctuation">,</span> <span class="token string">"SWANKI_JOB_EXTRA"</span><span class="token punctuation">:</span> spec<span class="token punctuation">.</span>extra<span class="token punctuation">}</span>
+subprocess<span class="token punctuation">.</span>run<span class="token punctuation">(</span>sbatch_argv<span class="token punctuation">,</span> env<span class="token operator">=</span>env<span class="token punctuation">,</span> check<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> capture_output<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">,</span> text<span class="token operator">=</span><span class="token boolean">True</span><span class="token punctuation">)</span>
+</code></pre>
+<p><strong>Order of work.</strong> (1) Build <code>swanki/dispatch/</code> with tests and get it green under
+<code>mypy --strict</code>. (2) Verify the <code>slurm</code> connector's composed argv is byte-identical to
+the bash version's under <code>DRY_RUN</code>, for a paper, a book chapter, and a chained
+<code>--singleton --after</code>. (3) Replace <code>scripts/swanki_enqueue.sh</code> with the shim. (4) Delete
+<code>swanki_queue.sh</code>, <code>swanki-queue.service</code>, <code>swanki_dequeue.sh</code>, and repoint the three
+<code>Makefile</code> targets. (5) Update CLAUDE.md, the skill, and the four module notes. (6)
+Submit one real chapter end to end and confirm it reaches ABS.</p>
+<p><strong>Out of scope.</strong> The voice/prompt gate itself (decision 8). Anything inside
+<code>swanki_job.sbatch</code> beyond leaving it callable. The delivery chain — Zotero -> Anki ->
+ABS, and <code>feedback_queue_done_means_delivered</code>'s ordering requirement — is the sbatch's
+job and stays there. No actual second queueing backend is written; the plan only proves a
+third connector is a class, not a fork.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong><code>local</code> means two different things in the two scripts.</strong> <code>swanki_enqueue.sh:106+</code>
+treats it as "write a spec"; <code>swanki_queue.sh:89-93</code> treats it as "run swanki inline."
+Do not port both senses. Sidestep: <code>local</code> keeps exactly the execution sense, the
+spec-writing sense is deleted with the drainer, and an unknown <code>SWANKI_QUEUE_EXECUTOR</code>
+raises rather than falling back.</p>
+</li>
+<li>
+<p><strong><code>$extra</code> is word-split on purpose; <code>--author</code> is not.</strong> <code>swanki_enqueue.sh:82-83</code>
+and <code>swanki_job.sbatch:174-176</code> both carry <code># shellcheck disable=SC2206</code> because
+callers pass multiple hydra overrides in one <code>--extra</code> string. <code>--author</code> routinely
+contains a space and is safe only because it never touches <code>$extra</code>. Sidestep: split
+<code>extra</code> with <code>shlex.split</code> (not <code>.split()</code>, which mishandles a quoted override), and
+pass <code>author</code> as a single unsplit argv element. Cover both with a test.</p>
+</li>
+<li>
+<p><strong><code>~/.swanki-queue/</code> is live state, not queue debris.</strong> It holds <code>logs/</code> — every
+<code>slurm-&#x3C;jobid>.log</code>, the substrate of all forensics — plus <code>abs.lock</code>, <code>anki.lock</code>,
+the <code>abs-dirty</code> flag, and <code>regen-2026.08.11-job-deck-map.tsv</code>. Sidestep: delete
+<em>nothing</em> under that root in this change. The only candidates for later cleanup are
+the six spec dirs (<code>pending/ running/ done/ failed/ held/ undelivered/</code>), and that is
+an Open Question, not part of the work.</p>
+</li>
+<li>
+<p><strong><code>scripts/swanki_dequeue.sh</code> and three <code>Makefile</code> targets are collateral.</strong> Not in
+the original brief: <code>swanki_dequeue.sh</code> is 192 lines of spec slicer/dashboard reading
+<code>$SWANKI_QUEUE_DIR/pending/</code>, and <code>Makefile</code>'s <code>queue</code>, <code>queue-list</code>, and
+<code>queue-clean-failed</code> all shell out to it. Deleting the drainer strands all four.
+Sidestep: delete the script and repoint the Makefile targets at <code>squeue</code>/<code>sacct</code> in
+the same commit, so <code>make queue</code> never becomes a dashboard of an empty directory.</p>
+</li>
+<li>
+<p><strong>The finalizer's <code>SWANKI_ABS_DIRTY</code> must stay per chapter.</strong>
+<code>scripts/swanki_finalize_abs.sbatch</code> is submitted per chapter as
+<code>--dependency="singleton,afterok:&#x3C;jobid>"</code> with a chapter-specific flag path. With a
+shared default flag, a finalizer mid-refresh deletes a newer chapter's flag on
+completion and that chapter <strong>silently never reaches ABS</strong>. Sidestep: if dispatch ever
+grows finalizer submission, the flag path is a required field derived from
+<code>content_key</code>, never a default.</p>
+</li>
+<li>
+<p><strong><code>feat/merge-aware-delivery</code> is in flight on <code>swanki_job.sbatch</code>.</strong> That worktree
+(<code>/home/michaelvolk/projects/Swanki.worktrees/feat/merge-aware-delivery</code>, commit
+<code>1b35299</code>, pushed) rewrites the delivery section around lines 222-260. Sidestep: touch
+<code>swanki_job.sbatch</code> in this work only if unavoidable, and if so only above line 200.
+Land whichever branch is ready first and rebase the other.</p>
+</li>
+<li>
+<p><strong>Pre-commit covers nothing under <code>scripts/</code>.</strong> ruff, ruff-format, mypy, and pytest
+are all path-scoped to <code>^(swanki|tests)/</code> (mypy to <code>^swanki/</code>), and there is no
+shellcheck hook. A regression introduced in the bash shim is invisible to CI. Sidestep:
+keep the shim to <code>exec python -m swanki.dispatch "$@"</code> — few enough lines to read in
+one glance, with all logic on the covered side.</p>
+</li>
+<li>
+<p><strong><code>--singleton</code> chains stall silently on a failure.</strong> A chapter submitted
+<code>--dependency=afterok:&#x3C;prev></code> enters <code>DependencyNeverSatisfied</code> when <code>&#x3C;prev></code> fails and
+sits in <code>squeue</code> forever, looking pending. Sidestep: the new CLI should not paper over
+this, but the module note must state it, and any future status command must surface
+the <code>(DependencyNeverSatisfied)</code> reason column rather than reporting "queued."</p>
+</li>
+<li>
+<p><strong>Tests cannot import from <code>scripts/</code>.</strong> It is not a package; the precedent for
+reaching in is <code>sys.path</code> insertion (<code>tests/test_swanki_anki_sync.py:18-21</code>). Sidestep:
+moot by construction — everything testable lives in <code>swanki/dispatch/</code>, so the new
+tests are ordinary imports.</p>
+</li>
+<li>
+<p><strong>New <code>swanki/*.py</code> files must carry the exact 4-line frontmatter docstring.</strong> The
+local <code>check-frontmatter</code> pre-commit hook requires path, <code>[[dotted.note]]</code>, the GitHub
+URL, and <code>Test file: tests/test_&#x3C;name>.py</code>, followed by a one-line description; ruff
+enforces <code>convention = "google"</code> on the rest. Sidestep: write the header first on
+every new file, including <code>backends/*.py</code>.</p>
+</li>
+<li>
+<p><strong>If any config lands in a Hydra group, use <code>defaults:</code> inheritance.</strong> Groups do not
+merge — each variant file is a full standalone copy, which has already caused real
+drift here (<code>book_voice.yaml</code>'s <code>cards.system</code> went stale for three months; five
+<code>models/fish_speech_*.yaml</code> files are each missing seven keys present in
+<code>fish_speech.yaml</code>). Sidestep: prefer no new group at all; if one is unavoidable,
+follow <code>swanki/conf/prompts/glossary.yaml</code> and
+<code>swanki/conf/prompts/solution_manual.yaml</code>, which inherit via
+<code>defaults: [default, _self_]</code>.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p><strong>Automated.</strong> <code>pytest tests/test_dispatch_spec.py tests/test_dispatch_backends.py</code> —
+argv composition for a paper (no <code>content_key</code>) and a book chapter (<code>content_key</code> +
+derived <code>+output_dir=&#x3C;key>/&#x3C;content_key></code>); <code>extra</code> splitting via <code>shlex</code> including a
+quoted override; an author containing a space surviving as one argv element; a missing
+PDF raising at construction; an unknown executor name raising. Then
+<code>mypy --strict swanki/dispatch/</code>, <code>ruff check swanki/dispatch/ tests/</code>, and a full
+<code>pytest</code> to confirm the delivery and sync suites are untouched.</p>
+<p><strong>Differential smoke, before deleting anything.</strong> Capture the bash version's output
+first, then compare:</p>
+<pre class="language-bash"><code class="language-bash"><span class="token builtin class-name">cd</span> /home/michaelvolk/Documents/projects/Swanki
+<span class="token assign-left variable">DRY_RUN</span><span class="token operator">=</span><span class="token number">1</span> <span class="token assign-left variable">SWANKI_QUEUE_EXECUTOR</span><span class="token operator">=</span>slurm scripts/swanki_enqueue.sh <span class="token punctuation">\</span>
+  --pdf <span class="token operator">&#x3C;</span>real.pdf<span class="token operator">></span> --key someKey --content-key someKey_CH03_a-slug <span class="token punctuation">\</span>
+  --voice fish_speech_bishop --author <span class="token string">"Christopher Bishop"</span> <span class="token punctuation">\</span>
+  --extra <span class="token string">"audio=lecture cards.max=20"</span> --singleton
+</code></pre>
+<p>Run it on <code>main</code> and on the branch; the composed sbatch argv, the dependency expression,
+and all six <code>SWANKI_JOB_*</code> values must match. Repeat with <code>--after &#x3C;jobid></code> to confirm the
+comma-joined <code>singleton,afterok:&#x3C;jobid></code> form.</p>
+<p><strong>Live submission.</strong> Submit one real chapter with <code>SWANKI_QUEUE_EXECUTOR</code> unset, to prove
+the flipped default:</p>
+<pre class="language-bash"><code class="language-bash">scripts/swanki_enqueue.sh --pdf <span class="token operator">&#x3C;</span>real.pdf<span class="token operator">></span> --key <span class="token operator">&#x3C;</span>key<span class="token operator">></span> --content-key <span class="token operator">&#x3C;</span>key<span class="token operator">></span>_CH<span class="token comment">##_&#x3C;slug></span>
+squeue -u <span class="token string">"<span class="token environment constant">$USER</span>"</span> -o <span class="token string">'%.10i %.10P %.20j %.8T %.10M %R'</span>
+</code></pre>
+<p>Exactly one <code>swanki</code> job RUNNING (one GPU — swanki holds one at a time), a jobid printed
+on stdout, and <code>~/.swanki-queue/logs/slurm-&#x3C;jobid>.log</code> appearing. Then
+<code>sacct -j &#x3C;jobid> --format=JobID,State,Elapsed,ExitCode -X</code> for <code>COMPLETED</code>, and confirm
+the chapter reaches Zotero, headless Anki, and ABS in that order
+(<code>feedback_queue_done_means_delivered</code>).</p>
+<p><strong>Manual checks.</strong></p>
+<ul>
+<li><code>ls ~/.swanki-queue/</code> still shows <code>logs/</code>, <code>abs.lock</code>, <code>anki.lock</code>, <code>abs-dirty</code>, and
+<code>regen-2026.08.11-job-deck-map.tsv</code>.</li>
+<li><code>make queue</code> and <code>make queue-list</code> do something useful, not error on a deleted script.</li>
+<li><code>grep -rn "swanki_queue\.sh\|swanki_dequeue\.sh\|SWANKI_QUEUE_EXECUTOR" --include='*.md' --include='*.sh' --include='Makefile' .</code> returns only historical prose in <code>notes/</code>.</li>
+<li><code>python -m swanki.dispatch --help</code> prints the same flag set the bash script documents
+at <code>swanki_enqueue.sh:17-35</code>.</li>
+</ul>
+<h2 id="open-questions"><a aria-hidden="true" class="anchor-heading icon-link" href="#open-questions"></a>Open Questions</h2>
+<ol>
+<li>
+<p><strong>Rename <code>scripts/swanki_enqueue.sh</code>?</strong> Undecided, and deliberately so. "Enqueue" is
+now a misnomer — nothing is enqueued locally; a job is <em>submitted</em> to a backend. But
+the name is in CLAUDE.md, the skill, auto-memory, and chaining scripts, and this is a
+live campaign. Options: (a) keep the path, shim forever; (b) keep the path, add
+<code>swanki-submit</code> to <code>[project.scripts]</code> in <code>pyproject.toml</code> (alongside <code>swanki</code>,
+<code>swanki-cut</code>, <code>swanki-to-anki</code>, …) as the preferred name; (c) hard rename with a
+deprecation shim. (b) is cheapest and reversible. User's call.</p>
+</li>
+<li>
+<p><strong>What becomes of <code>.claude/skills/swanki-queue/</code>?</strong> Its 86 lines are built around spec
+files: reorder by renaming the timestamp prefix, hand-edit the <code>author</code> field of a spec
+JSON (SKILL.md:65 — a path that bypasses <code>swanki_enqueue.sh</code> entirely and can produce a
+spec the validator would reject), prune <code>failed/</code>. None of that survives. Rewrite it as
+a SLURM-facing skill (<code>squeue</code>, <code>scancel</code>, resubmit, read
+<code>~/.swanki-queue/logs/slurm-&#x3C;jobid>.log</code>, spot <code>DependencyNeverSatisfied</code>), or delete
+it? A rewrite seems right — the <em>intent</em>, "let me look at and adjust the pending work,"
+is still real — but the surface changes completely.</p>
+</li>
+<li>
+<p><strong>Archive or remove the six spec dirs?</strong> <code>pending/ running/ done/ failed/ held/ undelivered/</code> under <code>~/.swanki-queue/</code> hold historical specs from the June campaign
+(<code>done/</code> and <code>failed/</code> were last written 2026-06-09; <code>undelivered/</code> 2026-06-06). They
+are machine-local, unversioned, and nothing reads them after this change, but they are
+a record of what was generated. <code>trash</code> them, leave them, or fold anything worth
+keeping into the notes? Note <code>queue.log</code> (29 KB) is in the same category. Whatever is
+chosen, it is a separate manual step — not part of the code change.</p>
+</li>
+</ol>

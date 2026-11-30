@@ -1,0 +1,33 @@
+<h1 id="test_llm_safety"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_llm_safety"></a>Test_llm_safety</h1>
+<h2 id="20260524---coverage-for-the-generic-biosec-refusal-retry-wrapper"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260524---coverage-for-the-generic-biosec-refusal-retry-wrapper"></a>2026.05.24 - Coverage for the generic biosec-refusal retry wrapper</h2>
+<p>Eight tests for <a href="/Dendron-Template/notes/skyzo28yjvb7aey5uo69c0p">Safety</a>'s <code>with_safety_retry</code>:</p>
+<ul>
+<li><strong>Happy path</strong> -- first attempt succeeds; the original user message is sent
+verbatim with no preamble; <code>agent.run_sync</code> is called exactly once.</li>
+<li><strong>Retry on <code>invalid_prompt</code></strong> -- first attempt raises a safety refusal,
+second succeeds; the second call's user message starts with
+<code>EDU_CONTEXT_PREAMBLE</code> and ends with the original message verbatim.</li>
+<li><strong>Retry on <code>limited access ... safety</code></strong> -- both <code>SAFETY_REFUSAL_MARKERS</code>
+values trip the retry path (separate test to lock the matcher).</li>
+<li><strong>Exhaustion re-raises</strong> -- 3 attempts all safety-refuse; the helper
+re-raises (with <code>max_safety_retries=2</code> → 3 total attempts).</li>
+<li><strong>Non-safety exception re-raises immediately</strong> -- <code>RuntimeError("HTTP 500")</code>
+is not in the markers; the helper does NOT retry and re-raises on the first
+hit (so transient HTTP/timeout errors fail fast as the pydantic-ai
+per-agent <code>retries=N</code> already handles them at the lower layer).</li>
+<li><strong><code>model_settings</code> forwarding</strong> -- supplied dict is passed through as the
+<code>model_settings</code> kwarg on <code>agent.run_sync</code>.</li>
+<li><strong><code>model_settings</code> omitted when None</strong> -- the kwarg is absent (not <code>None</code>)
+on the run_sync call, so structured-output agents that don't accept it
+aren't bothered.</li>
+<li><strong>Constants sanity</strong> -- both <code>SAFETY_REFUSAL_MARKERS</code> entries are present
+and <code>EDU_CONTEXT_PREAMBLE</code> carries the published-content framing.</li>
+</ul>
+<p>Uses <code>unittest.mock.MagicMock</code> for the agent so the tests don't touch
+pydantic-ai or any LLM provider. Bound to the helper's contract, not its
+implementation -- the existing lecture-only helper's tests stay independent.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0oyvzrrhyn7gldfv2y805jn">21</a></li>
+</ul>

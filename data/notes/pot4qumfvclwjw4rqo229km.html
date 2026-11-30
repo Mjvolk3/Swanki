@@ -1,0 +1,15 @@
+<h1 id="test_models_validation"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_models_validation"></a>Test_models_validation</h1>
+<h2 id="20260529---plaincarduser_feedback-round-trip-coverage"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260529---plaincarduser_feedback-round-trip-coverage"></a>2026.05.29 - PlainCard.user_feedback round-trip coverage</h2>
+<p>New <code>TestPlainCardUserFeedback</code> class locks the data plumbing for the Anki review-time triage channel (see <a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a>). Intent: prove the marker is invisible by default and never bleeds into card content, so the field can ship silently.</p>
+<ul>
+<li><code>test_default_is_empty_string</code> — <code>user_feedback</code> defaults to <code>""</code>.</li>
+<li><code>test_to_md_omits_marker_when_empty</code> — no <code>&#x3C;!-- user-feedback:</code> marker emitted when the field is empty.</li>
+<li><code>test_to_md_emits_marker_when_set</code> — marker is emitted and ordered BEFORE the tag line (asserts <code>marker_idx &#x3C; tag_idx</code>).</li>
+<li><code>test_extract_cards_round_trip</code> — drives <code>to_md()</code> -> <a href="/Dendron-Template/notes/qytur9zpslhrjz64krmav08">Anki Processor</a> <code>extract_cards()</code>, asserts <code>user_feedback</code> survives and the marker is stripped from both front and back content.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a></li>
+<li><a href="/Dendron-Template/notes/qytur9zpslhrjz64krmav08">Anki Processor</a></li>
+</ul>

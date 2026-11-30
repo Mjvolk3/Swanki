@@ -1,0 +1,333 @@
+<h1 id="concept-graph-design-language"><a aria-hidden="true" class="anchor-heading icon-link" href="#concept-graph-design-language"></a>Concept Graph Design Language</h1>
+<h2 id="20261021---why-a-design-language-and-what-the-research-says"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261021---why-a-design-language-and-what-the-research-says"></a>2026.10.21 - Why a design language, and what the research says</h2>
+<p>After reviewing the 374 live diagrams the user found them "a bit inconsistent":
+the same relation drawn different ways, nodes typed by feel. An audit of the
+ledger graphs confirmed where the slack is. Across Feldmann (214 graphs) and
+Kuchel (124):</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>symptom</th><th>Feldmann</th><th>Kuchel</th></tr></thead><tbody><tr><td><code>process</code> used as catch-all node kind</td><td>38% of nodes</td><td>39%</td></tr><tr><td><code>promotes</code> used as catch-all edge kind</td><td>58% of edges</td><td>62%</td></tr><tr><td>distinct free-text verbs on <code>promotes</code> edges</td><td>30+</td><td>30+</td></tr><tr><td>catalysis drawn as <code>promotes</code> + label "catalyzes"</td><td>7</td><td>2</td></tr><tr><td>inhibition words on a non-inhibit edge</td><td>4</td><td>2</td></tr><tr><td>same label typed two ways across cards</td><td>1</td><td>0</td></tr></tbody></table>
+<p>So the problem is not that the model contradicts itself card to card. It is
+that the glyph set means too little: a plain arrow can be "activates", "leads
+to", "is converted to", "catalyzes", or "then", and the reader must parse the
+label every time. A design language fixes meaning to glyphs so decoding
+becomes automatic.</p>
+<p>Three web research passes (formal notations; textbook and journal figure
+conventions; learning science and notation design) converged on the same
+rules. Sources are listed at the end; the load-bearing ones are SBGN
+(Activity Flow and Process Description specs), Kohn MIM, KEGG/Reactome
+legends, the Cell Signaling Technology legend, Nature Reviews' figure guide,
+Wong's <em>Points of View</em> columns, Moody's <em>Physics of Notations</em>, and the
+Nesbit &#x26; Adesope / Schroeder concept-map meta-analyses.</p>
+<h3 id="principles-each-with-its-evidence"><a aria-hidden="true" class="anchor-heading icon-link" href="#principles-each-with-its-evidence"></a>Principles (each with its evidence)</h3>
+<ol>
+<li><strong>Shape encodes entity class; arrowhead encodes relation; colour only
+reinforces.</strong> SBGN: "the color of objects do not carry any meaning in
+SBGN ... size is also meaningless". Nature Reviews lists "Relying solely on
+colour for definition" as a mistake. Redundant colour+shape measurably
+improves accuracy (CatPAW 2026).</li>
+<li><strong>Line thickness is not a channel.</strong> SBGN's 2009 rationale: "Rescaling a
+diagram can make line thicknesses and styles impossible to discern." Our
+old grammar used the thick <code>==></code> arrow for "converts"; on a phone it is
+indistinguishable from <code>--></code>. Dropped.</li>
+<li><strong>Every influence edge is a labeled verb, so node-edge-node reads as a
+proposition.</strong> Novak &#x26; Cañas: "it is the linking words that specify this
+relationship"; labeled links are one of three mechanisms behind the
+concept-map advantage (Nesbit &#x26; Adesope 2006). Dansereau's knowledge maps
+get their effect from "a common set of labeled links".</li>
+<li><strong>Small closed vocabulary.</strong> Ware: six hues and five or six shapes are
+reliably discriminable; Moody's graphic economy cites 7±2 symbol types.
+Each pair of kinds must differ on two visual variables (shape + fill).</li>
+<li><strong>Direction is causality.</strong> Top is upstream (stimulus, substrate,
+regulator), bottom is downstream (product, phenotype). SBGN quick tips:
+"plasma membrane on the top ... nucleus on the bottom, with the main flow
+of information going downward". Feedback is the only upward edge and
+leaves the spine on one side. Cycles only for real cycles.</li>
+<li><strong>Enzymes ride the arrow, not the graph.</strong> Every biochemistry text writes
+the enzyme beside the substrate→product arrow and cosubstrates on a side
+arrow (MSU <em>Cells &#x26; Molecules</em>, CompoundChem). An enzyme becomes a node
+only when it is itself regulated, and then it attaches by a catalysis
+circle-head (SBGN, MIM, Reactome, WikiPathways all use the open circle).</li>
+<li><strong>One idea, 3–8 nodes.</strong> Cell Press: "Highlight one process or make one
+point clear". Krieglstein 2022: node count did not hurt learning, poor
+organisation did. Split a long mechanism over two cards.</li>
+<li><strong>Fixed footer key, never a per-diagram legend.</strong> A legend that must be
+consulted is a split-attention cost (Ayres &#x26; Sweller). A key that is
+identical on every card becomes invisible after the first few; ours shows
+only the kinds used, in a fixed order.</li>
+<li><strong>Nomenclature in labels follows the book.</strong> Yeast: italic <em>GAL4</em> gene,
+italic <em>gal4Δ</em> allele, roman Gal4 or Gal4p protein, roman Gal⁻ phenotype
+(SGD / Trends in Genetics guide; Feldmann appendix B). Biochemistry:
+symbols and equations in KaTeX, never as plain text.</li>
+<li><strong>Same entity, same kind, every card of a chapter.</strong> Moody's cognitive
+integration; enforced by an entity registry at generation time.</li>
+</ol>
+<h3 id="glyph-sheet"><a aria-hidden="true" class="anchor-heading icon-link" href="#glyph-sheet"></a>Glyph sheet</h3>
+<p><img src="/Dendron-Template/./assets/images/design.concept-graph-language.md.glyph-sheet.png"></p>
+<p>Shapes are the closest Mermaid 11 can get to SBGN. Fills keep the torchcell
+draw.io pastel palette (house style; light fills with darkened borders) but
+never pair red with green, since shape already carries the class.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>kind</th><th>meaning</th><th>Mermaid shape</th><th>fill / stroke</th><th>standard borrowed</th></tr></thead><tbody><tr><td><code>gene</code></td><td>gene, locus, promoter, UAS, operator, mRNA</td><td><code>[ ]</code> rectangle, label italic</td><td><code>#FFF2CC</code> / <code>#BCA04C</code></td><td>CellDesigner gene = rectangle; SBGN nucleic-acid feature</td></tr><tr><td><code>tf</code></td><td>sequence-specific transcription factor</td><td><code>(( ))</code> circle</td><td><code>#FFE6CC</code> / <code>#BD8800</code></td><td>house choice (CST colours TFs distinctly; no standard shape)</td></tr><tr><td><code>protein</code></td><td>protein, enzyme, receptor, polymerase</td><td><code>( )</code> rounded rect</td><td><code>#E1D5E7</code> / <code>#846592</code></td><td>SBGN macromolecule, Reactome protein, MIM</td></tr><tr><td><code>complex</code></td><td>multi-subunit assembly, nucleosome, ribosome, cell structure</td><td><code>[[ ]]</code> framed rect</td><td><code>#CAB8D4</code> / <code>#6E5479</code></td><td>SBGN complex (cut-corner box approximated)</td></tr><tr><td><code>metabolite</code></td><td>small molecule, substrate, product, cofactor, ion</td><td><code>([ ])</code> stadium</td><td><code>#DAE8FC</code> / <code>#5F7DA8</code></td><td>SBGN PD v2.1 simple chemical is literally "stadium"</td></tr><tr><td><code>process</code></td><td>phenotype, outcome, process, state</td><td><code>{{ }}</code> hexagon</td><td><code>#F8CECC</code> / <code>#A24A46</code></td><td>SBGN phenotype "elongated hexagon"</td></tr><tr><td><code>stimulus</code></td><td>environmental condition, perturbation, signal, mutation</td><td><code>> ]</code> flag</td><td><code>#F5F5F5</code> / <code>#5A5A5A</code></td><td>SBGN perturbing agent (concave hexagon approximated)</td></tr><tr><td>compartment</td><td>nucleus, membrane, mitochondrion</td><td><code>subgraph</code></td><td><code>#F5EEDD</code> / <code>#E0D6BE</code></td><td>SBGN compartment; Nature "membrane and nucleus as landmarks"</td></tr></tbody></table>
+<p>Changes from the first grammar: <code>structure</code> and <code>enzyme</code> are gone (structures
+are complexes; enzymes are proteins identified by their catalysis arc);
+<code>metabolite</code> and <code>process</code> swap shapes to match SBGN (stadium = chemical,
+hexagon = phenotype); <code>condition</code> is renamed <code>stimulus</code>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>kind</th><th>meaning</th><th>Mermaid</th><th>head</th><th>standard borrowed</th></tr></thead><tbody><tr><td><code>activates</code></td><td>activates, induces, recruits, is required for, leads to</td><td><code>--></code> + verb</td><td>filled arrow</td><td>SBGN AF positive influence; Alon →</td></tr><tr><td><code>inhibits</code></td><td>represses, blocks, sequesters, degrades, feedback-inhibits</td><td><code>--x</code> + verb</td><td>cross</td><td>SBGN / KEGG / Reactome / CST bar ⊣ (Mermaid has no bar; issue #3576 open since 2022)</td></tr><tr><td><code>catalyzes</code></td><td>enzyme node onto the product of its reaction</td><td><code>--o</code></td><td>circle</td><td>SBGN PD, MIM, Reactome, WikiPathways catalysis circle</td></tr><tr><td><code>converts</code></td><td>substrate → product, step A → step B</td><td><code>--></code> + enzyme name or cosubstrate pair as label</td><td>filled arrow</td><td>SBGN production; KEGG reaction; textbook spine</td></tr><tr><td><code>binds</code></td><td>physical association, "bound at", "part of"</td><td><code>---</code></td><td>none</td><td>KEGG binding/association; MIM</td></tr><tr><td><code>indirect</code></td><td>multi-step, inferred, mechanism unstated</td><td><code>-.-></code> + verb</td><td>dotted arrow</td><td>KEGG indirect <code>..></code>; CST tentative; BioTapestry inferred</td></tr></tbody></table>
+<p><code>activates</code> and <code>converts</code> share a head on purpose: SBGN AF collapses
+production and stimulation into "positive influence", and KEGG disambiguates
+by endpoint type. The lint rule does the same: <code>converts</code> endpoints must be
+metabolites (or complexes for assembly steps); <code>activates</code> must not join two
+metabolites.</p>
+<p>Label rules: <code>activates</code>, <code>inhibits</code>, <code>indirect</code> require a 1–3 word verb.
+<code>converts</code> carries the enzyme name or the cosubstrate pair ("ATP → ADP"), or
+nothing. <code>catalyzes</code> and <code>binds</code> carry no label. Node labels are ≤ 4 words;
+symbols go in <code>math</code> (KaTeX), never in the label.</p>
+<h3 id="two-exemplars"><a aria-hidden="true" class="anchor-heading icon-link" href="#two-exemplars"></a>Two exemplars</h3>
+<p>Feldmann, the GAL switch (Activity-Flow style). Stimulus and inducer at the
+top, transcription at the bottom, repression as cross-heads, the TF bound at
+its UAS by a plain line.</p>
+<p><img src="/Dendron-Template/./assets/images/design.concept-graph-language.md.example-feldmann-gal-switch.png"></p>
+<p>Kuchel, PFK-1 regulation (Process-Description-lite). The conversion carries
+its cosubstrate pair; PFK-1 is a node only because it is the regulated
+entity, attached by the catalysis circle; allosteric effectors act on the
+enzyme with cross and arrow heads; the rest of glycolysis is one dotted edge.</p>
+<p><img src="/Dendron-Template/./assets/images/design.concept-graph-language.md.example-kuchel-pfk1.png"></p>
+<h3 id="lint-rules-mechanical-enforced-in-the-pydantic-model"><a aria-hidden="true" class="anchor-heading icon-link" href="#lint-rules-mechanical-enforced-in-the-pydantic-model"></a>Lint rules (mechanical, enforced in the pydantic model)</h3>
+<ol>
+<li>3 ≤ nodes ≤ 8; 2 ≤ edges ≤ 10; graph connected; no orphan node.</li>
+<li>Every <code>activates</code> / <code>inhibits</code> / <code>indirect</code> edge has a verb label of ≤ 3
+words; <code>catalyzes</code> and <code>binds</code> have none.</li>
+<li><code>converts</code> endpoints ∈ {metabolite, complex}; <code>catalyzes</code> source ∈
+{protein, complex, tf}; <code>activates</code> never joins two metabolites.</li>
+<li>Node label ≤ 4 words, no symbols (<code>_ ^ \ &#x3C; > =</code>, Greek, super/subscripts);
+those go in <code>math</code>.</li>
+<li>No two nodes with the same normalised label; no node whose label is the
+question stem.</li>
+<li>A <code>process</code> node must have ≥ 1 in-edge; a <code>stimulus</code> node must have ≥ 1
+out-edge and no in-edge.</li>
+<li>Chapter entity registry: a label seen earlier in the chapter keeps its
+kind; conflict is an error on the later card.</li>
+<li>Layout <code>flowchart TD</code>; only <code>inhibits</code> edges may point upward.</li>
+</ol>
+<h3 id="key-on-every-card-decision-20261021"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-on-every-card-decision-20261021"></a>Key on every card (decision 2026.10.21)</h3>
+<p>The user approved the language and required that "some sort of key needs to
+be on cards with graphs". The key stays inside the PNG as the footer strip
+(fixed order, only the kinds used, 14 px, under a thin rule), updated to
+these glyphs, with the cross head labelled "inhibits (⊣)" so the Mermaid
+substitution for the standard bar is taught on every card. No separate text
+legend in the Back field. Rollout plan:
+<a href="/Dendron-Template/notes/9m3tqx7kc2vp5hw8rn1ld0fa">Concept Graph Design Language v2 Rollout</a>.</p>
+<h3 id="what-this-means-for-the-live-decks"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-this-means-for-the-live-decks"></a>What this means for the live decks</h3>
+<p>The 374 live diagrams were generated under the first grammar. Moving them to
+this language needs the model to re-emit each graph (the kind sets differ,
+so a re-render alone cannot do it). Estimated cost is in line with the first
+pass (~1.0 M input tokens for the three books). Until the user approves, the
+language is a proposal; the code still carries the first grammar.</p>
+<h3 id="sources"><a aria-hidden="true" class="anchor-heading icon-link" href="#sources"></a>Sources</h3>
+<p>Formal notations: SBGN PD L1 v2.1 (<a href="https://sbgn.github.io/downloads/specifications/pd_level1_version2_1.pdf">https://sbgn.github.io/downloads/specifications/pd_level1_version2_1.pdf</a>),
+SBGN AF L1 v1.2 and ER L1 v2.0 (<a href="https://sbgn.github.io/specifications">https://sbgn.github.io/specifications</a>),
+Le Novère et al. 2009 Nat Biotechnol (<a href="http://dbkgroup.org/Papers/lenovere_sbgn_nbt09.pdf">http://dbkgroup.org/Papers/lenovere_sbgn_nbt09.pdf</a>),
+Vogt et al. 2013 PD→AF (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC4228393/">https://pmc.ncbi.nlm.nih.gov/articles/PMC4228393/</a>),
+Touré et al. 2018 SBGN quick tips (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5813898/">https://pmc.ncbi.nlm.nih.gov/articles/PMC5813898/</a>),
+Kohn MIM (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC1345641/">https://pmc.ncbi.nlm.nih.gov/articles/PMC1345641/</a>),
+CellDesigner process diagram (<a href="https://celldesigner.org/documents/ProcessDiagram.html">https://celldesigner.org/documents/ProcessDiagram.html</a>),
+KEGG legend (<a href="https://www.genome.jp/kegg/document/help_pathway.html">https://www.genome.jp/kegg/document/help_pathway.html</a>),
+Reactome key (<a href="https://reactome.org/userguide/pathway-browser">https://reactome.org/userguide/pathway-browser</a>),
+GPML2021 (<a href="https://pathvisio.org/documentation/Whats-New-GPML2021.html">https://pathvisio.org/documentation/Whats-New-GPML2021.html</a>),
+BioTapestry (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC2762351/">https://pmc.ncbi.nlm.nih.gov/articles/PMC2762351/</a>),
+SBOL Visual 3.0 (<a href="https://sbolstandard.org/docs/SBOL-Visual-3.0.pdf">https://sbolstandard.org/docs/SBOL-Visual-3.0.pdf</a>),
+Mermaid flowchart syntax (<a href="https://mermaid.js.org/syntax/flowchart.html">https://mermaid.js.org/syntax/flowchart.html</a>) and
+inhibitory-arrow issue (<a href="https://github.com/mermaid-js/mermaid/issues/3576">https://github.com/mermaid-js/mermaid/issues/3576</a>).</p>
+<p>Textbook and journal conventions: CST pathway legend
+(<a href="https://learn.cellsignal.com/hubfs/poster-cell-biology-pathway.pdf">https://learn.cellsignal.com/hubfs/poster-cell-biology-pathway.pdf</a>),
+Nature Reviews artwork guide (<a href="https://www.nature.com/documents/natrev-artworkguide.pdf">https://www.nature.com/documents/natrev-artworkguide.pdf</a>),
+Cell Press graphical abstract guide (<a href="https://crosstalk.cell.com/hubfs/Files/GA_guide.pdf">https://crosstalk.cell.com/hubfs/Files/GA_guide.pdf</a>),
+Wong <em>Arrows</em> (<a href="https://halfonlab.ccr.buffalo.edu/PointsOfView/arrows.nmeth.1676.pdf">https://halfonlab.ccr.buffalo.edu/PointsOfView/arrows.nmeth.1676.pdf</a>) and
+<em>Color blindness</em> (<a href="https://halfonlab.ccr.buffalo.edu/PointsOfView/colorblindness.pdf">https://halfonlab.ccr.buffalo.edu/PointsOfView/colorblindness.pdf</a>),
+IUBMB enzyme nomenclature guide (<a href="https://iubmb.org/wp-content/uploads/sites/10116/2018/11/A-Brief-Guide-to-Enzyme-Classification-and-Nomenclature-rev.pdf">https://iubmb.org/wp-content/uploads/sites/10116/2018/11/A-Brief-Guide-to-Enzyme-Classification-and-Nomenclature-rev.pdf</a>),
+MSU cosubstrate curved-arrow convention (<a href="https://openbooks.lib.msu.edu/cellsandmolecules/chapter/introduction-to-energy-metabolism/">https://openbooks.lib.msu.edu/cellsandmolecules/chapter/introduction-to-energy-metabolism/</a>),
+CompoundChem arrows (<a href="https://www.compoundchem.com/wp-content/uploads/2022/12/A-short-guide-to-arrows-in-chemistry.pdf">https://www.compoundchem.com/wp-content/uploads/2022/12/A-short-guide-to-arrows-in-chemistry.pdf</a>),
+yeast nomenclature (<a href="https://heyerlab.ucdavis.edu/wp-content/uploads/2013/08/Saccharomyces_cerevisiae.pdf">https://heyerlab.ucdavis.edu/wp-content/uploads/2013/08/Saccharomyces_cerevisiae.pdf</a>),
+BioRender arrow taxonomy (<a href="https://www.biorender.com/template/icon-pack-arrow-types">https://www.biorender.com/template/icon-pack-arrow-types</a>),
+"25 Years of Pathway Figures" (<a href="https://www.biorxiv.org/content/10.1101/2020.05.29.124503.full.pdf">https://www.biorxiv.org/content/10.1101/2020.05.29.124503.full.pdf</a>).</p>
+<p>Learning science and notation design: Nesbit &#x26; Adesope 2006
+(<a href="https://www.sfu.ca/~jcnesbit/research/NesbitAdesope2006.pdf">https://www.sfu.ca/~jcnesbit/research/NesbitAdesope2006.pdf</a>),
+Schroeder et al. 2018 (<a href="https://link.springer.com/article/10.1007/s10648-017-9403-9">https://link.springer.com/article/10.1007/s10648-017-9403-9</a>),
+Novak &#x26; Cañas (<a href="https://cmap.ihmc.us/docs/theory-of-concept-maps.php">https://cmap.ihmc.us/docs/theory-of-concept-maps.php</a>),
+O'Donnell, Dansereau &#x26; Hall 2002 (<a href="https://www.sfu.ca/~jcnesbit/EDUC220/ThinkPaper/OdonnellDansereau2002.pdf">https://www.sfu.ca/~jcnesbit/EDUC220/ThinkPaper/OdonnellDansereau2002.pdf</a>),
+Ayres &#x26; Sweller split-attention (<a href="https://www.davidlewisphd.com/courses/EDD8121/readings/2006-AyersSweller.pdf">https://www.davidlewisphd.com/courses/EDD8121/readings/2006-AyersSweller.pdf</a>),
+Krieglstein et al. 2022 (<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8788906/">https://pmc.ncbi.nlm.nih.gov/articles/PMC8788906/</a>),
+Moody 2009 Physics of Notations (<a href="https://www.researchgate.net/publication/220071545">https://www.researchgate.net/publication/220071545</a>),
+Guerreiro et al. 2023 (<a href="https://arxiv.org/pdf/2304.08654">https://arxiv.org/pdf/2304.08654</a>),
+Tversky 2011 <em>Visualizing Thought</em> (<a href="https://mechanism.ucsd.edu/bill/teaching/F12/cs200/Readings/tversky.visualizingthought.2010.pdf">https://mechanism.ucsd.edu/bill/teaching/F12/cs200/Readings/tversky.visualizingthought.2010.pdf</a>),
+Alikhani &#x26; Stone 2018 <em>Arrows are the Verbs of Diagrams</em> (<a href="https://aclanthology.org/C18-1301.pdf">https://aclanthology.org/C18-1301.pdf</a>),
+Kobourov et al. 2015 Gestalt in graph drawing (<a href="https://link.springer.com/chapter/10.1007/978-3-319-27261-0_50">https://link.springer.com/chapter/10.1007/978-3-319-27261-0_50</a>),
+Wilke colour pitfalls (<a href="https://clauswilke.com/dataviz/color-pitfalls.html">https://clauswilke.com/dataviz/color-pitfalls.html</a>),
+CatPAW 2026 redundant encoding (<a href="https://arxiv.org/abs/2602.06792">https://arxiv.org/abs/2602.06792</a>),
+MermaidSeqBench LLM failure modes (<a href="https://arxiv.org/html/2511.14967v2">https://arxiv.org/html/2511.14967v2</a>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/k3v8qz2m1xw7p0a4r9t6cnd">Concept Graph</a></li>
+<li><a href="/Dendron-Template/notes/9m3tqx7kc2vp5hw8rn1ld0fa">Concept Graph Design Language v2 Rollout</a></li>
+</ul>

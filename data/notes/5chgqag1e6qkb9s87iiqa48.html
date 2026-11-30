@@ -1,0 +1,98 @@
+<h1 id="refactor-progress-report"><a aria-hidden="true" class="anchor-heading icon-link" href="#refactor-progress-report"></a>Refactor Progress Report</h1>
+<h1 id="swanki-refactor-progress-report"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-refactor-progress-report"></a>Swanki Refactor Progress Report</h1>
+<h2 id="original-plan-from-refactormd"><a aria-hidden="true" class="anchor-heading icon-link" href="#original-plan-from-refactormd"></a>Original Plan (from refactor.md)</h2>
+<p>The refactor aimed to modernize the PDF-to-Anki card generation system with:</p>
+<ul>
+<li><strong>Hydra Configuration</strong>: Flexible, user-customizable pipeline</li>
+<li><strong>Structured Output</strong>: Migration to <code>instructor</code> library with Pydantic models</li>
+<li><strong>Context-Aware Processing</strong>: Summary-first approach</li>
+<li><strong>User Control</strong>: Multiple configurable outputs</li>
+</ul>
+<h2 id="what-weve-accomplished"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-weve-accomplished"></a>What We've Accomplished</h2>
+<h3 id="1--infrastructure-setup"><a aria-hidden="true" class="anchor-heading icon-link" href="#1--infrastructure-setup"></a>1. ✅ Infrastructure Setup</h3>
+<ul>
+<li>Created new directory structure: <code>config/</code>, <code>models/</code>, <code>pipeline/</code>, <code>utils/</code>, <code>legacy/</code></li>
+<li>Implemented ConfigGenerator that auto-creates Hydra configs in <code>.swanki_config/</code></li>
+<li>Set up Pydantic models for structured output (cards, documents, audio, pipeline state)</li>
+<li>Integrated <code>python-dotenv</code> for SWANKI_DATA environment variable</li>
+</ul>
+<h3 id="2--hydra-integration"><a aria-hidden="true" class="anchor-heading icon-link" href="#2--hydra-integration"></a>2. ✅ Hydra Integration</h3>
+<ul>
+<li>Successfully integrated Hydra for configuration management</li>
+<li>Config files are generated locally (in current directory) rather than home directory</li>
+<li>Fixed command syntax to use Hydra format: <code>pdf_path=X citation_key=Y</code> (no -- prefix)</li>
+<li>Maintained backward compatibility with legacy mode (<code>--legacy</code> flag)</li>
+</ul>
+<h3 id="3--pipeline-structure"><a aria-hidden="true" class="anchor-heading icon-link" href="#3--pipeline-structure"></a>3. ✅ Pipeline Structure</h3>
+<ul>
+<li>Created main Pipeline class that orchestrates the entire process</li>
+<li>Successfully integrated with legacy functions (maintaining existing functionality)</li>
+<li>Output directory structure working correctly: <code>$SWANKI_DATA/citation_key/</code></li>
+<li>Added auto-increment for duplicate citation keys (appends _0,_1, etc.)</li>
+</ul>
+<h3 id="4--current-pipeline-progress"><a aria-hidden="true" class="anchor-heading icon-link" href="#4--current-pipeline-progress"></a>4. ✅ Current Pipeline Progress</h3>
+<p>The pipeline is successfully executing through:</p>
+<ol>
+<li><strong>PDF Split</strong> ✅ - Creating individual page PDFs</li>
+<li><strong>Markdown Conversion</strong> ✅ - Using Mathpix (mpx) to convert PDFs to markdown</li>
+<li><strong>Markdown Cleaning</strong> ✅ - Cleaning up the markdown files</li>
+</ol>
+<h2 id="current-issue"><a aria-hidden="true" class="anchor-heading icon-link" href="#current-issue"></a>Current Issue</h2>
+<p>The pipeline fails at the <strong>Image Processing</strong> stage with:</p>
+<pre><code>KeyError: 'summary'
+</code></pre>
+<p>This occurs because the config structure has nested keys, but we're accessing them incorrectly. The config has <code>prompts.summary.image_summary</code> but the code expects a different structure.</p>
+<h2 id="pipeline-status"><a aria-hidden="true" class="anchor-heading icon-link" href="#pipeline-status"></a>Pipeline Status</h2>
+<pre><code>✅ PDF Split (page-1.pdf, page-2.pdf created)
+✅ Markdown Conversion (page-1.md, page-2.md created)
+✅ Markdown Cleaning (clean-md-singles created)
+❌ Image Processing (KeyError on config access)
+⏸️ Document Summary Generation
+⏸️ Card Generation with Sliding Window
+⏸️ Audio Generation
+⏸️ Output File Generation
+</code></pre>
+<h2 id="next-steps"><a aria-hidden="true" class="anchor-heading icon-link" href="#next-steps"></a>Next Steps</h2>
+<ol>
+<li><strong>Fix Config Access</strong>: Update the pipeline to properly access nested config values</li>
+<li><strong>Complete Image Processing</strong>: Implement the image summary extraction</li>
+<li><strong>Implement Document Summary</strong>: Use instructor to generate structured summaries</li>
+<li><strong>Card Generation</strong>: Implement sliding window approach with context</li>
+<li><strong>Audio Pipeline</strong>: Integrate audio generation (complementary, summary, reading)</li>
+</ol>
+<h2 id="key-learnings"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-learnings"></a>Key Learnings</h2>
+<ol>
+<li><strong>Legacy Integration</strong>: Successfully wrapped legacy functions but needed to adapt their directory-based approach</li>
+<li><strong>Hydra Quirks</strong>:
+<ul>
+<li>Can't use <code>--</code> prefix for arguments</li>
+<li>Config path must be absolute for Hydra to find it</li>
+<li>Defaults need proper YAML structure (dict format, not strings)</li>
+</ul>
+</li>
+<li><strong>Directory Structure</strong>: All outputs properly organized under <code>$SWANKI_DATA/citation_key/</code></li>
+</ol>
+<h2 id="technical-debt-to-address"><a aria-hidden="true" class="anchor-heading icon-link" href="#technical-debt-to-address"></a>Technical Debt to Address</h2>
+<ol>
+<li>Many legacy functions return <code>None</code> and work via side effects (file creation)</li>
+<li>Need to properly parse image summaries from the processed files</li>
+<li>Audio generation integration still pending</li>
+<li>Need to implement proper error handling and logging</li>
+</ol>
+<h2 id="success-metrics"><a aria-hidden="true" class="anchor-heading icon-link" href="#success-metrics"></a>Success Metrics</h2>
+<ul>
+<li>✅ Hydra configuration working</li>
+<li>✅ Backward compatibility maintained</li>
+<li>✅ Proper directory structure</li>
+<li>✅ Auto-increment for duplicate runs</li>
+<li>⏸️ Structured output with Pydantic</li>
+<li>⏸️ Context-aware card generation</li>
+<li>⏸️ Multiple output formats</li>
+</ul>
+<h2 id="conclusion"><a aria-hidden="true" class="anchor-heading icon-link" href="#conclusion"></a>Conclusion</h2>
+<p>We've successfully laid the foundation with Hydra configuration and pipeline structure. The system is processing PDFs through markdown conversion and cleaning. The next critical step is fixing the config access issue and completing the remaining pipeline stages to achieve the full refactor vision.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

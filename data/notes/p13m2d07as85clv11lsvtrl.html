@@ -1,0 +1,16 @@
+<h1 id="__main__"><a aria-hidden="true" class="anchor-heading icon-link" href="#__main__"></a>__main__</h1>
+<h2 id="20260311---add-audio_only-mode-and-lecture_only-preset-to-cli-help"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260311---add-audio_only-mode-and-lecture_only-preset-to-cli-help"></a>2026.03.11 - Add audio_only mode and lecture_only preset to CLI help</h2>
+<p>Updated help text to document the new <code>mode=&#x3C;full|audio_only></code> config option and the <code>lecture_only</code> audio preset, with an example showing lecture-only usage without card generation.</p>
+<h3 id="replaced-configgenerator-with-three-tier-config-system"><a aria-hidden="true" class="anchor-heading icon-link" href="#replaced-configgenerator-with-three-tier-config-system"></a>Replaced ConfigGenerator with three-tier config system</h3>
+<p>Removed <code>ConfigGenerator.ensure_configs()</code> call from <code>@hydra.main</code> decorator. Hydra now discovers configs via the <code>SwankiSearchPathPlugin</code> (package defaults, <code>~/.swanki/</code>, <code>.swanki/</code>). Set <code>config_path=None</code> since the plugin handles search paths. Added <code>--show-defaults</code>, <code>--init-config</code>, and <code>--config-info</code> CLI flags. Updated help text with renamed audio presets and new config documentation.</p>
+<h2 id="20260415---forward-content_key-through-the-cli"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260415---forward-content_key-through-the-cli"></a>2026.04.15 - Forward content_key through the CLI</h2>
+<p>Reads optional <code>cfg.content_key</code> from Hydra and passes it into <code>Pipeline.process_full()</code> alongside <code>citation_key</code>. Lets a single book project drive multiple per-chapter pipeline runs from the same Zotero item without colliding on output directories or filenames.</p>
+<h2 id="20260426---help-text-for-solution_manual-mode"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---help-text-for-solution_manual-mode"></a>2026.04.26 - Help text for solution_manual mode</h2>
+<p>Added <code>solution_manual</code> to the documented <code>mode=</code> options and <code>solution_manual</code> / <code>problem_set</code> to the <code>pipeline=</code>, <code>prompts=</code>, and <code>output=</code> choice lists. Added an example showing the full invocation: <code>mode=solution_manual pipeline=solution_manual prompts=solution_manual output=problem_set</code>.</p>
+<h2 id="20260521---glossary-mode-in-cli-help"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260521---glossary-mode-in-cli-help"></a>2026.05.21 - glossary mode in CLI help</h2>
+<p>Added <code>glossary</code> to the documented <code>mode=</code>, <code>pipeline=</code>, <code>prompts=</code>, and <code>output=</code> choice lists and a <code>mode=glossary pipeline=glossary prompts=glossary output=glossary</code> example invocation. Also added the <code>glossary</code> mode to the <code>conf/config.yaml</code> mode comment.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+</ul>

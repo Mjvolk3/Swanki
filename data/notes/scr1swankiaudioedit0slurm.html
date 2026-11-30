@@ -1,0 +1,122 @@
+<h1 id="swanki-audio-edit-slurm-surgical"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-audio-edit-slurm-surgical"></a>Swanki Audio Edit (SLURM surgical)</h1>
+<h2 id="20260608---slurm-native-surgical-audio-edit"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260608---slurm-native-surgical-audio-edit"></a>2026.06.08 - SLURM-native surgical audio edit</h2>
+<p>Post-cutover (<a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>) the persistent Docker Fish fleet at
+<code>localhost:8080</code> is gone, so the <code>audio-fix-from-annotations</code> skill's apply step
+(a single-chunk re-TTS via <code>swanki.audio.comment_edit.edit_chunk</code>) had no Fish to
+hit. This pair restores that path the SLURM-native way: one <code>--gres=gpu:1</code> job
+brings Fish up in-job on its allocated GPU (the same <code>apptainer exec --nv</code> cgroup
+child as <a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a>), runs exactly one <code>edit_chunk</code>, and tears Fish
+down. SLURM places it on whatever GPU is free, so it runs alongside in-flight
+generation jobs without contention.</p>
+<ul>
+<li><strong><code>scripts/swanki_audio_edit.sbatch</code></strong> - the one-GPU job. Inputs via env
+(<code>SWANKI_EDIT_MANIFEST</code>, <code>SWANKI_EDIT_IDX</code>, <code>SWANKI_EDIT_MODE</code> =
+speech_only|comment|new_text, <code>SWANKI_EDIT_VOICE</code>, <code>SWANKI_EDIT_SPEED</code>,
+<code>SWANKI_EDIT_PAYLOAD</code>, <code>SWANKI_EDIT_MODEL</code>). Reuses the proven Fish bring-up +
+health-wait + EXIT/TERM/INT reap. No Layer-2 supervisor: the edit is seconds of
+TTS, not a 70-minute run, so a respawn loop would be overkill.</li>
+<li><strong><code>scripts/swanki_audio_edit.py</code></strong> - thin launcher. Builds the fish_speech
+<code>tts_kwargs</code> from <code>swanki/conf/models/&#x3C;voice>.yaml</code> exactly as
+<code>pipeline._setup_tts</code> does (the manifest does NOT store the voice), overrides
+<code>server_url</code> to the job-private <code>SWANKI_FISH_PORTS</code>, and calls <code>edit_chunk</code>. It
+owns no edit logic - the agent rewrite / re-TTS / restitch / <code>_edits/</code> audit all
+stay in <code>edit_chunk</code> (<a href="/Dendron-Template/notes/t1wdykzz6nspnddcxrt6wlh">Comment_edit</a>).</li>
+</ul>
+<p>Gotcha: <code>--speed</code> MUST match the chapter's original render speed (lecture =
+<code>lecture_speed</code>, e.g. 1.0 for Hamming under <code>audio=all</code>), or the re-rolled chunk's
+tempo drifts from its neighbors. The voice config and the chunk manifest do not
+record speed; it comes from the <code>audio=</code> group, so the caller passes it.</p>
+<p>First use: Hamming CH01 (orientation) lecture chunk 12 - an orange ABS bookmark
+("whooshing sound right after obsolescence") drove a speech-only re-roll. Job 885
+COMPLETED in ~4 min on the free GPU while 882/883/884 generated; new chunk-12
+window (344663, 373824) ms.</p>
+<h2 id="20260609---multi-chunk-edits--the---export-comma-gotcha"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---multi-chunk-edits--the---export-comma-gotcha"></a>2026.06.09 - Multi-chunk edits + the --export comma gotcha</h2>
+<p><code>swanki_audio_edit.py --idx</code> now accepts a LIST (split on <code>,</code> / <code>:</code> / whitespace),
+applied sequentially in one Fish session. Sequential edits on the same manifest
+compound correctly: each <code>edit_chunk</code> re-reads the manifest (with prior edits
+applied) and restitches, so order is well-defined. This is the right shape for
+multiple comments on one chapter -- one Fish cold-start, not N -- and it is also
+why the edits MUST be serial: two parallel jobs on the same manifest would race
+the restitch + <code>chunk_timeline.json</code> rewrite.</p>
+<p><strong>Gotcha (cost a wasted job):</strong> SLURM <code>sbatch --export=ALL,VAR=val,...</code> uses commas
+as its own delimiter, so <code>SWANKI_EDIT_IDX="9,19"</code> in the <code>--export</code> list is parsed
+as <code>SWANKI_EDIT_IDX=9</code> plus a garbage <code>19"</code> token -- the job silently edits only
+chunk 9. Use a colon in the SLURM submit (<code>SWANKI_EDIT_IDX=9:19</code>), or <code>export</code> the
+var in the shell first and pass bare <code>--export=ALL</code>. The launcher accepts all three
+separators so the colon form just works.</p>
+<p>First multi-chunk use: Hamming CH02 lecture chunks 9 + 19 (speech-only re-rolls),
+from two 2026-06-08 ABS bookmarks (chunk 9 "ends on a strange nonconclusive note",
+chunk 19 "blip"). Paired with the bookmark-wipe-on-replace policy: the two
+addressed bookmarks are deleted after the new audio lands. See
+<a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">project_abs_crud_build (Private)</a> (windowed-wipe default, still to be automated).</p>
+<h2 id="20260609---default-slurm-log-path-moved-out-of-the-repo-root"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---default-slurm-log-path-moved-out-of-the-repo-root"></a>2026.06.09 - Default slurm log path moved out of the repo root</h2>
+<p>Direct <code>sbatch scripts/swanki_audio_edit.sbatch</code> submissions dumped <code>slurm-%j.log</code>
+into the submit cwd (the repo root) because the header's relative <code>--output</code> was
+only ever overridden by <code>swanki_enqueue.sh</code> (<code>$QUEUE_DIR/logs/slurm-%j.log</code>).
+All three sbatch headers now default to the same absolute
+<code>/home/michaelvolk/.swanki-queue/logs/</code> location (SBATCH directives do not
+expand <code>~</code>/<code>$HOME</code>, hence the literal path -- consistent with the queue's
+convention), and <code>slurm-*.log</code> is gitignored as a backstop. Found while running
+the CH03 surgical-edit chain by hand.</p>
+<h2 id="20260609-----collapse-pauses-remediation-mode"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609-----collapse-pauses-remediation-mode"></a>2026.06.09 - --collapse-pauses remediation mode</h2>
+<p>New mutually-exclusive mode (<code>SWANKI_EDIT_MODE=collapse_pauses</code>): per index,
+collapse stacked pause tags in the STORED manifest text via
+<code>collapse_stacked_pause_tags</code>, then re-roll verbatim through the speech_only
+path; chunks with no stack are skipped. Deliberately does NOT use the new_text
+path -- stored text is post-preprocessor and <code>add_tts_pauses</code> is not
+idempotent, so re-running the full chain would stack tags again (exactly how
+the CH03 chunk-3 pause insert became a triple). Built to remediate the 28
+stacked chunks across the live Hamming chapters (<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>).</p>
+<h3 id="gotcha-concurrent-edit-jobs-get-sigkilled-20260609"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotcha-concurrent-edit-jobs-get-sigkilled-20260609"></a>Gotcha: concurrent edit jobs get SIGKILLed (2026.06.09)</h3>
+<p>Running 4 edit jobs in parallel (one per GPU) killed 6 of 9: each victim died
+~4:10 after ITS start mid-TTS with a bare SIGKILL (no kernel OOM logged, SLURM
+state FAILED not OUT_OF_MEMORY, MaxRSS well under the 32G request), exactly one
+survivor per scheduling wave. The same workloads rerun strictly sequentially
+(afterany chain) all completed. Root cause undiagnosed -- until it is, submit
+edit jobs ONE AT A TIME. Recovery note: stdout is block-buffered, so a killed
+job's log under-reports progress; the collapse/text state on disk is ahead of
+the log.</p>
+<h2 id="20260720-----verbalize-numbers-retrofit-mode"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260720-----verbalize-numbers-retrofit-mode"></a>2026.07.20 - <code>--verbalize-numbers</code> retrofit mode</h2>
+<p>Fourth edit mode, the same shape as <code>--collapse-pauses</code>: rewrite the STORED
+(post-preprocessor) chunk text deterministically, skip chunks the transform
+leaves unchanged, then re-roll verbatim through the <code>speech_only</code> path. Applies
+<code>verbalize_large_numbers</code> (see <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> 2026.07.20), which
+retrofits the scrubber onto a lecture rendered before it existed — no LLM
+re-run, no re-chunking, and no risk of the <code>add_tts_pauses</code> double-stacking that
+the <code>new_text</code> path would cause. Pass the full index range and let it skip the
+clean chunks.</p>
+<h2 id="20261006---cutting-chunks-not-just-re-voicing-them-hamming-ch08-recap"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261006---cutting-chunks-not-just-re-voicing-them-hamming-ch08-recap"></a>2026.10.06 - Cutting chunks, not just re-voicing them (Hamming CH08 recap)</h2>
+<p>A listener flagged the AI-II / AI-III lectures as repetitive. The book's CH08 opens
+with a nine-bullet recap of CH07 (Samuel's checkers, the isosceles proof, logical vs
+psychological novelty, how-vs-what), one line each; the lecture generator inflated
+those bullets into ~450 words that re-taught CH07, and the fixed length target
+(2,200 words from a 900-word chapter) is what forced the padding. The fix was
+surgical, no LLM re-run:</p>
+<ol>
+<li><strong>Manifest surgery to remove chunks.</strong> <code>edit_chunk</code> can only replace a chunk, but
+<code>restitch_from_chunks</code> just walks <code>manifest["chunks"]</code> and tolerates gaps in the
+index numbering, so chunks 2-5 were archived to <code>_edits/</code> (mp3 + text +
+<code>manifest_&#x3C;stamp>_pre-recap-cut.json</code>, logged as <code>action: remove_chunks</code>) and
+dropped from the manifest by a small script. Indices stay as they were (0, 1, 6,
+7, ...); <code>chunk_time_window</code> looks up by index so nothing else needs renumbering.</li>
+<li><strong>One <code>new_text</code> edit on chunk 1</strong> via <code>swanki_audio_edit.sbatch</code> (job 3341, ~5.5
+min incl. Fish bring-up) with a name-check paragraph tracking Hamming's own
+bullets. The restitch after that single edit also applied the removal. 12:40 →
+11:35; the new chunk sits at 0:43-1:25. Listen-check by API transcription
+(<code>gpt-4o-mini-transcribe</code>) matched the supplied prose word for word.</li>
+<li>Both saved transcript <code>.md</code> files were patched by hand to match the manifest;
+<code>edit_chunk</code> does not touch them.</li>
+</ol>
+<p>Delivery followed the load-bearing order (Zotero → stamp → <code>targeted_refresh</code> with a
+scratch <code>projections.yml</code> carrying <code>mv-ra</code>) and landed in michaelvolk, mv-rp and
+mv-ra. See <a title="Private" href="https://wiki.dendron.so/notes/hfyvYGJZQiUwQaaxQO27q.html" target="_blank" class="private">project_merge_aware_delivery (Private)</a> for the Zotero mishap on the way: the
+unrebased merge-aware worktree silently failed the upload and pruned the old bundle.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/xtebfozdnl8j7coopuvw2kz">Swanki_card_edit</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankifinalizeabs0singleton">Swanki Finalize ABS (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

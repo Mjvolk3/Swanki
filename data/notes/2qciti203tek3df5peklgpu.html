@@ -1,0 +1,40 @@
+<h1 id="test_audio_reading"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_audio_reading"></a>Test_audio_reading</h1>
+<h2 id="20260312---update-mocks-for-pydantic-ai-migration"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---update-mocks-for-pydantic-ai-migration"></a>2026.03.12 - Update mocks for pydantic-ai migration</h2>
+<p>Updated test mocks from patching <code>OpenAI</code> client to patching <code>swanki.audio.reading.text_agent.run_sync</code>. Removed <code>openai_client</code> parameter from test function calls.</p>
+<h2 id="20260313---update-mocks-for-section-aware-assembly"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260313---update-mocks-for-section-aware-assembly"></a>2026.03.13 - Update mocks for section-aware assembly</h2>
+<p>Replaced <code>combine_audio</code> mock with <code>combine_audio_with_section_pauses</code> mock to match the new section-aware assembly flow in <code>reading.py</code>.</p>
+<h2 id="20260522---cover-per-chunk-completeness-retry--fallback-paths"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260522---cover-per-chunk-completeness-retry--fallback-paths"></a>2026.05.22 - Cover per-chunk completeness retry + fallback paths</h2>
+<p>Anchors the per-chunk self-healing landed in <a href="/Dendron-Template/notes/adeac28210904270923c96e">Reading</a> and
+<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (both 2026.05.22). The prior single
+<code>test_reading_coverage_dropped_paragraph_trips_guard</code> test asserted the
+paper-level hard-fail floor, which no longer exists -- now there are 8
+targeted tests covering the new behavior:</p>
+<ul>
+<li><strong><code>reading_coverage_ratio</code> as a pure diagnostic</strong> -- four tests confirm
+the function reports passthrough / expansion / drop / empty-source
+ratios without raising. Replaces the prior "trips guard" assertion that
+was bound to the removed <code>_READING_COVERAGE_MIN_RATIO</code> constant.</li>
+<li><strong><code>_humanize_chunk_with_completeness</code> (Pass-1)</strong> -- three tests:
+happy-path single-shot success, three-attempt exhaustion -> raw-input
+fallback, and a "retry succeeds on attempt 2" path that asserts the
+helper returns the second result and stops retrying.</li>
+<li><strong><code>_pass2_chunk_with_completeness</code> (Pass-2)</strong> -- two tests mirroring
+the happy-path and exhaustion cases, plus assertion that the returned
+<code>fell_back</code> flag is <code>True</code> only when the input is returned verbatim.</li>
+<li><strong>Floor-constant sanity guards</strong> -- one test per pass asserts the
+module-level floor stays within a sane band (0.1-0.7 for Pass-1, 0.7-0.95
+for Pass-2) so a future tweak that ratchets the floor outside its
+design intent is caught immediately.</li>
+<li><strong><code>test_generate_reading_audio_mocked</code></strong> updated to mock both
+<code>swanki.audio.reading.text_agent</code> and <code>swanki.audio._common.text_agent</code>
+with a long-enough output to clear the per-chunk floor on the first
+attempt -- exercises the new helpers transparently through the
+end-to-end flow.</li>
+</ul>
+<p>149/149 tests in <code>tests/test_audio_reading.py</code> + <code>tests/test_audio_common.py</code>
+pass under the new code.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0oyvzrrhyn7gldfv2y805jn">21</a></li>
+</ul>

@@ -1,0 +1,113 @@
+<h1 id="glossary-definition-cards---gre-wordlist"><a aria-hidden="true" class="anchor-heading icon-link" href="#glossary-definition-cards---gre-wordlist"></a>Glossary Definition Cards - GRE Wordlist</h1>
+<h2 id="goal"><a aria-hidden="true" class="anchor-heading icon-link" href="#goal"></a>Goal</h2>
+<p>Add a <code>mode=glossary</code> whole-document override that turns a vocabulary/definition PDF into one Anki card per term (front = word, back = definition + an LLM-generated example sentence). Architecture mirrors <code>mode=solution_manual</code> / <code>problem_set</code> 1:1. Scope this work to the GRE wordlist (<code>/scratch/ManPrep1000GREwords/ManPrep1000GREwords.pdf</code>, citation_key <code>ManPrep1000GREwords</code>) only. The encyclopedia (<code>sarkarPhilosophyScienceEncyclopedia2005</code>), the <code>glossary</code> SectionKind for <code>mode=full</code> routing, length-driven multi-card elaboration, and reverse cards are explicitly OUT OF SCOPE.</p>
+<h2 id="locked-decisions-do-not-re-litigate"><a aria-hidden="true" class="anchor-heading icon-link" href="#locked-decisions-do-not-re-litigate"></a>Locked decisions (do not re-litigate)</h2>
+<ol>
+<li>Always OCR via the existing Hydra <code>ocr</code> group (default <code>ocr: mineru</code>, <code>conf/config.yaml</code>). The enumerator consumes per-page <code>md-singles/page-N.md</code> produced by <code>swanki/ocr/__init__.py:convert_to_markdown</code>. Do NOT add a pdftotext path.</li>
+<li>Whole-document override only: new <code>elif mode == "glossary":</code> branch in <code>pipeline.py</code>, parallel to <code>solution_manual</code>. No classifier, no section routing.</li>
+<li>Single-shape unit. <code>GlossaryUnit{term, definition, char_count}</code>. Part-of-speech and multiple senses stay as prose inside <code>definition</code> -- no per-sense fields (mirrors the problem_set "LLM renders content, schema stays single-shape" decision, swanki.models.problem_set 2026.05.04).</li>
+<li>One card per term, <code>card_subtype="definition_main"</code>, stamped from the plan AFTER the LLM call (never trust the LLM to set it -- swanki.models.cards 2026.04.26).</li>
+<li>Hard-fail coverage audit before any output: exactly one <code>definition_main</code> card per enumerated term, keyed via a strict-regex <code>GlossaryTag.parse</code>. Dump debug artifacts BEFORE the audit so a failure preserves evidence.</li>
+<li>Response wrappers live in <code>models/glossary.py</code>, agents in <code>llm/agents.py</code>, pipeline imports the agents -- avoids the <code>pipeline -> agents -> models</code> import cycle (swanki.models.problem_set 2026.04.26).</li>
+<li>Enumeration is LLM-assisted (mirrors <code>problem_enumeration_agent</code>) as the PRIMARY path, because MinerU's per-page markdown shape for a dense two-column wordlist is not regex-stable. No deterministic regex enumerator.</li>
+<li>Card-gen batches terms (config <code>batch_size</code>) in one LLM call -- each word needs no surrounding context; the audit still guarantees 1 card/term.</li>
+</ol>
+<h2 id="enumeration-and-card-shape"><a aria-hidden="true" class="anchor-heading icon-link" href="#enumeration-and-card-shape"></a>Enumeration and card shape</h2>
+<ul>
+<li>Enumerate: concatenate all <code>md-singles/page-N.md</code>, send to <code>glossary_enumeration_agent</code> with the <code>definition_enumeration</code> system prompt. Returns <code>GlossaryEnumerationResponse{units: list[GlossaryUnit]}</code>. Prompt instructs: emit one unit per dictionary headword; <code>term</code> is the clean headword (single lexical item, fix obvious OCR drift); <code>definition</code> is the full sense text verbatim-ish (keep POS markers like "(verb)" inline). Do not invent or skip terms.</li>
+<li>Plan: <code>classify_definition_plan(unit, glossary_cfg)</code> -> <code>DefinitionCardPlan(n_cards=1, include_main=True)</code>. The <code>long_entry_chars</code> knob exists for future elaboration but for GRE every plan is 1 card.</li>
+<li>Generate: <code>generate_cards_for_terms</code> batches <code>batch_size</code> units, builds one user prompt listing <code>(term, definition)</code> pairs + the requested count, calls <code>definition_card_gen_agent</code> with the <code>definition_card_gen</code> system prompt -> <code>DefinitionCardBatchResponse{cards: list[PlainCard]}</code>. Front = <code>**term**</code>. Back = the definition as a complete sentence ending in a period, then (if <code>generate_example</code>) a new line <code>*e.g.* &#x3C;one sentence that uses the word></code>. Bold ONLY the headword. Keep back &#x3C;= 500 chars (GRE defs are short; the example must fit). Stamp <code>card_subtype="definition_main"</code> and append tags <code>["vocabulary", "gre", GlossaryTag(...).render()]</code> after the call.</li>
+<li>Audit: <code>audit_coverage(units, cards, citation_key)</code> -- Part A: every enumerated term slug appears as exactly one <code>definition_main</code> card tag (Counter-checked: missing / duplicated / extra). Reuse <code>CoverageError</code> from <code>problem_set</code> (generic missing/extra/duplicated sets). Hard-fail.</li>
+</ul>
+<h2 id="file-specs"><a aria-hidden="true" class="anchor-heading icon-link" href="#file-specs"></a>File specs</h2>
+<h3 id="new-swankimodelsglossarypy-mirror-swankimodelsproblem_setpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-swankimodelsglossarypy-mirror-swankimodelsproblem_setpy"></a>NEW swanki/models/glossary.py (mirror swanki/models/problem_set.py)</h3>
+<ul>
+<li><code>slugify_term(term: str) -> str</code> -- lowercase, strip, non-alnum runs -> single hyphen, trim hyphens.</li>
+<li><code>GlossaryUnit(BaseModel)</code>: <code>term: str</code>, <code>definition: str</code>, <code>char_count: int = 0</code>.</li>
+<li><code>DefinitionCardPlan(BaseModel)</code>: <code>n_cards: int = Field(ge=1, le=5)</code>, <code>include_main: bool = True</code>; <code>@model_validator(mode="after")</code> enforcing <code>n_cards == int(include_main)</code> (extend when elaboration lands). Mirror <code>CardPlan</code> (models/problem_set.py:58).</li>
+<li><code>GlossaryEnumerationResponse{units: list[GlossaryUnit]}</code>, <code>DefinitionCardBatchResponse{cards: list[PlainCard]}</code> (import PlainCard from .cards).</li>
+<li><code>_GLOSSARY_TAG_RE = re.compile(r"^([^.]+)\.glossary\.([a-z0-9-]+)$")</code> and <code>GlossaryTag(BaseModel){citation_key, term_slug}</code> with <code>render()</code> -> <code>f"{citation_key}.glossary.{term_slug}"</code> and <code>classmethod parse(tag, citation_key) -> GlossaryTag | None</code> (mirror ProblemTag, models/problem_set.py:173). Build the regex against real slugs (hyphenated, digit-bearing) and round-trip test before relying on the audit (problem_set 2026.05.04 trap).</li>
+</ul>
+<h3 id="new-swankipipelineglossarypy-mirror-swankipipelineproblem_setpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-swankipipelineglossarypy-mirror-swankipipelineproblem_setpy"></a>NEW swanki/pipeline/glossary.py (mirror swanki/pipeline/problem_set.py)</h3>
+<ul>
+<li><code>from .problem_set import CoverageError</code>.</li>
+<li><code>enumerate_glossary(clean_md_files, config) -> list[GlossaryUnit]</code>: join page texts, read prompt at <code>config["prompts"]["prompts"]["glossary"]["definition_enumeration"]</code>, <code>glossary_enumeration_agent.run_sync(..., model=get_model_string(models_llm))</code>, set <code>char_count</code>, return units.</li>
+<li><code>classify_definition_plan(unit, glossary_cfg) -> DefinitionCardPlan</code> (heuristic, returns 1 card).</li>
+<li><code>generate_cards_for_terms(units, plans, doc_summary, citation_key, config) -> list[PlainCard]</code>: batch, prompt via <code>_format_definition_prompt</code>, call <code>definition_card_gen_agent</code>, stamp subtype + tags. Trust the plan count; if the LLM returns the wrong number for a batch the audit fails loudly.</li>
+<li><code>audit_coverage(units, cards, citation_key, *, strict=True) -> None</code>.</li>
+<li><code>run_glossary_override(pipeline, cleaned_files, doc_summary, strict=True) -> list[PlainCard]</code>: enumerate -> (strict: raise if zero units) -> plan -> generate -> dump <code>glossary-units.yaml</code> + <code>cards-debug.yaml</code> (with <code>n_cards</code> and tag list) -> audit -> return cards. Mirror run_solution_manual_override (problem_set.py:936) but return only cards (no provenance).</li>
+</ul>
+<h3 id="modify-swankimodelscardspy"><a aria-hidden="true" class="anchor-heading icon-link" href="#modify-swankimodelscardspy"></a>MODIFY swanki/models/cards.py</h3>
+<ul>
+<li>Extend the <code>PlainCard.card_subtype</code> Literal (cards.py:707-718) with <code>"definition_main"</code>, <code>"definition_example"</code>, <code>"definition_elaboration"</code>. (Also extend the <code>CardSubtype</code> alias in models/problem_set.py:24 for typing parity.)</li>
+</ul>
+<h3 id="modify-swankillmagentspy"><a aria-hidden="true" class="anchor-heading icon-link" href="#modify-swankillmagentspy"></a>MODIFY swanki/llm/agents.py</h3>
+<ul>
+<li>After the solution-manual agents block (agents.py:43-58) add:
+<code>glossary_enumeration_agent: Agent[None, GlossaryEnumerationResponse] = Agent(output_type=GlossaryEnumerationResponse, retries=3)</code> and
+<code>definition_card_gen_agent: Agent[None, DefinitionCardBatchResponse] = Agent(output_type=DefinitionCardBatchResponse, retries=3)</code>.
+Import the two response types from <code>..models.glossary</code>.</li>
+</ul>
+<h3 id="modify-swankipipelinepipelinepy"><a aria-hidden="true" class="anchor-heading icon-link" href="#modify-swankipipelinepipelinepy"></a>MODIFY swanki/pipeline/pipeline.py</h3>
+<ul>
+<li>Add <code>elif mode == "glossary":</code> immediately after the <code>solution_manual</code> branch (pipeline.py:311-335), before the <code>else</code> (full). Mirror the solution_manual branch: <code>from .glossary import run_glossary_override</code>; set <code>self.citation_key = effective_key</code>; <code>self.state.current_stage = "glossary"</code>; <code>all_cards = run_glossary_override(self, cleaned_files, doc_summary)</code>; <code>self.state.cards_generated = len(all_cards)</code>; <code>self.state.current_stage = "output_generation"</code>; <code>outputs = self.generate_outputs(all_cards, doc_summary, self.output_base)</code>. No provenance. The downstream audio/apkg/zotero blocks are card-format-agnostic and need no change.</li>
+</ul>
+<h3 id="new-swankiconfpipelineglossaryyaml"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-swankiconfpipelineglossaryyaml"></a>NEW swanki/conf/pipeline/glossary.yaml</h3>
+<pre><code>defaults: [default, _self_]
+processing:
+  segmentation: none
+  image_cards:
+    enabled: false
+glossary:
+  long_entry_chars: 600
+  batch_size: 25
+  generate_example: true
+</code></pre>
+<h3 id="new-swankiconfpromptsglossaryyaml"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-swankiconfpromptsglossaryyaml"></a>NEW swanki/conf/prompts/glossary.yaml</h3>
+<p><code>defaults: [default, _self_]</code>; under <code>prompts.glossary</code>: <code>definition_enumeration</code> and <code>definition_card_gen</code> system prompts encoding the rules above (front=<code>**term**</code>, back=definition sentence + <code>*e.g.*</code> line, bold only headword, &#x3C;=500 chars, emit exactly the requested count).</p>
+<h3 id="new-swankiconfoutputglossaryyaml-mirror-outputproblem_setyaml"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-swankiconfoutputglossaryyaml-mirror-outputproblem_setyaml"></a>NEW swanki/conf/output/glossary.yaml (mirror output/problem_set.yaml)</h3>
+<pre><code>defaults: [default, _self_]
+output:
+  apkg_filename_suffix: "-vocab"
+</code></pre>
+<h3 id="modify-swankiconfconfigyaml--swankimainpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#modify-swankiconfconfigyaml--swankimainpy"></a>MODIFY swanki/conf/config.yaml + swanki/<strong>main</strong>.py</h3>
+<ul>
+<li>config.yaml: extend the <code>mode</code> comment to list <code>glossary</code>.</li>
+<li><strong>main</strong>.py help text: add <code>mode=glossary</code>, <code>pipeline=glossary</code>, <code>prompts=glossary</code>, <code>output=glossary</code>, and an example invocation (mirror the solution_manual example at <strong>main</strong>.py:147).</li>
+</ul>
+<h3 id="new-tests-mirror-teststest_problem_setpy-offline-agents-mocked"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-tests-mirror-teststest_problem_setpy-offline-agents-mocked"></a>NEW tests (mirror tests/test_problem_set*.py; offline, agents mocked)</h3>
+<ul>
+<li><code>tests/test_glossary_models.py</code>: <code>DefinitionCardPlan</code> validator (n_cards must equal include_main count); <code>GlossaryTag</code> render/parse round-trip incl. hyphenated/digit slugs and a non-matching tag returning None; <code>slugify_term</code> cases.</li>
+<li><code>tests/test_glossary.py</code>: <code>enumerate_glossary</code> with <code>definition_card_gen_agent</code>/<code>glossary_enumeration_agent</code> patched to return a fixed <code>GlossaryEnumerationResponse</code> built from <code>tests/fixtures/glossary/gre_p1.md</code>; <code>classify_definition_plan</code> -> 1 card; <code>generate_cards_for_terms</code> patched agent -> asserts <code>card_subtype=="definition_main"</code>, canonical <code>GlossaryTag</code> tag present, one card per term; <code>audit_coverage</code> raises <code>CoverageError</code> on missing/duplicate/extra; a <code>mode=glossary</code> dispatch test mirroring <code>tests/test_pipeline_mode.py</code> (mock heavy methods, assert <code>generate_outputs</code> called and the glossary path taken). Use <code>--llm</code>/<code>--integration</code> markers for any agent-real test.</li>
+<li><code>tests/fixtures/glossary/gre_p1.md</code>: real MinerU OCR of the first GRE word page, captured once (see Verification).</li>
+</ul>
+<h3 id="new-dendron-notes"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-dendron-notes"></a>NEW dendron notes</h3>
+<ul>
+<li><code>notes/swanki.pipeline.glossary.md</code>, <code>notes/swanki.models.glossary.md</code> (paired notes, dated section describing the design).</li>
+<li>Append dated sections to <code>notes/swanki.models.cards.md</code>, <code>notes/swanki.llm.agents.md</code>, <code>notes/swanki.pipeline.pipeline.md</code>, <code>notes/swanki.__main__.md</code> per the update-src-notes convention.</li>
+</ul>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li>Offline gate (must pass in the worktree): <code>pytest tests/test_glossary.py tests/test_glossary_models.py -q</code>; <code>ruff check</code> + <code>mypy</code> on the new/modified files per project strategy (google docstrings, single-frontmatter-docstring header, no try/except / fail-fast).</li>
+<li>OCR fixture capture: run MinerU ONCE on a one-page slice to produce <code>tests/fixtures/glossary/gre_p1.md</code>. Slice: <code>qpdf /scratch/ManPrep1000GREwords/ManPrep1000GREwords.pdf --pages . &#x3C;first-word-page>-&#x3C;first-word-page> -- /scratch/ManPrep1000GREwords/ManPrep1000GREwords_p1.pdf</code> (pick the first page that actually contains the numbered word list; page 1 may be front matter). If GPU 3 is occupied (CH02 regen / Fish), copy the OCR output by hand instead -- do NOT contend for the GPU inside the autonomous worktree.</li>
+<li>Manual live run (flagged, NOT executed by the worktree agent to avoid GPU-3 contention with the running CH02 job): <code>swanki pdf_path=/scratch/ManPrep1000GREwords/ManPrep1000GREwords_p1.pdf citation_key=ManPrep1000GREwords +content_key=ManPrep1000GREwords_p1 mode=glossary pipeline=glossary prompts=glossary output=glossary ocr=mineru models=fish_speech anki=default audio=none pipeline.processing.confirm_before_generation=false</code>. Expect: one <code>definition_main</code> card per word on the page, each back = definition + <code>*e.g.*</code> example, and a <code>-vocab</code> apkg. Leave this as the remaining manual step in the PR description.</li>
+</ul>
+<h2 id="risks"><a aria-hidden="true" class="anchor-heading icon-link" href="#risks"></a>Risks</h2>
+<ul>
+<li>MinerU ligature/char drops on dense text corrupt headwords (becomes the card front and tag slug). Mitigation: enumeration prompt asks the LLM to emit clean headwords; add a light validity check (term is alphabetic-ish, non-empty); document <code>ocr=mathpix</code> as the fallback for wordlist PDFs.</li>
+<li>LLM batch returns the wrong card count. Mitigation: the coverage audit hard-fails with the missing/extra term slugs; artifacts dumped first.</li>
+<li>GPU-3 contention with the live CH02 pipeline + Fish. Mitigation: no live MinerU/pipeline run inside the worktree; fixture + offline tests are the gate.</li>
+<li>Tag-regex too strict for real slugs. Mitigation: build <code>_GLOSSARY_TAG_RE</code> against real enumerated slugs and round-trip test before the audit depends on it.</li>
+</ul>
+<h2 id="execution-order"><a aria-hidden="true" class="anchor-heading icon-link" href="#execution-order"></a>Execution order</h2>
+<ol>
+<li><code>models/glossary.py</code> 2. <code>llm/agents.py</code> 3. <code>pipeline/glossary.py</code> 4. <code>models/cards.py</code> (+ problem_set Literal) 5. conf <code>pipeline/prompts/output</code> glossary yamls 6. <code>pipeline.py</code> dispatch 7. <code>config.yaml</code> + <code>__main__.py</code> 8. tests + fixture 9. dendron notes. Run ruff+mypy+pytest after each logical unit.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/glsmodelsglossary000001">Glossary Models</a></li>
+<li><a href="/Dendron-Template/notes/glspipelineglossary0001">Glossary Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

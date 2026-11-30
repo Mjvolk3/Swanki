@@ -1,0 +1,27 @@
+<h1 id="schaum-chapter-pack"><a aria-hidden="true" class="anchor-heading icon-link" href="#schaum-chapter-pack"></a>Schaum Chapter Pack</h1>
+<h2 id="20260426---initial-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---initial-implementation"></a>2026.04.26 - Initial implementation</h2>
+<p>CLI tool for assembling the input PDF that <code>mode=solution_manual</code> consumes. Wraps <code>qpdf</code> (page extraction) + <code>pdfunite</code> (concatenation) — both already used by <code>scripts/zotero_paper_import.py</code> and <code>swanki/cut.py</code>.</p>
+<p>Convention: pass the <strong>smallest</strong> <code>--answer-key-pages</code> range covering only the target chapter's answers, NOT the entire back-of-book region. Other chapters' answers that share the same physical page are tolerated by the regex pairer (it keys on <code>^Chapter N</code>), but extra pages bloat OCR cost and LLM context for no benefit.</p>
+<p>For Schaum's Microbiology (Alcamo, 2nd ed.) the per-chapter ranges are:</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Chapter</th><th>Pages</th><th>Answer key</th></tr></thead><tbody><tr><td>Ch1</td><td>8-18</td><td>328-328</td></tr><tr><td>Ch2+</td><td>TBD</td><td>TBD</td></tr></tbody></table>
+<p>First validated 2026.04.26 on Ch1 — packed PDF (12 pages) ran end-to-end through the swanki pipeline producing 31 cards + summary/lecture/reading audio + Zotero sync.</p>

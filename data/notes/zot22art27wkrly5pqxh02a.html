@@ -1,0 +1,17 @@
+<h1 id="_swanki_zotero_artifacts"><a aria-hidden="true" class="anchor-heading icon-link" href="#_swanki_zotero_artifacts"></a>_swanki_zotero_artifacts</h1>
+<h2 id="20260527---extracted-from-swanki_abs_syncpy-for-reuse-by-the-anki-sync-side"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260527---extracted-from-swanki_abs_syncpy-for-reuse-by-the-anki-sync-side"></a>2026.05.27 - Extracted from swanki_abs_sync.py for reuse by the anki sync side</h2>
+<p><code>sync_to_zotero</code> (swanki/sync/zotero.py:29) uploads Swanki outputs as timestamped attachments shaped <code>&#x3C;prefix>-&#x3C;YYYYMMDDThhmm>-&#x3C;commit>.&#x3C;ext></code>. A single Zotero item (paper or multi-chapter book) accumulates several of these over re-runs. Both <code>swanki_abs_sync.py</code> (zips) and the new <code>swanki_anki_sync.py</code> (apkgs) need to resolve the newest attachment per chapter prefix, so the implementation lives here once.</p>
+<p><code>_latest_artifact(zot, item_key, pattern)</code> walks <code>zot.children(item_key)</code>, filters attachments whose <code>filename</code> matches <code>pattern</code> (a compiled regex from <code>_artifact_pattern(suffix)</code> with named groups <code>key</code>, <code>ts</code>, <code>hash</code>), groups by the <code>key</code> capture, and keeps the newest <code>ts</code> per group. <code>latest_zips</code>, <code>latest_zip</code> (back-compat single-newest wrapper), and <code>latest_apkgs</code> are thin wrappers passing <code>.zip</code> / <code>.apkg</code> patterns.</p>
+<p>Decisions retained from the previous <code>latest_zips</code> in <a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a>:</p>
+<ul>
+<li>Group by the <code>key</code> capture (the prefix before the timestamp). For books with <code>_CH##_&#x3C;slug></code> chapters, each chapter is its own prefix and resolves to its own newest attachment -- exactly the behavior books need.</li>
+<li>Timestamp <code>\d{8}T\d{4}</code> is the sole tie-breaker. There is no mtime fallback; the filename timestamp IS the sort key.</li>
+<li><code>latest_zip</code> (singular) preserved only as a back-compat wrapper. New callers should use the plural form.</li>
+</ul>
+<p>Not a package -- <code>scripts/</code> is on <code>sys.path[0]</code> when scripts are invoked from the repo root (<code>python scripts/foo.py</code>), so siblings import directly: <code>from _swanki_zotero_artifacts import latest_apkgs</code>. Tests import via an explicit <code>sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))</code> in <code>tests/test_swanki_anki_sync.py</code>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/za0yc7jlyummfm4e65m5ko1">Swanki_abs_sync</a></li>
+<li><a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a></li>
+</ul>

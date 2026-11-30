@@ -1,0 +1,112 @@
+<h1 id="slurm-cutover-serverless-fish"><a aria-hidden="true" class="anchor-heading icon-link" href="#slurm-cutover-serverless-fish"></a>SLURM Cutover (serverless Fish)</h1>
+<p>USER-RUN runbook to cut swanki generation over from the bash drainer + 4 Docker
+Fish containers to SLURM-native, serverless per-job Fish. The implementing agent
+does NOT run any of this; it ships the code + scripts only. Helper:
+<code>scripts/slurm_cutover.sh</code> (<a href="/Dendron-Template/notes/scr1slurmcutover0userrunhelper">SLURM Cutover Script</a>) prints every command
+(dry-run) and runs them with <code>RUN=1</code>. Plan: <a href="/Dendron-Template/notes/iht7s0teac3ovgwytil5ama">06</a>.</p>
+<h2 id="why"><a aria-hidden="true" class="anchor-heading icon-link" href="#why"></a>Why</h2>
+<p>Today one swanki run already eats all 4 GPUs (TTS fans across fish-0..2, OCR on
+GPU 3), the 4 Docker Fish servers hold ~19.6 GB each even when idle, and there is
+no scheduler. Target: each paper is one <code>sbatch --gres=gpu:1</code> job that brings up
+Fish in-job via apptainer on its one allocated GPU, runs OCR+cards+TTS there,
+delivers Zotero -> Anki -> ABS, and tears Fish down. Idle swanki then uses zero
+GPU, and SLURM (cgroup-enforced) keeps science and swanki off each other.</p>
+<h2 id="order-matters"><a aria-hidden="true" class="anchor-heading icon-link" href="#order-matters"></a>Order matters</h2>
+<p>Docker Fish runs OUTSIDE SLURM, so SLURM cannot see the 19.6 GB it holds. If you
+resume the node while Docker Fish is up, SLURM will schedule onto "free" GPUs that
+Docker is actually using. So: resume + prove isolation + build image + prove one
+paper works serverless, and ONLY THEN decommission Docker Fish + the drainer.</p>
+<h2 id="steps"><a aria-hidden="true" class="anchor-heading icon-link" href="#steps"></a>Steps</h2>
+<ol>
+<li>Preflight (read-only): <code>sinfo -N -o "%N %t %G"</code> (node is <code>down*</code>),
+<code>grep -i ConstrainDevices /etc/slurm/cgroup.conf</code> (already <code>yes</code>),
+<code>cat /etc/slurm/gres.conf</code> (already maps <code>gpu:rtx6000:4 -> /dev/nvidia[0-3]</code>).</li>
+<li>Resume the node [sudo]: <code>sudo systemctl restart slurmd</code> then
+<code>sudo scontrol update nodename=gilahyper state=resume</code>. The node has been
+<code>DOWN+NOT_RESPONDING</code> since the last reboot; this re-registers it.</li>
+<li>ACCEPTANCE GATE (the GRES-isolation proof the old fish sbatch doubted):
+<code>srun --gres=gpu:1 --partition=main nvidia-smi -L</code> must list EXACTLY ONE GPU.
+If it shows all four, GRES/cgroup isolation is misconfigured -- stop and fix
+gres.conf/cgroup.conf before going further (the OCR/Fish pinning assumes the
+allocated GPU is local index 0).</li>
+<li>swanki account + QOS [sudo] (the linear/parallel knob):
+<code>sudo sacctmgr -i add account swanki</code> ; <code>sudo sacctmgr -i add user $USER account=swanki</code> ;
+<code>sudo sacctmgr -i add qos swanki</code> ;
+<code>sudo sacctmgr -i modify qos swanki set GrpTRES=gres/gpu=1</code> (linear; set <code>=2</code>+
+for parallel). Submit swanki jobs under this QOS (<code>--qos=swanki</code>), science gets
+the other GPUs. Preemption is deferred (v1 = cap-to-N only).</li>
+<li>Bake the Fish image. Edit <code>fish-speech/docker/Dockerfile</code> so <code>uv sync</code> AND the
+s2-pro model cache run at BUILD time (today they run at every container start,
+~2 GB of wheels -- fatal for serverless). Then
+<code>docker build -t fish-speech-server:cuda -f docker/Dockerfile .</code> and
+<code>apptainer build fish-speech-server.sif docker-daemon://fish-speech-server:cuda</code>.
+The job uses <code>apptainer run/exec --nv</code> so it stays inside the SLURM cgroup
+(Docker would not). If the entrypoint still writes into the image at runtime,
+add <code>--writable-tmpfs</code> in <code>swanki_job.sbatch</code>.</li>
+<li>Cold-start measurement: submit one paper and watch time-to-<code>/v1/health</code> in the
+job log: <code>SWANKI_QUEUE_EXECUTOR=slurm scripts/swanki_enqueue.sh --pdf P --key K</code>.
+Expect ~60-90 s once deps/model are baked. Tune <code>SWANKI_FISH_COMPILE</code> (0/1) and
+a persistent TorchInductor cache if needed.</li>
+<li>End-to-end paper: confirm the job generates, delivers (Zotero backup, then Anki
+under the flock), and the artifacts land. ABS: submit the finalizer once after
+a batch: <code>sbatch scripts/swanki_finalize_abs.sbatch</code> (singleton; needs no GPU).</li>
+<li>[DESTRUCTIVE] Decommission Docker Fish: <code>docker stop fish-0 fish-1 fish-2 fish-3</code>
+(frees the GPUs so SLURM's view is accurate). Do this only after step 7 passes.</li>
+<li>[DESTRUCTIVE] Retire the drainer: <code>systemctl --user disable --now swanki-queue.service</code>.
+SLURM is the scheduler now; enqueue with <code>SWANKI_QUEUE_EXECUTOR=slurm</code>.</li>
+</ol>
+<h2 id="chaining-and-management-from-a-claude-code-session"><a aria-hidden="true" class="anchor-heading icon-link" href="#chaining-and-management-from-a-claude-code-session"></a>Chaining and management (from a Claude Code session)</h2>
+<ul>
+<li>Linear: <code>--singleton</code> (shared job-name) or QOS <code>GrpTRES=gres/gpu=1</code>.</li>
+<li>Parallel: no singleton; QOS <code>GrpTRES=gres/gpu=N</code>.</li>
+<li>Order: <code>scripts/swanki_enqueue.sh ... --after &#x3C;jobid></code> (afterok) or
+<code>--dependency afterany:101:102</code>; the script prints the new jobid on stdout.</li>
+<li>Watch/manage: <code>squeue --me</code>, <code>sacct -X</code>, <code>scontrol show job &#x3C;id></code>,
+<code>scontrol hold/release &#x3C;id></code>, <code>scancel &#x3C;id></code>.</li>
+</ul>
+<h2 id="deferred-not-in-this-pr"><a aria-hidden="true" class="anchor-heading icon-link" href="#deferred-not-in-this-pr"></a>Deferred (not in this PR)</h2>
+<ul>
+<li><code>Makefile</code>, <code>scripts/swanki_dequeue.sh</code>, and the <code>swanki-queue</code> skill were
+untracked WIP at branch time, so re-pointing them from <code>~/.swanki-queue/pending</code>
+at <code>squeue</code>/<code>scontrol</code>/<code>scancel</code> is a follow-up once they are committed.</li>
+<li>Preemption (<code>PreemptType=preempt/qos</code>) so a science surge can reclaim swanki's
+GPU; v1 relies on the QOS GpuTRES cap instead.</li>
+</ul>
+<h2 id="20260607---cutover-executed-what-actually-bit"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260607---cutover-executed-what-actually-bit"></a>2026.06.07 - Cutover executed: what actually bit</h2>
+<p>The cutover ran on 2026-06-07. The plan above was right in shape; three things
+were not in it and cost the most time.</p>
+<ul>
+<li><strong>The node-down root cause was DNS, not SLURM.</strong> <code>gilahyper</code> resolved to a stale
+<code>/etc/hosts</code> IP (<code>192.168.1.15</code>) after a DHCP drift to <code>.17</code>, so slurmctld's
+health-ping to the node went nowhere and it flapped to <code>DOWN+NOT_RESPONDING</code> ~5
+min after every <code>slurmd</code> start (this is why it had been down since the May 22
+reboot). Durable fix: pin node comms to loopback --
+<code>NodeName=gilahyper NodeAddr=127.0.0.1</code> in <code>slurm.conf</code> + restart
+<code>slurmctld slurmd</code>. Reboot-proof; prefer this over chasing the IP in <code>/etc/hosts</code>.</li>
+<li><strong>GPU pinning was never broken.</strong> With <code>gres</code> + cgroup <code>ConstrainDevices=yes</code>,
+concurrent <code>--gres=gpu:1</code> jobs get distinct physical GPUs (each sees its card as
+local index 0) and <code>apptainer --nv</code> honors the cgroup. Verified with two
+concurrent diagnostic jobs landing on different UUIDs.</li>
+<li><strong>The real concurrency killer was orphaned Fish.</strong> <code>apptainer instance start</code>
+daemons survived <code>scancel</code>/SIGKILL and leaked ~22GB VRAM, OOM-ing the next job on
+that card. Fixed by running Fish as a cgroup child (<code>apptainer exec ... &#x26;</code>); see
+<a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a> 2026.06.07. Also landed: the venv-<code>python</code> path, the
+<code>ensure_fish_speech_reference</code> dynamic-port fix (<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>),
+<code>--writable-tmpfs</code>, and <code>SWANKI_JOB_DELIVER=0</code> for audio-only/parallel runs.</li>
+<li><strong>Image bake not needed (yet):</strong> the 14.6GB Docker image already carries deps, so
+serverless cold start is ~64s with <code>--writable-tmpfs</code> -- no build-time bake
+required for now.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scr1slurmcutover0userrunhelper">SLURM Cutover Script</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankiaudioedit0slurm">Swanki Audio Edit (SLURM surgical)</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankienqueue0dualbackend">Swanki Enqueue</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankifinalizeabs0singleton">Swanki Finalize ABS (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a></li>
+<li><a href="/Dendron-Template/notes/jayn25pfcfy1imm0vmfmqc0">24</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

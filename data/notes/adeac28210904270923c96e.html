@@ -1,0 +1,162 @@
+<h1 id="reading"><a aria-hidden="true" class="anchor-heading icon-link" href="#reading"></a>Reading</h1>
+<h2 id="20260310---full-document-reading-with-two-pass-llm-processing"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260310---full-document-reading-with-two-pass-llm-processing"></a>2026.03.10 - Full document reading with two-pass LLM processing</h2>
+<p>Extracted from monolithic audio module. Uses a two-pass approach: (1) <code>_humanize_latex</code> converts all LaTeX to natural text in 8000-token chunks, (2) LLM generates reading-optimized transcript in 3000-token chunks. Audio is chunked at a stricter 2000-char limit for quality.</p>
+<h2 id="20260312---migrate-from-openai-client-to-pydantic-ai-agents"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---migrate-from-openai-client-to-pydantic-ai-agents"></a>2026.03.12 - Migrate from OpenAI client to pydantic-ai agents</h2>
+<p>Replaced direct <code>OpenAI</code> client calls with shared <code>text_agent</code> from <code>swanki.llm.agents</code> in both <code>generate_reading_audio</code> and <code>_humanize_latex</code>. Removed <code>openai_client</code> parameter -- functions now accept <code>model: str</code> in pydantic-ai format. Manual retry loops replaced by agent-level <code>retries=3</code>. Part of Step 5 (<a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>).</p>
+<h2 id="20260313---section-aware-assembly-metadata-filtering-no-filler-pauses-bookends-acronyms"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260313---section-aware-assembly-metadata-filtering-no-filler-pauses-bookends-acronyms"></a>2026.03.13 - Section-aware assembly, metadata filtering, no-filler pauses, bookends, acronyms</h2>
+<p>Addresses issues heard in merzbacher paper audio: university addresses and dates read aloud, filler text between sections instead of silence, no bookend announcements, and inconsistent acronym expansion.</p>
+<ul>
+<li><strong>Metadata filtering</strong>: <code>filter_metadata()</code> now applied to content before LLM processing, stripping affiliations, emails, "Received/Accepted/Published" dates, and references</li>
+<li><strong>No-filler section breaks</strong>: Replaced SSML <code>&#x3C;break time="2.0s"/></code> with <code>---SECTION_BREAK---</code> markers; prompt explicitly forbids filler text or transitions between sections</li>
+<li><strong>Figure handling</strong>: New prompt instruction to announce figures with pause/<code>Figure X</code>/pause/description pattern instead of skipping them</li>
+<li><strong>Section-aware assembly</strong>: Replaced flat <code>combine_audio</code> with <code>combine_audio_with_section_pauses</code> for real silence between sections</li>
+<li><strong>Bookends</strong>: Generates START/END citation key announcements via <code>generate_bookend_audio</code></li>
+<li><strong>Acronyms</strong>: <code>extract_acronyms()</code> scans source text and injects definitions into the LLM prompt</li>
+</ul>
+<h2 id="20260315---flash-tts-model-and-ssml-pause-injection"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260315---flash-tts-model-and-ssml-pause-injection"></a>2026.03.15 - Flash TTS model and SSML pause injection</h2>
+<p>Switched from <code>eleven_multilingual_v2</code> (1 credit/char) to <code>eleven_flash_v2_5</code> (0.5x credits, 40k char limit) for reading audio -- quality is sufficient for straight readings and costs half as much. Added <code>add_tts_pauses()</code> after <code>clean_markdown_for_tts()</code> to insert SSML <code>&#x3C;break></code> tags at paragraph boundaries for natural pacing.</p>
+<h2 id="20260403---fish-speech-tts_kwargs-passthrough-and-provider-aware-pauses"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260403---fish-speech-tts_kwargs-passthrough-and-provider-aware-pauses"></a>2026.04.03 - Fish Speech tts_kwargs passthrough and provider-aware pauses</h2>
+<p>Added <code>**tts_kwargs</code> parameter to <code>generate_reading_audio()</code> for Fish Speech provider support. All <code>text_to_speech()</code>, <code>generate_bookend_audio()</code>, and <code>add_tts_pauses()</code> calls now forward provider info. Pause insertion uses <code>[pause]</code>/<code>[short pause]</code> tags for Fish Speech instead of SSML <code>&#x3C;break></code>.</p>
+<ul>
+<li><strong>Paragraph-only chunking for Fish Speech</strong>: Switches to <code>chunk_text_paragraphs()</code> with 2000 char max when using Fish Speech to avoid mid-sentence audio truncation. Section pauses increased to 3s.</li>
+</ul>
+<h2 id="20260415---parallel-chunk-dispatch-across-fish-speech-servers"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260415---parallel-chunk-dispatch-across-fish-speech-servers"></a>2026.04.15 - Parallel chunk dispatch across Fish Speech servers</h2>
+<p>Reading audio now flattens chunks across all sections into one job list and dispatches via <code>tts_chunks_parallel()</code> when Fish Speech is the provider, then regroups paths by section index for the section-paused combine step. Same pattern as lecture/summary so a multi-server deployment processes a paper's audio concurrently.</p>
+<h2 id="20260416---reading-chunks-retained-in-reading_chunks-with-manifest"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260416---reading-chunks-retained-in-reading_chunks-with-manifest"></a>2026.04.16 - Reading chunks retained in <code>reading_chunks/</code> with manifest</h2>
+<p>Reading audio chunks now live under <code>reading_chunks/</code> and are kept after combination, paired with a <code>chunk_manifest.json</code> so a single bad chunk can be re-TTS'd and the reading restitched via <code>restitch_from_chunks()</code>. Same shape as lecture and summary -- consistency of the chunks-plus-manifest layout across audio types is the point.</p>
+<ul>
+<li>Each chunk gets <code>append_chunk_pause(text, provider)</code> before TTS so direct concatenation (no crossfade) sounds seamless.</li>
+<li>Bookends are written into <code>reading_chunks/</code>, co-located with the chunks they bracket.</li>
+<li><code>combine_audio_with_section_pauses()</code> is invoked with <code>chunk_crossfade_ms=0</code> explicitly. The cleanup <code>unlink()</code> block is gone.</li>
+</ul>
+<h2 id="20260417---consolidate-humanization-caption-citation-acronym-and-transition-rules"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260417---consolidate-humanization-caption-citation-acronym-and-transition-rules"></a>2026.04.17 - Consolidate humanization; caption, citation, acronym, and transition rules</h2>
+<p>Orange annotations on the zvyagin reading audio surfaced a cluster of pipeline defects: LaTeX dollar signs leaking through, figure titles clipped mid-read, image URLs being read aloud, acronyms expanded twice, "et al" pronounced verbatim, and filler "uh" sounds at section starts. Fixes target each category, plus a deduplication of the LaTeX humanization path so reading and card audio share one prompt.</p>
+<ul>
+<li><strong>Single humanization source</strong>: Removed local <code>_LATEX_SYSTEM_PROMPT</code> + <code>_humanize_latex</code> (~80 lines of duplicated code). Reading now imports <code>humanize_latex</code> from <code>_common</code>, so prompt improvements for one audio type automatically benefit the others. <code>test_audio_reading::test_humanize_latex</code> patches the <code>_common.text_agent</code> import path now.</li>
+<li><strong>Figure/Table captions read as atomic blocks</strong>: Rule 3 rewritten. Reader inserts three section breaks around each figure/table — one before "Figure N", one between "Figure N" and the caption body, one after the caption. Reads the ENTIRE caption (title AND description) as one continuous block. Explicit ban on reading image URLs, mathpix links, or alt-text markers (which were being narrated verbatim on the zvyagin run).</li>
+<li><strong>Acronym repeat-expansion ban</strong>: Rule 2 tightened. Expand ONCE on first occurrence, then use the acronym alone. Extracted acronym map in the prompt reinforces "expand each ONCE". Prevents "Artificial Intelligence" and "BERT" from being defined twice in the same document.</li>
+<li><strong>Citation format</strong>: New rule 5. Author-year only; drop "et al" entirely. <code>Greaney et al. (2021)</code> → <code>Greaney, 2021</code>. Multiple citations: <code>Greaney, 2021; Zost, 2020; Ju, 2020</code>.</li>
+<li><strong>No filler at section starts</strong>: Rule 4 explicitly forbids "uh", "um", "ah" or any vocalized non-word at the beginning of a section, and reiterates the <code>[pause]</code> marker ban.</li>
+<li><strong><code>model: str</code> required</strong>: Same treatment as card/lecture/summary — no hardcoded <code>gpt-5-mini</code> fallback; caller must pass config LLM.</li>
+</ul>
+<h2 id="20260514---mirror-lecturepy-audio-fixes-for-consistency-across-types"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---mirror-lecturepy-audio-fixes-for-consistency-across-types"></a>2026.05.14 - Mirror lecture.py audio fixes for consistency across types</h2>
+<p>Same wiring as <code>swanki/audio/summary.py</code> 2026.05.14 — pre-TTS scrubber pipeline, YAML-driven <code>chunking.max_chars</code>, and YAML-driven <code>postprocessor.*</code> knobs piped through to <code>combine_audio_with_section_pauses</code>. Reading audio now picks up the boundary-fix bundle (gain match, inter-chunk silence, tail trim, crossfade) and the deterministic acronym / pronunciation / forbidden-tag scrubbers that landed for lecture in the Hamming PR. Defaults preserve prior behavior for elevenlabs callers.</p>
+<h2 id="20260517---rc2-completeness-guard--rc3-prosody-addendum"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260517---rc2-completeness-guard--rc3-prosody-addendum"></a>2026.05.17 - RC2 completeness guard + RC3 prosody addendum</h2>
+<p>From the Hamming Ch1 audio plan
+(<a href="/Dendron-Template/notes/bphjgy95omof91hn3k4som9">Hamming Ch1 Audio Two-Track Fixes</a>).</p>
+<p><strong>RC2 -- silent Pass-2 drops.</strong> Pass-2 (audio-optimization LLM) dropped a
+source sentence in Hamming Ch1 with no detection. Added
+<code>reading_coverage_ratio(source, transcript)</code> -- a pure, tiktoken-based
+token-count ratio extracted as a module function for unit-testability (cf.
+<code>build_bookend_text</code>) -- and a guard after Pass-2 that compares the
+transcript against the <em>post-humanize</em> Pass-1 text (not raw LaTeX, so
+equation rewrites are not miscounted) and emits a loud <code>logging.warning</code>
+when coverage <code>&#x3C; _READING_COVERAGE_MIN_RATIO</code> (0.95). No auto-retry: Pass-2
+only ever expands text, so a shortfall is a real omission; fail loud and
+let the user decide (CLAUDE.md fast-fail).</p>
+<p><strong>RC3 -- flat aphorism delivery.</strong> Optional per-paper
+<code>preprocessor.system_prompt_addendum</code> (carried through the existing
+<code>tts_kwargs["preprocessor"]</code> pass-through, so no pipeline plumbing change
+and papers without the key are unaffected) is appended verbatim to the
+Pass-2 system prompt. Reading-only by design: it does not touch the lecture
+critic/refiner first-person book-voice whitelist. The Hamming addendum
+(<code>swanki/conf/models/fish_speech_hamming.yaml</code>) instructs aphorism/
+punchline isolation as one-sentence paragraphs -- Fish emotion tags are
+force-stripped and the prompt forbids literal <code>[pause]</code>, so paragraph
+placement (which <code>add_tts_pauses</code> brackets with real silence) is the only
+delivery lever that survives.</p>
+<h2 id="20260522---per-chunk-completeness-retry-replaces-the-paper-level-hard-fail-floor"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260522---per-chunk-completeness-retry-replaces-the-paper-level-hard-fail-floor"></a>2026.05.22 - Per-chunk completeness retry replaces the paper-level hard-fail floor</h2>
+<p>The 0.95 paper-level <code>_READING_COVERAGE_MIN_RATIO</code> guard was too coarse:
+qiu's reading at 94.2% tripped a hard-fail that aborted the whole paper for
+what was likely small natural variance (image-URL stripping + a paragraph
+the LLM trimmed). At the same time, the guard's empty-output fallback in
+both passes was too narrow -- a Pass-2 chunk returning 70% of its input
+slid through silently. The user's directive: "fix the reason for incomplete
+readings; there shouldn't be any floor for readings."</p>
+<p>Replaced the paper-level guard with two surgical, self-healing per-chunk
+checks:</p>
+<ul>
+<li><strong>Pass-1 (<code>_humanize_chunk_with_completeness</code> in <code>_common.py</code>)</strong>: per-chunk
+floor <code>0.5</code>. Math-heavy chunks legitimately compress
+(<code>$\alpha + \beta = \gamma$</code> → "alpha plus beta equals gamma" is ~50%),
+so the floor only catches structural collapse. The Hamming Ch1 disaster
+was 0.0075. Retries up to 3× with a stricter "do not drop prose" addendum;
+if every attempt is below the floor, returns the raw input chunk so
+Pass-2 still sees the source verbatim.</li>
+<li><strong>Pass-2 (<code>_pass2_chunk_with_completeness</code> in <code>reading.py</code>)</strong>: per-chunk
+floor <code>0.85</code>. Pass-2 only ever expands (acronym first-use, citation
+rendering, SECTION_BREAK markers); a chunk below 0.85 is a real omission
+-- the qiu-class summarization-tendency failure. Same retry+fallback
+shape; fallback returns the humanized input chunk so content survives.</li>
+</ul>
+<p>The paper-level <code>_READING_COVERAGE_MIN_RATIO</code> constant and its <code>RuntimeError</code>
+hard-fail are removed. <code>reading_coverage_ratio()</code> survives as a pure
+diagnostic function; the paper-level ratio is logged at INFO along with a
+per-pass fallback count for telemetry.</p>
+<p>Tightened Pass-2 prompt rules #8 and #9 -- the two that invited omission --
+so the LLM doesn't preemptively "smooth" or de-dupe within a chunk:</p>
+<ul>
+<li>Rule #7: extended with "Every sentence in the input must appear in the
+output; if a sentence feels redundant or off-topic, include it verbatim
+anyway. Omission of any sentence is a failure."</li>
+<li>Rule #8: rewritten from "Make the text flow naturally for listening, not
+reading" to "The source is already prose; do NOT smooth, condense, or
+rephrase to make it 'flow better'. Render exactly what is written."</li>
+<li>Rule #9: scoped to "WITHIN THIS CHUNK ONLY" so the LLM doesn't omit
+sentences it imagines were already covered by earlier chunks it cannot
+see.</li>
+</ul>
+<p><code>text_agent</code> lifted to module level in <code>_common.py</code> for consistent
+mock-patching (matches <code>card.py</code>/<code>summary.py</code>/<code>lecture.py</code>/<code>reading.py</code>).</p>
+<h2 id="20260527---pass-2-chunk-generation-now-safety-retry-aware"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260527---pass-2-chunk-generation-now-safety-retry-aware"></a>2026.05.27 - Pass-2 chunk generation now safety-retry-aware</h2>
+<p>Mirror of the <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> 2026.05.27 wrap of humanize_latex:
+<code>_pass2_chunk_with_completeness</code>'s <code>text_agent.run_sync</code> is now wrapped in
+<code>with_safety_retry</code>. Same rationale -- same content that biosec-refuses in
+Pass-1 can refuse in Pass-2 (same prompts, same model). The chunk-level
+token-ratio retry+fallback below the safety wrap only engages on legit
+short outputs; a biosec refusal across all 3 preamble attempts re-raises
+because that chunk's content is unrenderable as audio.</p>
+<p>Combined with the 2026.05.27 <code>filter_metadata</code> fix that prevented Nature
+papers from being 99.9%-stripped upstream, qu and swanson should now be
+able to land cleanly even though their content (CRISPR / SARS-CoV-2
+nanobody) is the most biosec-prone in the iCBF batch.</p>
+<h2 id="20260529---wired-verbalize_bit_strings--reading-prompt-addendum"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260529---wired-verbalize_bit_strings--reading-prompt-addendum"></a>2026.05.29 - Wired <code>verbalize_bit_strings</code> + reading prompt addendum</h2>
+<p>Added the bit-string verbalizer step to the scrubber chain (after acronym
+expansion, before pronunciation overrides; provider-agnostic, default-on).
+Also added binary-codeword rule 10 to the HARDCODED <code>system_prompt</code> string in
+this module -- the reading system prompt is not in <code>default.yaml</code> (no
+<code>reading_system</code> key), so the prompt addendum lands here, not in YAML. See
+<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (2026.05.29) for the function and rationale. Plan:
+<a href="/Dendron-Template/notes/rz2nv62o4zk4epm59yztqxm">29</a>.</p>
+<h2 id="20260530---forward--persist-asymmetric-bookend-pauses"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260530---forward--persist-asymmetric-bookend-pauses"></a>2026.05.30 - Forward + persist asymmetric bookend pauses</h2>
+<p>Reads <code>bookend_start/end/trailing_pause_ms</code> from <code>post_cfg</code> (fish defaults
+300/2000/1500; elevenlabs keeps the prior 500/500/0), forwards them to
+<code>combine_audio_with_section_pauses</code>, and records them in the manifest
+postprocessor so restitch reproduces them. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>
+(2026.05.30). Plan: <a href="/Dendron-Template/notes/ip5337u5e3jsdysuznzxl79">30</a>.</p>
+<h2 id="20260531---figuretable-landmarks-rule-3-preserves-no-longer-creates"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260531---figuretable-landmarks-rule-3-preserves-no-longer-creates"></a>2026.05.31 - Figure/table landmarks: Rule 3 preserves, no longer creates</h2>
+<p>Figures and tables are now converted to deterministic <code>Figure: &#x3C;desc></code> / <code>Table: &#x3C;desc></code> landmarks upstream in <a href="/Dendron-Template/notes/0x9jdz6ovrum6bdr8rxgpx7">Markdown_cleaner</a> (bracketed by <code>---SECTION_BREAK---</code>). Pass-2's <code>system_prompt</code> Rule 3 changed from "say 'Figure N' / 'Table N' with the full number and emit your own SECTION_BREAKs" to "PRESERVE each landmark verbatim -- keep the <code>Figure:</code>/<code>Table:</code> prefix (NO number), keep the description, keep both markers." The landmark survives the deterministic scrubber chain (<code>clean_markdown_for_tts</code> -> ... -> <code>split_transcript_by_sections</code>) into its own section, so <code>combine_audio_with_section_pauses</code> brackets it with real silence (not a Fish <code>[pause]</code>). Plan: <a href="/Dendron-Template/notes/6h3qqlh4dvtxn5enq9jsx7yj">Reading Table Figure Landmarks</a>.</p>
+<h2 id="20260606---bit-string-scrubber-opt-in-fix-rule-10-codeword-example"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---bit-string-scrubber-opt-in-fix-rule-10-codeword-example"></a>2026.06.06 - Bit-string scrubber opt-in; fix rule 10 codeword example</h2>
+<p>Flipped the reading call-site <code>verbalize_bit_strings</code> default (<code>:344</code>) to <code>False</code> (opt-in)
+and repaired the hardcoded reading rule 10 (<code>:248</code>): the example list <code>(e.g. 0, 10, 110, 1011)</code> listed the decimal <code>10</code> as a codeword one clause before "ordinary quantities stay as
+numerals," licensing the LLM to digit-spell ordinary tens. Trimmed <code>10</code> from the example
+and named <code>10/100/1000</code> in the carve-out. Full rationale + CH10 evidence in
+<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (same date) and <a href="/Dendron-Template/notes/ed7rb0xje9hn0j0vkio63nk">06</a>.</p>
+<h2 id="20261117---drop-chunks-with-nothing-to-speak"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261117---drop-chunks-with-nothing-to-speak"></a>2026.11.17 - Drop chunks with nothing to speak</h2>
+<p>After <code>append_chunk_pause</code>, a chunk that was only a pause tag is empty. S2-Pro
+hallucinated noise on it; Drama 3 rejects it with HTTP 400, which killed a
+one-hour run on its 72nd reading chunk. Jobs whose text is empty once bracket
+tags are stripped are now filtered out before TTS (<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a>).</p>
+<h2 id="20261127---front-matter-filtered-before-the-pages-are-joined"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---front-matter-filtered-before-the-pages-are-joined"></a>2026.11.27 - Front matter filtered before the pages are joined</h2>
+<p><code>_gen_reading</code> in <a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a> now passes the reading's pages through <a href="/Dendron-Template/notes/o1f769lrjxat16zqdhifsnl">Front Matter</a> before <code>join_pages</code>, and writes <code>reading-source-checks.json</code> after generation (<a href="/Dendron-Template/notes/vtz8zcrjdt7nlen27nyodz3">Reading Checks</a>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/2qciti203tek3df5peklgpu">Test_audio_reading</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/3q5fy1xegyfyty5glti1765">16</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+<li><a href="/Dendron-Template/notes/ctvyty0ac2uwuefo2r5qtf9">16</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+<li><a href="/Dendron-Template/notes/0oyvzrrhyn7gldfv2y805jn">21</a></li>
+</ul>

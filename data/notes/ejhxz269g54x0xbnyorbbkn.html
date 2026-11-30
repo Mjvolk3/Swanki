@@ -1,0 +1,20 @@
+<h1 id="abs_clear_bookmarks"><a aria-hidden="true" class="anchor-heading icon-link" href="#abs_clear_bookmarks"></a>Abs_clear_bookmarks</h1>
+<h2 id="20260521---bulk-clear-abs-bookmarks-for-the-clear-and-remark-loop"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260521---bulk-clear-abs-bookmarks-for-the-clear-and-remark-loop"></a>2026.05.21 - Bulk-clear ABS bookmarks for the clear-and-remark loop</h2>
+<p>New helper supporting the active book-editing workflow: when a chapter is regenerated/replaced, ABS bookmarks do not auto-migrate (a bookmark is an absolute offset into the item's global multi-track timeline, so within-chapter marks become unsalvageable and later-chapter marks shift by the duration delta). Rather than migrate timestamps, we clear and re-mark on the fresh audio -- the durable address for an issue is the chunk text (content-match), not the timestamp.</p>
+<ul>
+<li><code>clear_bookmarks(citation_key, dry_run=True)</code> reuses <code>get_bookmarks</code> + <code>_token</code> from <code>scripts/abs_bookmarks.py</code> and deletes via <code>DELETE /api/me/item/{id}/bookmark/{time}</code>.</li>
+<li>Dry-run by default (lists what would be deleted); <code>--yes</code> performs the deletion. CLI: <code>python -m scripts.abs_clear_bookmarks --citation-key &#x3C;key> [--yes]</code>.</li>
+<li>Deletion is irreversible on ABS, so archive substantive bookmark notes to a dated note before a bulk clear (see <code>swanki.audio.hamming-bookmarks-archive.2026.05.21</code>).</li>
+</ul>
+<h2 id="20260609---shim-cli-mechanism-superseded-by-the-windowed-wipe"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---shim-cli-mechanism-superseded-by-the-windowed-wipe"></a>2026.06.09 - Shim CLI; mechanism superseded by the windowed wipe</h2>
+<p>The clear-and-re-mark rationale stands; the implementation moved to
+<a href="/Dendron-Template/notes/6ua8e24yga2dtqx7l744ita">Bookmarks</a> and gained the windowed wipe-on-replace default this
+note anticipated: <code>--window START_S END_S</code> (repeatable) deletes only bookmarks
+inside the replaced audio's item-global windows. Omit windows for the legacy
+whole-item clear. Dry-run default and <code>--yes</code> survive unchanged.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/6ua8e24yga2dtqx7l744ita">Bookmarks</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

@@ -1,0 +1,29 @@
+<h1 id="swanki-enqueue"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-enqueue"></a>Swanki Enqueue</h1>
+<p><code>scripts/swanki_enqueue.sh</code> -- enqueue one swanki generation job.</p>
+<h2 id="20260606---dual-backend-legacy-spec--slurm-submit"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---dual-backend-legacy-spec--slurm-submit"></a>2026.06.06 - dual backend (legacy spec + SLURM submit)</h2>
+<p>Backend selected by <code>SWANKI_QUEUE_EXECUTOR</code> (same knob the drainer uses):
+<code>local</code>/<code>noop</code> (default) writes a JSON spec to <code>$SWANKI_QUEUE_DIR/pending/</code> for
+the bash drainer; <code>slurm</code> renders + submits <a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a> via
+<code>sbatch --parsable --export=ALL</code> and prints the jobid on stdout for chaining. The
+CLI (<code>--pdf/--key/--content-key/--voice/--author/--extra</code>) and gilahyper defaults
+are unchanged; new flags <code>--after JOBID</code> (afterok), <code>--dependency SPEC</code> (raw), and
+<code>--singleton</code> (linear) only apply to the slurm backend and are combined into one
+comma-joined <code>--dependency</code>. Job inputs cross into the sbatch via exported
+<code>SWANKI_JOB_*</code> env (avoids <code>--export</code> comma/space pitfalls with multi-token
+<code>--extra</code> and spaced <code>--author</code>). <code>DRY_RUN=1</code> prints the submission instead of
+running it. Linear/parallel is also a SLURM QOS <code>GrpTRES=gres/gpu=N</code> cap. Plan:
+<a href="/Dendron-Template/notes/iht7s0teac3ovgwytil5ama">06</a>; cutover: <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>.</p>
+<h2 id="20260607---swanki_sbatch_extra-for-dedicating-n-gpus"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260607---swanki_sbatch_extra-for-dedicating-n-gpus"></a>2026.06.07 - SWANKI_SBATCH_EXTRA for dedicating N GPUs</h2>
+<p>Added a raw <code>sbatch</code>-flag passthrough so the operator can dedicate a fixed number
+of GPUs to swanki (<code>8a1416d</code>): <code>export SWANKI_SBATCH_EXTRA="--qos=swanki --account=swanki"</code> routes jobs through a QOS whose <code>GrpTRES=gres/gpu=N</code> caps swanki
+at N concurrent GPUs, leaving 4-N free for other work. Word-split and appended to
+the <code>sbatch</code> argv. Without it, swanki opportunistically uses every free GPU. The
+QOS itself is created once via <code>sacctmgr</code> (see <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>); change N
+anytime with <code>sacctmgr modify qos swanki set GrpTRES=gres/gpu=N</code>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a></li>
+<li><a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

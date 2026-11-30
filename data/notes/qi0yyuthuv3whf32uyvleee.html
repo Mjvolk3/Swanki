@@ -1,0 +1,20 @@
+<h1 id="setup-worktree"><a aria-hidden="true" class="anchor-heading icon-link" href="#setup-worktree"></a>Setup Worktree</h1>
+<p>One-command setup for new git worktrees. Run from inside the worktree directory after <code>git worktree add</code>.</p>
+<h2 id="usage"><a aria-hidden="true" class="anchor-heading icon-link" href="#usage"></a>Usage</h2>
+<pre class="language-bash"><code class="language-bash"><span class="token function">git</span> worktree <span class="token function">add</span> <span class="token punctuation">..</span>/Swanki.worktrees/<span class="token operator">&#x3C;</span>branch<span class="token operator">></span> -b <span class="token operator">&#x3C;</span>branch<span class="token operator">></span>
+<span class="token builtin class-name">cd</span> <span class="token punctuation">..</span>/Swanki.worktrees/<span class="token operator">&#x3C;</span>branch<span class="token operator">></span>
+<span class="token function">bash</span> scripts/setup-worktree.sh
+</code></pre>
+<h2 id="what-it-does"><a aria-hidden="true" class="anchor-heading icon-link" href="#what-it-does"></a>What it does</h2>
+<ol>
+<li><strong><code>.env</code> copy</strong> -- copies <code>.env</code> from main repo, rewrites <code>WORKSPACE_DIR</code> and <code>ASSET_IMAGES_DIR</code> to point into the worktree. <code>SWANKI_DATA</code> stays unchanged (shared sibling directory).</li>
+<li><strong>Conda check</strong> -- verifies the <code>swanki</code> conda environment exists.</li>
+<li><strong><code>.env.vscode</code></strong> -- sets <code>PYTHONPATH</code> so VS Code resolves imports from the worktree, not the main repo.</li>
+<li><strong>Claude Code memory symlink</strong> -- symlinks <code>~/.claude/projects/&#x3C;encoded-worktree>/memory/</code> to the main repo's memory directory so all worktrees share the same <code>MEMORY.md</code>.</li>
+<li><strong>Pre-commit hooks</strong> -- runs <code>pre-commit install</code> in the worktree.</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

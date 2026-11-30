@@ -1,0 +1,19 @@
+<h1 id="swanki-finalize-abs-sbatch"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-finalize-abs-sbatch"></a>Swanki Finalize ABS (sbatch)</h1>
+<p><code>scripts/swanki_finalize_abs.sbatch</code> -- the debounced ABS refresh as a SLURM
+singleton job.</p>
+<h2 id="20260606---created"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260606---created"></a>2026.06.06 - created</h2>
+<p>The bash drainer fired one ABS refresh on the busy->idle edge. Under SLURM,
+parallel independent jobs have no single idle edge, so each <a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a>
+touches an <code>abs-dirty</code> flag after Anki delivery and this job -- submitted with
+<code>--dependency=singleton --job-name=swanki-abs</code> (baked into the script) -- runs
+<code>python -m swanki.delivery finalize-abs</code> exactly once at a time, clearing the flag
+on success. No GPU. Mirrors the drainer's <code>finalize_abs()</code> semantics
+(<a href="/Dendron-Template/notes/2xs1u58eowzrh0fwng0forx">Swanki Queue</a>). See <a href="/Dendron-Template/notes/rbk1slurmcutover0serverlessfsh">SLURM Cutover (serverless Fish)</a>.</p>
+<h2 id="20260609---default-slurm-log-path-moved-out-of-the-repo-root"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---default-slurm-log-path-moved-out-of-the-repo-root"></a>2026.06.09 - Default slurm log path moved out of the repo root</h2>
+<p>Header <code>--output</code> fallback now <code>/home/michaelvolk/.swanki-queue/logs/slurm-abs-%j.log</code>
+(same root-pollution fix as <a href="/Dendron-Template/notes/scr1swankiaudioedit0slurm">Swanki Audio Edit (SLURM surgical)</a>).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scr1swankijob0sbatchserverless">Swanki Job (sbatch)</a></li>
+</ul>

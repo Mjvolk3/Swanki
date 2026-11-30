@@ -1,0 +1,10 @@
+<h1 id="swanki-reading-redeliver"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki-reading-redeliver"></a>Swanki Reading Redeliver</h1>
+<h2 id="20261127---deliver-a-regenerated-reading-without-losing-the-other-tracks"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261127---deliver-a-regenerated-reading-without-losing-the-other-tracks"></a>2026.11.27 - Deliver a regenerated reading without losing the other tracks</h2>
+<p>A reading-only regen (<code>mode=audio_only audio=reading</code>) writes a directory that holds only the reading, and Zotero delivery replaces a paper's whole bundle, so delivering that directory would drop the cards, summary and lecture. The merge-aware delivery of PR #50 is not on main.</p>
+<p>This no-GPU job takes the newest <code>$SWANKI_DATA/&#x3C;regen base>*</code> directory, moves the old reading, <code>full_read</code>, <code>reading_chunks</code> and reports into <code>&#x3C;full dir>/_superseded_&#x3C;timestamp>/</code> (nothing is deleted), copies the new reading in under the full directory's audio prefix, calls <code>sync_to_zotero</code> on the full directory, then submits <code>swanki_finalize_abs.sbatch</code> with a per-paper dirty flag. Submit it with <code>--dependency=afterok:&#x3C;regen job></code> and the four <code>SWANKI_REDELIVER_*</code> variables documented in the script header.</p>
+<p>The ABS finalizer it submits uses <code>--dependency=singleton</code>, so it waits behind every earlier <code>swanki-abs</code> job, pending ones included. On 2026.11.26 three finalizers sat behind finalizers whose own generation jobs had not started; they were released by hand with <code>scontrol update Dependency=</code>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

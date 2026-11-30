@@ -1,0 +1,27 @@
+<h1 id="swanki_abs_sync"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki_abs_sync"></a>Swanki_abs_sync</h1>
+<h2 id="20260425---replace-stale-per-paper-mp3s-on-republish"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260425---replace-stale-per-paper-mp3s-on-republish"></a>2026.04.25 - Replace stale per-paper mp3s on republish</h2>
+<p>Before: each republished audio file landed alongside the prior version because filenames embed <code>{timestamp}-{hash}</code> and the only existence check was "does this exact filename already exist." A Paper directory is supposed to hold exactly one mp3 per audio type; instead it accumulated old mp3s, and ABS surfaced each one as a separate chapter of the same book. Same failure mode for book chapters when a single <code>_CH##</code> was rerun.</p>
+<p><code>extract_audio</code> now scans the target directory before writing and unlinks any mp3 whose <code>(key, audio_type)</code> matches the incoming file. Different <code>key</code>s in the same dir (e.g. other chapters of a book) are left alone, so multi-chapter books still work. Companion script <code>scripts/abs_clean_stale_chapters.py</code> then drops the orphaned <code>chapters</code> metadata pointing at the deleted files.</p>
+<h2 id="20260426---per-chapter-zip-support-and-graceful-404-handling"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---per-chapter-zip-support-and-graceful-404-handling"></a>2026.04.26 - Per-chapter zip support and graceful 404 handling</h2>
+<p>Books that share a single Zotero parent item (e.g. Bechtel — one citation key, multiple chapters as zips on the same item) lost every chapter except the most recently uploaded: <code>latest_zip</code> returned exactly one zip per item.</p>
+<ul>
+<li>Refactored to <code>latest_zips(zot, item_key) -> list[dict]</code>. Groups attachment children by zip-name prefix (the <code>{key}</code> capture in <code>ZIP_PATTERN</code>), keeps the newest within each prefix, and returns one zip per chapter. The legacy <code>latest_zip(...)</code> wrapper is preserved for callers that genuinely want the single newest.</li>
+<li><code>sync_projection</code> now iterates all returned zips per item and accumulates extractions across them.</li>
+<li><code>zot.file(att["key"])</code> is wrapped in try/except so a stale Zotero attachment whose file is missing logs a warning and is skipped, instead of aborting the whole projection. The previous single-zip path tolerated this incidentally because it only ever fetched one attachment.</li>
+</ul>
+<h2 id="20260527---latest_zips-extracted-into-the-shared-artifact-helper"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260527---latest_zips-extracted-into-the-shared-artifact-helper"></a>2026.05.27 - latest_zips extracted into the shared artifact helper</h2>
+<p><code>ZIP_PATTERN</code>, <code>latest_zips</code>, and <code>latest_zip</code> moved into <a href="/Dendron-Template/notes/zot22art27wkrly5pqxh02a">_swanki_zotero_artifacts</a> so the new <a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a> can mirror the same "newest attachment per content-prefix" logic for apkgs (<code>latest_apkgs</code>). <code>swanki_abs_sync.py</code> imports <code>latest_zips</code> from the helper; no behavior change on the audio side.</p>
+<p>Also added a <code>push_audio: bool</code> early-return at the top of <code>sync_projection</code> (default <code>True</code> when the key is absent). Set <code>push_audio: false</code> on a projection in <code>infra/abs/projections.yml</code> to suppress its audio extraction while still letting the anki side push apkgs for the same projection. Existing michaelvolk / mv-ll projections inherit the <code>True</code> default and behave exactly as before.</p>
+<h2 id="20260609---absorbed-into-swankiabssyncpy-script-deleted"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---absorbed-into-swankiabssyncpy-script-deleted"></a>2026.06.09 - Absorbed into swanki/abs/sync.py; script deleted</h2>
+<p>Ported near-verbatim to <a href="/Dendron-Template/notes/txq7yjp34x94rcoly48nm8m">Sync</a> as part of the one-pass ABS
+consolidation (<a href="/Dendron-Template/notes/igujo963toc5s6pt8a0q454">9</a>); the script was
+referenced only by <code>abs_refresh.sh</code> (now a shim over <code>python -m swanki.abs refresh</code>) and <code>swanki_anki_sync.py</code> (imports repointed). All idempotency rules
+documented here carry over unchanged.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/zot22art27wkrly5pqxh02a">_swanki_zotero_artifacts</a></li>
+<li><a href="/Dendron-Template/notes/swk22ankisync27a5wrk60">Swanki_anki_sync</a></li>
+<li><a href="/Dendron-Template/notes/txq7yjp34x94rcoly48nm8m">Sync</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

@@ -1,0 +1,369 @@
+<h1 id="16"><a aria-hidden="true" class="anchor-heading icon-link" href="#16"></a>16</h1>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>The post-generation correctness gate judges every card against the <strong>entire
+cleaned chapter</strong>. <code>_apply_correctness_gate</code> (<code>swanki/pipeline/pipeline.py</code>
+1959-1993) calls <code>_read_source_context()</code> (1947-1957), which concatenates every
+<code>clean-md-singles/*.md</code> page, and hands that one string to
+<code>run_correctness_gate</code> for all N cards. Each card therefore pays full chapter
+tokens on input.</p>
+<p>That is now measurably the most wasteful line item in a run. The gate is
+<strong>25-53% of a run's LLM cost</strong>. For <code>alcamo CH01</code>: 46 gate calls x 8,179 input
+tokens = 376,230 input tokens carrying roughly 13,600 tokens of unique
+information -- <strong>28x amplification</strong>, with 99.2% of every call being re-sent
+chapter text and the card itself around 120 tokens.</p>
+<p>Prompt caching cannot rescue this -- that was tested, not assumed. Four controlled
+experiments (2026-08-14) showed a cache hit requires a <strong>byte-identical prompt</strong>,
+not merely a shared prefix: 3/4 hits when identical, 0/4 when the long prefix
+matched but the trailing card varied, and <code>prompt_cache_key</code> changed nothing
+(0/6). The card sits in the prompt tail (<code>_build_prompt</code>, card_correctness.py
+94-105), so <strong>every gate call differs</strong>. Send less, don't cache more.</p>
+<p>The information the judge actually needs is already computed. Card generation
+builds a windowed <code>combined_content</code> per segment (focal segment plus
+<code>context_radius</code> neighbours, pipeline.py ~1010-1027) and that window -- not the
+chapter -- is literally what the card writer saw. Measured corpus-wide across 228
+segmented output dirs / 1906 segments, replacing each card's whole chapter with
+its actual window gives: whole chapter (today) <strong>151.8M chars</strong>; radius 2
+(<code>combined_content</code> verbatim) <strong>43.1M = 71.6% saving</strong>; radius 1 27.7M = 81.7%;
+focal-only 9.9M = 93.5%.</p>
+<p>This also <strong>restores documented intent</strong>. The founding plan
+<a href="/Dendron-Template/notes/n9xanvmt03qzjlcthbjgat0">01</a> decision 4 specified
+that the gate receives "the originating source segment text plus the
+DocumentSummary." The whole-chapter behaviour was a shipped deviation, and the
+module docstring in <code>card_correctness.py</code> has been describing that deviation as
+if it were the design.</p>
+<p>Scope: this is a <strong>context-scoping change, not a gate-semantics change</strong>. The
+verdict enum, the fail-open path, the audit format, the chokepoint position, and
+the config surface all stay exactly as they are. Related but out of scope: issue
+<code>#21</code> (cross-run carry context injected per run) would introduce a second
+mechanism deciding what the judge sees; it is called out under follow-on so the
+two are not designed twice.</p>
+<p>Campaign sequencing is <strong>decided, not open</strong>: the remaining regeneration campaign
+(31 decks, ~$269) is paused; this lands first so all 31 run under one screening
+regime, never some chapters against a chapter and others against a window.</p>
+<h2 id="relevant-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#relevant-files"></a>Relevant Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Path</th><th>Action</th><th>Purpose</th><th>Stance</th></tr></thead><tbody><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>MODIFY</td><td>Surface <code>combined_content</code> from <code>_generate_cards_for_segment</code> and page markdown from <code>_generate_image_cards_for_page</code>; record a <code>card_id -> evidence</code> map at the pooling sites (492 text, 521 image); pass it into the gate from <code>_apply_correctness_gate</code> (1959-1993). <code>_read_source_context</code> (1947-1957) stays as fallback.</td><td>stable (21 dated entries through 2026.08.10; documented invariants: gate sits at the <code>generate_outputs</code> chokepoint, callers MUST reassign <code>all_cards</code>)</td></tr><tr><td><code>swanki/pipeline/card_correctness.py</code></td><td>MODIFY</td><td>Accept a keyword-only per-card evidence map plus the whole-chapter fallback in <code>run_correctness_gate</code> (208-247); resolve per card before dispatch. Relabel the source block in <code>GATE_INSTRUCTIONS</code> (~37) and <code>_build_prompt</code> (94-105) as an originating excerpt. Correct the module docstring.</td><td>stable but thin (2 dated entries, both 2026.06.01)</td></tr><tr><td><code>swanki/models/cards.py</code></td><td>REFERENCE</td><td><code>PlainCard.card_id</code> (794) is the map key; <code>ensure_card_id</code> (893-897) fills only falsy ids and does not enforce uniqueness; <code>CardCorrectnessAssessment.verdict</code> (1396) is <code>Literal["pass","fixed","dropped"]</code> -- no "cannot verify" escape. No change.</td><td>stable</td></tr><tr><td><code>tests/test_card_correctness.py</code></td><td>MODIFY</td><td>~11 positional <code>run_correctness_gate(cards, summary, "src", "m")</code> call sites plus <code>_verdict_by_front</code> monkeypatching <code>_assess_card</code> positionally; add map-hit, fallback-on-miss, audit-ordering, and collision-warning tests.</td><td>stable</td></tr><tr><td><code>swanki/pipeline/problem_set.py</code></td><td>REFERENCE</td><td><code>run_solution_manual_override</code> returns <code>tuple[list[PlainCard], ProvenanceLog]</code> -- the precedent for returning a sidecar alongside cards. Its cards fall back to whole chapter.</td><td>stable</td></tr><tr><td><code>swanki/conf/card_correctness_gate/default.yaml</code></td><td>REFERENCE</td><td>Double-nested <code>{enabled: true, model: null, max_workers: 8}</code>. Deliberately <strong>not</strong> extended -- no new key.</td><td>stable</td></tr><tr><td><code>swanki/conf/pipeline/*.yaml</code></td><td>REFERENCE</td><td><code>context_radius</code> is 2 in <code>default.yaml</code>/<code>book.yaml</code>/<code>larger.yaml</code>, 1 in <code>standard.yaml</code>, <strong>0 in <code>smaller.yaml</code></strong>; the call site reads <code>.get("context_radius", 1)</code> (pipeline.py 476).</td><td>stable</td></tr><tr><td><code>notes/swanki.pipeline.card_correctness.md</code></td><td>MODIFY</td><td>New dated section: window scoping, the docstring correction as a deviation record, the prompt relabel rationale.</td><td>stable</td></tr><tr><td><code>notes/swanki.pipeline.pipeline.md</code></td><td>MODIFY</td><td>New dated section: evidence map lifecycle, pooling-site stamping, the clean-md-singles -> segments corpus swap.</td><td>stable</td></tr></tbody></table>
+<h2 id="key-design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-design-decisions"></a>Key Design Decisions</h2>
+<ol>
+<li>
+<p><strong>Reuse <code>combined_content</code> verbatim; do not narrow to focal-only.</strong> The whole
+point is that the judge sees <em>exactly</em> what the writer saw, which makes the
+change evidentiary-neutral by construction. Narrow further and an unsupported
+card becomes ambiguous between "this is wrong" and "you cropped the proof" --
+and the verdict enum has no way to express that difference, so the ambiguity
+resolves as screening. Verbatim already banks 71.6 of the 93.5 available
+points; the remaining 22 points cost the invariant. Rejected: focal-only
+(93.5% saving) precisely because it breaks the "same evidence" property.</p>
+</li>
+<li>
+<p><strong>Map both regular/cloze cards and image cards.</strong> Gate traffic by subtype
+across 85 real <code>correctness-assessment.json</code> audits (3599 cards) is regular
+58.9%, image 36.3%, problem_main 4.8%. Mapping only regular cards caps
+realized saving near 42%; adding image cards is worth more than any further
+narrowing of regular cards. Image cards get the page markdown that
+<code>_generate_image_cards_for_page</code> already reads (~2-3 KB) -- a tighter window
+arrived at by the <em>same</em> rule ("record what generation saw"), not a second
+policy.</p>
+</li>
+<li>
+<p><strong>Problem-set and glossary cards fall back to the whole chapter.</strong> Problem-set
+is 4.8% of traffic and builds its context inside <code>problem_set.py</code>, never
+surfacing it to <code>generate_outputs</code>; glossary never reaches
+<code>_generate_cards_for_segment</code> at all. Threading evidence out of those units
+means new coupling for a rounding error of the saving.</p>
+</li>
+<li>
+<p><strong>No conditional on segment count.</strong> When a document has fewer segments than
+<code>2 * context_radius + 1</code>, the window already <em>is</em> the whole segment corpus, so
+the scoped path degrades to the fallback's information content on its own. A
+<code>if len(segments) &#x3C;= N: use whole chapter</code> branch would create two code paths
+and make the "judge sees what the writer saw" invariant true only sometimes --
+which is worse than either path alone.</p>
+</li>
+<li>
+<p><strong>Accept the <code>clean-md-singles/</code> -> <code>segments/</code> corpus swap, and document
+it.</strong> <code>_read_source_context</code> reads every clean page including
+classifier-rejected front/back matter (TOC, copyright page, index); segments
+are built only from classifier-accepted <code>main_files</code>. So the change is not
+purely a cost change -- it is a small, favourable <em>evidence</em> change: the
+rejected material was never evidence for any card. Named rather than buried,
+because "identical evidence" is the plan's central claim and this is its one
+honest exception.</p>
+</li>
+<li>
+<p><strong>No new Hydra config key.</strong> The escape hatch already exists twice over: the
+per-card fallback (a card with no mapped evidence gets the chapter) and <code>git revert</code>. A <code>use_segment_context: true</code> boolean would be flipped to true
+immediately, validated once, and then live forever as dead config.</p>
+</li>
+<li>
+<p><strong>Correct the <code>card_correctness.py</code> module docstring and say so.</strong> It documents
+the shipped whole-chapter behaviour as though it were the design. The docstring
+is a record of a deviation, not a constraint; the dated dendron section should
+state that this change restores documented intent rather than inventing
+behaviour.</p>
+</li>
+<li>
+<p><strong>Handle <code>card_id</code> collisions by non-clobbering insert plus a warning.</strong>
+Collisions are structurally possible -- <code>card_id</code> is a declared field on
+<code>PlainCard</code> inside <code>card_gen_agent</code>'s <code>output_type</code>, so the model can emit
+one, and <code>ensure_card_id</code> only fills falsy values without enforcing
+uniqueness -- but empirically zero duplicates appeared across 3599 cards.
+First writer wins, log a warning; a collision degrades one card to
+slightly-wrong-but-still-real evidence, never to a crash. Rejected: adding
+uniqueness enforcement to the model, which changes generation behaviour for a
+never-observed condition.</p>
+</li>
+<li>
+<p><strong>Relabel the source block as an ORIGINATING EXCERPT (required, not
+optional).</strong> This is calibration protection, not cosmetics. The verdict enum
+has no "cannot verify" and the only fail-open path is an exception returning
+<code>None</code> from <code>_assess_card</code>. A card whose supporting fact now sits just outside
+the window could read to the judge as "the prompt's premise is false" -->
+<code>dropped</code>, which is a hard delete from deck, <code>.apkg</code>, and audio. The prompt
+must state that the block is an excerpt and that <strong>absence of supporting text
+in it is never grounds for <code>fixed</code> or <code>dropped</code>.</strong></p>
+</li>
+</ol>
+<h2 id="approach"><a aria-hidden="true" class="anchor-heading icon-link" href="#approach"></a>Approach</h2>
+<p>The evidence a card was written from is computed during generation and then
+thrown away. The whole change is: stop throwing it away, carry it to the gate
+keyed by <code>card_id</code>, and have the gate prefer it over the chapter.</p>
+<p><strong>Surface the evidence at its source.</strong> <code>_generate_cards_for_segment</code> (pipeline.py
+978) builds <code>combined_content</code> at ~1010-1027 and drops it; return both, following
+the <code>(cards, sidecar)</code> precedent of <code>run_solution_manual_override</code>. Same for
+<code>_generate_image_cards_for_page</code> (~1274), which discards its page markdown.</p>
+<p><strong>Stamp at the pooling sites, keyed by <code>card_id</code>.</strong> There are exactly two:
+pipeline.py:492 (<code>all_cards.extend(seg_cards)</code>) and pipeline.py:521
+(<code>all_cards.extend(page_image_cards)</code>). Each pooled card gets
+<code>self._card_evidence.setdefault(card.card_id or "", evidence)</code> into a
+<code>dict[str, str]</code> held on the <code>Pipeline</code> instance: <code>setdefault</code> is decision 8's
+non-clobbering insert (pair it with a warning when the key is already present),
+<code>or ""</code> satisfies <code>mypy --strict</code> against the <code>Optional</code> <code>card_id</code> without
+touching <code>models/cards.py</code>, and keying by <code>card_id</code> rather than list position is
+load-bearing (gotcha 5).</p>
+<p><strong>Resolve once, then fan out.</strong> <code>_apply_correctness_gate</code> (1959-1993) computes
+<code>self._read_source_context()</code> <strong>exactly once</strong> -- it already does, and this must
+not regress into a lazy per-card call, since that re-reads and re-joins up to 46
+markdown files per card (kuchel CH05 is 143 KB). It passes that string plus the
+now read-only map into <code>run_correctness_gate</code> as <strong>keyword-only</strong> arguments.
+Inside, resolution is one line per card before dispatch --
+<code>evidence.get(card.card_id) or fallback</code> -- so the fallback is <strong>per card</strong>, not
+"is the map non-empty". That matters because <code>generate_outputs</code> is reached from
+four sites (pipeline.py:346 solution_manual, :370 glossary, :547 full, plus
+audio-only with an empty list), and the first two never call
+<code>_generate_cards_for_segment</code> at all, so their maps are legitimately empty.</p>
+<p><code>_assess_card</code> (108-138) does not change shape: it keeps its four positional
+parameters and receives a per-card string in <code>source_context</code> where it used to
+receive the chapter. Only the <em>value</em> changes, not the plumbing (see gotcha 3).</p>
+<p><strong>Prompt.</strong> In <code>GATE_INSTRUCTIONS</code> (~37) and <code>_build_prompt</code> (94-105), rename
+<code>SOURCE TEXT</code> to <code>ORIGINATING EXCERPT</code> and add decision 9's calibration sentence.
+Nothing else moves -- the factual-only, very-high-acceptance framing is what holds
+the 98.36% pass rate.</p>
+<p><strong>Nothing is deleted.</strong> <code>_read_source_context</code>, the gate's chokepoint position
+(call at pipeline.py:2065), the audit writer, and the config all stay; with an
+empty map, behaviour is byte-identical to today.</p>
+<h2 id="gotchas"><a aria-hidden="true" class="anchor-heading icon-link" href="#gotchas"></a>Gotchas</h2>
+<ol>
+<li>
+<p><strong>Only pipeline.py:492 has <code>combined_content</code>.</strong> Image cards (:521) carry one
+clean-md page plus per-image context; problem-set cards (:539) build context
+inside <code>problem_set.py</code> and never surface it. <em>Sidestep:</em> stamp each pooling
+site with the evidence its own producer returns, and never reuse the last
+segment's <code>combined_content</code> for a neighbouring extend -- that stamps the
+wrong text.</p>
+</li>
+<li>
+<p><strong>Two of <code>generate_outputs</code>' four callers never segment</strong> (see Approach), so
+they reach the gate with an empty map by design. <em>Sidestep:</em> the fallback must
+be per-card (<code>map.get(card_id) or fallback</code>); a guard shaped like <code>if self._card_evidence: use scoped path</code> is wrong in the mixed case and only
+accidentally right in the empty case.</p>
+</li>
+<li>
+<p><strong>Signature changes break the commit, not just a test.</strong> Pre-commit runs
+<code>pytest tests/ -x -q</code> over the whole suite, and <code>tests/test_card_correctness.py</code>
+has ~11 positional <code>run_correctness_gate(cards, summary, "src", "m")</code> calls
+plus a <code>_verdict_by_front</code> fake bound to <code>_assess_card</code>'s positional
+<code>(card, source_context, doc_summary, model_string)</code>. <em>Sidestep:</em> new
+parameters are keyword-only with defaults; <code>_assess_card</code>'s first four
+positional parameters keep their order and meaning; the map reaches
+<code>_apply_correctness_gate</code> via <code>self</code>, not a new positional argument (line
+262/283 stubs it as <code>fake_gate(cs, doc_summary, out)</code>).</p>
+</li>
+<li>
+<p><strong>The gate is concurrent -- <code>ThreadPoolExecutor(max_workers=8)</code>.</strong> A
+fully-populated, read-only <code>dict[str, str]</code> is safe under the GIL. It stops
+being safe the moment a worker mutates it. <em>Sidestep:</em> populate the map
+entirely during generation; resolve each card's evidence on the <strong>submitting</strong>
+thread before <code>executor.submit</code>; never call <code>_read_source_context()</code> inside a
+worker and never lazily backfill the map from inside <code>_assess_card</code>.</p>
+</li>
+<li>
+<p><strong><code>seg_idx</code> and list position diverge.</strong> The biosec <code>continue</code> at
+pipeline.py:481-491 drops an entire segment's cards mid-loop. <em>Sidestep:</em> key
+the map by <code>card_id</code> only. Do not build a parallel list aligned to <code>all_cards</code>
+and do not index evidence by segment ordinal downstream.</p>
+</li>
+<li>
+<p><strong><code>_self_refine_cards</code> mints new uuids.</strong> It returns brand-new <code>PlainCard</code>
+objects with new ids, and it runs at pipeline.py:1227/1238/1448/1766 -- all
+<strong>before</strong> the pooling sites, which is why stamping at pooling is correct
+today. <em>Sidestep:</em> this is a latent invariant, so make it visible: a comment
+at the stamp site stating that any move of refinement or dedup to after
+pooling silently invalidates every key (symptom: 100% fallback, no error).</p>
+</li>
+<li>
+<p><strong>Pre-commit runs <code>mypy --strict</code> on <code>^swanki/</code>, baseline clean since 60c1da8.</strong>
+<em>Sidestep:</em> annotate the instance attribute explicitly as <code>dict[str, str]</code> and
+the new gate parameter as <code>dict[str, str] | None</code>. (<code>check-frontmatter</code> also
+runs, so keep the docstring's header block intact while editing it.)</p>
+</li>
+<li>
+<p><strong><code>context_radius</code> has two defaults and one profile sets it to zero.</strong>
+<code>swanki/conf/pipeline/default.yaml</code> sets 2, but the call site reads
+<code>processing_config.get("context_radius", 1)</code> (pipeline.py:476). <em>Sidestep:</em> do
+not write "radius 2" as a guarantee anywhere in code comments or notes -- say
+"the configured radius". Under <code>smaller.yaml</code> (<code>context_radius: 0</code>) the judge
+sees a single ~6k-char segment; that is still invariant-preserving, because
+the writer also saw only that segment.</p>
+</li>
+<li>
+<p><strong>Cloze cards need no special handling.</strong> They interpolate the same
+<code>combined_content</code> and merge before the single return, so they are mapped for
+free; with <code>cloze_per_segment: 0</code> in <code>default.yaml</code>/<code>book.yaml</code> they are
+correctness-relevant, not cost-relevant. <em>Sidestep:</em> no separate code path.</p>
+</li>
+<li>
+<p><strong><code>plan/swanki-corrections-into-source</code> is in flight in the same files</strong> --
+<code>pipeline.py</code> (hunks ~2224/2433/2527) and <code>models/cards.py</code> (~1353). No line
+overlap with the regions here, but <code>pipeline.py</code> is ~3000 lines, so whichever
+branch lands second rebases against shifted offsets. <em>Sidestep:</em> rebase onto
+<code>main</code> immediately before enqueueing.</p>
+</li>
+<li>
+<p><strong>Issue <code>#21</code> (cross-run carry context) overlaps conceptually</strong> -- it injects a
+per-run object into prompts, making "what the judge sees" a shared concern.
+<em>Sidestep:</em> follow-on only; when <code>#21</code> lands, resolve the evidence map and the
+carry object at one place in <code>_apply_correctness_gate</code>, not via two mechanisms
+that each think they own the gate's context.</p>
+</li>
+</ol>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ul>
+<li>
+<p><strong>Regression yardstick (the primary gate on this change).</strong> Re-run the gate
+after the change and require a pass rate at or above ~98% with <strong>zero drops</strong>.
+The historical baseline across 85 audits / 3599 cards is 98.36% pass, 1.56%
+fixed, 0.08% assessment_failed, and zero dropped, ever. A first-ever drop is
+the over-screening signal and blocks the change until the prompt relabel is
+re-tuned.</p>
+</li>
+<li>
+<p><strong>Validate on a large segmented document -- alcamo cannot demonstrate this.</strong>
+<code>alcamo CH01</code> has 3-5 segments, so its window <em>is</em> the whole document and the
+saving is structurally invisible there. Use
+<code>feldmannYeastMolecularCell2012_CH05</code> (48 segments, 269 KB chapter -> ~27 KB
+windows, ~10x reduction) or <code>kuchelSchaumOutlineBiochemistry2011_CH05</code> (25
+segments, ~5x). This is a hard requirement, not a preference.</p>
+</li>
+<li>
+<p><strong>Cheap end-to-end diff.</strong> Re-run the gate over an existing chapter's already
+generated cards and diff the verdicts against the <code>correctness-assessment.json</code>
+already on disk for that chapter. Expected: near-identical verdicts, dramatic
+input-token drop. Any verdict that moves from <code>pass</code> to <code>fixed</code>/<code>dropped</code> gets
+read by hand before proceeding.</p>
+</li>
+<li>
+<p><strong>Unit tests</strong> (<code>tests/test_card_correctness.py</code>):</p>
+<ul>
+<li>map hit routes correctly -- a mapped card is judged against <strong>its own</strong>
+context, not the chapter (assert on the string <code>_assess_card</code> receives);</li>
+<li>per-card fallback on miss -- a mixed list where only some cards are mapped
+sends the chapter for exactly the unmapped ones;</li>
+<li>the audit still has exactly one entry per input card <strong>in input order</strong>
+under concurrency (<code>max_workers > 1</code>), unchanged from today's contract;</li>
+<li>a duplicate <code>card_id</code> logs a warning and keeps the first writer's evidence.</li>
+</ul>
+</li>
+<li>
+<p><strong>Cost confirmation.</strong> Compare per-run input tokens and USD from the run-cost
+instrumentation (705d5bb) before and after on the same document. Expect the
+corpus-measured ~71.6% cut in gate input characters at radius 2 (more at radius
+1 under <code>standard.yaml</code>), and near zero where the window is already the document.</p>
+</li>
+<li>
+<p><strong>Post-merge</strong>: unpause the regeneration campaign only after the large-document
+validation and the zero-drop check both pass, so all 31 remaining decks are
+screened under one regime.</p>
+</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ntbjx05ean49k0o2wm3ay8a">Card_correctness</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

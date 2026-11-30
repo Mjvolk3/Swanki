@@ -1,0 +1,4 @@
+- Goes outside of reading to introduce acronyms for the first time. Should just stick to reading. Say's things like "on first use." This is part of prompt not reading...
+  - WE like it when it reads the acronoym like - "FSEOF algorithm - flux scanning based on enforced objective function." but not adding the separate words "on first use.. etc."
+- Reading things like emails an affiliations after the abstract begins are unnecessary. This happens because of the typesetting of different documents.
+- During reading, between sections, the reading literally says "pause." This is not what we want, we want a delimiter in the text st the text to speech recognized it.

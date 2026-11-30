@@ -1,0 +1,16 @@
+<h1 id="glossary-models"><a aria-hidden="true" class="anchor-heading icon-link" href="#glossary-models"></a>Glossary Models</h1>
+<h2 id="20260521---initial-implementation"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260521---initial-implementation"></a>2026.05.21 - Initial implementation</h2>
+<p>Foundation models for <code>mode=glossary</code> (GRE wordlist definition cards), mirroring <a href="/Dendron-Template/notes/b6hhxha51tszd752c9s08ft">Problem Set Models</a>:</p>
+<ul>
+<li><code>slugify_term</code> — lowercases, collapses non-alphanumeric runs to single hyphens, trims; produces the <code>[a-z0-9-]+</code> term slug used in the tag.</li>
+<li><code>GlossaryUnit{term, definition, char_count}</code> — single-shape. Part-of-speech and multiple senses stay as prose inside <code>definition</code> (no per-sense fields), the same "LLM renders content, schema stays single-shape" decision as <code>ProblemUnit</code>.</li>
+<li><code>DefinitionCardPlan{n_cards, include_main}</code> with a consistency <code>model_validator</code> (v1: always one card). Shape mirrors <code>CardPlan</code> so the future encyclopedia elaboration upgrade can extend it without restructuring callers.</li>
+<li><code>GlossaryEnumerationResponse</code> / <code>DefinitionCardBatchResponse</code> live here (NOT in pipeline/glossary.py) so <code>llm/agents.py</code> can import the response types without cycling through the pipeline module — same reason as the problem-set response wrappers.</li>
+<li><code>GlossaryTag</code> (<code>&#x3C;citation_key>.glossary.&#x3C;term_slug></code>) — strict-regex parse/render round-trip mirroring <code>ProblemTag</code>. The coverage audit keys on a parsed term slug rather than fragile string ops.</li>
+</ul>
+<p>See <a href="/Dendron-Template/notes/glsdefcardgrewl20260521">Glossary Definition Cards - GRE Wordlist</a>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a></li>
+</ul>

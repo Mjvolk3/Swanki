@@ -1,0 +1,24 @@
+<h1 id="test_audio_common"><a aria-hidden="true" class="anchor-heading icon-link" href="#test_audio_common"></a>Test_audio_common</h1>
+<h2 id="20260313---tests-for-section-aware-audio-infrastructure"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260313---tests-for-section-aware-audio-infrastructure"></a>2026.03.13 - Tests for section-aware audio infrastructure</h2>
+<p>Added 14 tests covering the new infrastructure functions: <code>generate_silence</code> (duration accuracy), <code>split_transcript_by_sections</code> (basic split, empty-between, no-marker, custom marker), <code>combine_audio_with_section_pauses</code> (basic sections, bookends, empty), and <code>extract_acronyms</code> (parenthetical, reverse pattern, multiple, empty, all-caps skip).</p>
+<h2 id="20260426---tests-for-fish-speech-unicode-punctuation-folding"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260426---tests-for-fish-speech-unicode-punctuation-folding"></a>2026.04.26 - Tests for Fish Speech Unicode punctuation folding</h2>
+<p>Three tests for the new <code>_normalize_fish_speech_punct</code> helper in <code>swanki/audio/_common.py</code>: em-dash and en-dash mapping to comma+space and ASCII hyphen, curly quotes and ellipsis folding, and an ASCII-only passthrough check.</p>
+<h2 id="20260514---coverage-for-new-tts-prep-helpers--previously-untested-combine-params"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260514---coverage-for-new-tts-prep-helpers--previously-untested-combine-params"></a>2026.05.14 - Coverage for new TTS-prep helpers + previously-untested combine params</h2>
+<p>Two formerly-broken assertions corrected (<code>test_append_chunk_pause_fish_speech</code>, <code>test_append_chunk_pause_strips_trailing_whitespace</code>): they expected <code>[long pause]</code> but production has emitted <code>[pause]</code> since 2026-04-26 (Fish renders <code>[long pause]</code> as audible breath/sigh — the test was the stale side, not the production code).</p>
+<p>24 new test functions covering the Hamming bookmark plan's deterministic helpers and the previously-uncovered <code>combine_audio_with_section_pauses</code> parameters:</p>
+<ul>
+<li><code>strip_forbidden_fish_tags</code> (5): sigh removal, allowed-tag preservation, idempotency, case insensitivity, full-constant sweep.</li>
+<li><code>expand_acronyms_for_tts</code> (6): SAR -> S-A-R, allowlist skip, camelcase lower-prefix skip, camelcase lower-suffix skip, lowercase no-op, single-letter skip.</li>
+<li><code>apply_pronunciation_overrides</code> (3): whole-word match, substring rejection ("Indecisively" untouched), empty-dict no-op.</li>
+<li><code>strip_chapter_filename_slug</code> (3): basic match, no-match no-change, leading-zero drop ("07" -> "7").</li>
+<li><code>detect_repeated_phrases</code> (4): "his last observation he said" surfaces, stopword-chatter filter ("the way that you can"), no-repetition empty list, below-threshold not flagged.</li>
+<li><code>chunk_text_paragraphs</code> (3): 700-char cap respected, oversize-paragraph sentence-fallback, packs under budget.</li>
+<li><code>combine_audio_with_section_pauses</code> (4): chunk_pause inserts silence (700 ms gap measurable), zero chunk_pause is a no-op, gain_match shifts mean dBFS toward target, chunk_tail_trim_ms=0 doesn't trim. The combine tests require ffmpeg in PATH (pydub dependency); they fail cleanly on machines without ffmpeg same as the existing combine_audio tests do.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/zu4k1my40l53o2c9ns4ru5m">Formatting</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

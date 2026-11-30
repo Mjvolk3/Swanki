@@ -1,0 +1,23 @@
+<h1 id="run_mineru_swanki"><a aria-hidden="true" class="anchor-heading icon-link" href="#run_mineru_swanki"></a>run_mineru_swanki</h1>
+<h2 id="2026-05-21--mineru-worker-for-the-isolated-swanki-mineru-env"><a aria-hidden="true" class="anchor-heading icon-link" href="#2026-05-21--mineru-worker-for-the-isolated-swanki-mineru-env"></a>2026-05-21 — MinerU worker for the isolated swanki-mineru env</h2>
+<p>Stdlib-only CLI worker run under the <code>swanki-mineru</code> conda env, invoked as a subprocess by <a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a>. Adapted from iBioFoundry-AI's <code>run_mineru.py</code>.</p>
+<ul>
+<li>Defers <code>from mineru.cli.common import do_parse</code> until after <code>_ensure_hf_home()</code> — MinerU reads the HF cache path at import time, so HF_HOME must be set first.</li>
+<li><code>_ensure_hf_home</code> falls back to <code>$SWANKI_DATA/models/mineru/hf_cache</code> (Swanki uses <code>SWANKI_DATA</code>, not iBioFoundry's <code>DATA_ROOT</code>).</li>
+<li>Flattens MinerU's nested <code>{scratch}/{stem}/auto/</code> tree to <code>--out-dir</code>: <code>{stem}.md</code>, <code>{stem}_content_list.json</code>, <code>{stem}_middle.json</code>, and <code>images/</code> (kept as <code>images/</code>, not <code>{stem}_images/</code>, so the relative <code>img_path</code> in content_list resolves directly in the splitter).</li>
+<li>Exit codes: 0 ok, 2 PDF missing, 3 no md produced, 4 HF_HOME underivable.</li>
+</ul>
+<p>See <a href="/Dendron-Template/notes/y1tumqecayoqw3mvc4tbt0e">19</a>.</p>
+<h2 id="20261130---rewritten-for-mineru-4"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261130---rewritten-for-mineru-4"></a>2026.11.30 - Rewritten for MinerU 4</h2>
+<p><code>mineru.cli.common.do_parse</code> no longer exists. The worker now calls <code>mineru.parser.parse(pdf, tier, ocr_mode)</code>, the stateless SDK, and writes the same flat layout itself: <code>materialize_middle</code> externalises image bytes to <code>images/...</code>, <code>render(middle, RenderFormat.CONTENT_LIST)</code> produces the Content List V1 that <a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a> splits, and the result's markdown and middle JSON are written beside it. There is no nested scratch tree to flatten any more.</p>
+<ul>
+<li><code>--backend</code> and <code>--lang</code> are gone; <code>--tier</code> (<code>flash|basic|standard|advanced</code>, default <code>standard</code>) replaces them.</li>
+<li><code>_ensure_mineru_home</code> replaces <code>_ensure_hf_home</code>: <code>MINERU_HOME</code> must be set before <code>mineru</code> is imported, with <code>$SWANKI_DATA/models/mineru/home</code> as the fallback for a manual run.</li>
+<li>Exit codes: 0 ok, 2 PDF missing, 4 <code>MINERU_HOME</code> underivable. Code 3 (no markdown produced) is gone; a failed parse raises.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/ocr0swanki0pkg0001">ocr</a></li>
+<li><a href="/Dendron-Template/notes/ocr0mineru0mod0001">mineru</a></li>
+</ul>

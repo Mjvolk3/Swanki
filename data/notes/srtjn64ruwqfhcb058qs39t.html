@@ -1,0 +1,16 @@
+<h1 id="pdf_processor"><a aria-hidden="true" class="anchor-heading icon-link" href="#pdf_processor"></a>Pdf_processor</h1>
+<h2 id="20260226---add-qpdf-fallback-for-malformed-pdfs"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260226---add-qpdf-fallback-for-malformed-pdfs"></a>2026.02.26 - Add qpdf fallback for malformed PDFs</h2>
+<p>PyPDF2 can fail on certain malformed or non-standard PDFs. The split method now catches PyPDF2 errors and falls back to a <code>_split_pdf_qpdf</code> helper that shells out to <code>qpdf</code> for page-by-page extraction. This keeps the pipeline from breaking on real-world PDFs that PyPDF2 cannot parse.</p>
+<ul>
+<li><code>split_pdf</code> catches exceptions from PyPDF2 and delegates to <code>_split_pdf_qpdf</code></li>
+<li><code>_split_pdf_qpdf</code> uses <code>subprocess.run</code> with qpdf, treating exit codes 0 and 3 (warnings) as success</li>
+<li>Raises <code>ValueError</code> if qpdf is not installed or returns a hard error</li>
+<li>Removed redundant inline comments and cleaned up whitespace</li>
+</ul>
+<h2 id="20260312---ruff-formatting-pass"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260312---ruff-formatting-pass"></a>2026.03.12 - Ruff formatting pass</h2>
+<p>Applied ruff formatting: double quotes, import sorting, whitespace cleanup, Google-style docstring headers. No behavioral changes.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ltb6tnuikdyy1zswq4uph7">9</a></li>
+</ul>

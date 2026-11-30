@@ -1,0 +1,30 @@
+<h1 id="fix_hamming_ch1_reading"><a aria-hidden="true" class="anchor-heading icon-link" href="#fix_hamming_ch1_reading"></a>Fix_hamming_ch1_reading</h1>
+<h2 id="20260517---track-b-surgical-repair-of-live-hamming-ch1-reading"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260517---track-b-surgical-repair-of-live-hamming-ch1-reading"></a>2026.05.17 - Track-B surgical repair of live Hamming Ch1 reading</h2>
+<p>Applies hand-corrected text to the 5 annotation-flagged chunks of the live
+Ch1 reading manifest and restitches, leaving the other 53 chunk mp3s
+byte-identical. Driven by the 6 orange Zotero annotations
+(<a href="/Dendron-Template/notes/bphjgy95omof91hn3k4som9">Hamming Ch1 Audio Two-Track Fixes</a>):</p>
+<ul>
+<li>RC1 chunk0, chunk31: strip the spoken <code>---SECTION_B-R-E-A-K---</code> leak
+(the marker the acronym pass mangled before the splitter could remove
+it).</li>
+<li>RC2 chunk31: reinstate the page 4->5 bridge clause Pass-2 silently
+dropped ("they arise so you will not be left behind ... In the position
+I found myself in at the Laboratories ..."), verbatim from
+<code>clean-md-singles/page-5.md</code>.</li>
+<li>RC3 chunk37: add a trailing <code>[short pause]</code> so the "past was once the
+future" aphorism lands instead of being swallowed by the chunk join.</li>
+<li>RC4 chunk53, chunk54: re-render the computers-vs-humans advantages table
+reading each row across (label then description as one clause) with a
+light inter-row <code>[short pause]</code>, replacing the fragmented per-cell
+<code>[pause]</code> cadence; all ten rows retained.</li>
+</ul>
+<p>Uses the cloned Hamming voice (<code>hamming-20260428T1135-science-vs- engineering</code>) -- patched chunks must match the untouched ones. Fish
+pre-flight aborts before any re-TTS if the server is down. Pairs with the
+Zotero re-zip / fox tag + <code>abs_refresh.sh</code> republish so BookPlayer serves
+the corrected audio.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/mf0kkpjm1hjdig7w5kvodnu">Surgical_rechunk</a></li>
+</ul>

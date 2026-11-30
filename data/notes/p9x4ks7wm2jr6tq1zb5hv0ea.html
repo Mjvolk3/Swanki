@@ -1,0 +1,25 @@
+<h1 id="styling"><a aria-hidden="true" class="anchor-heading icon-link" href="#styling"></a>Styling</h1>
+<h2 id="20261006---emphasis-only-pass-over-delivered-cards"><a aria-hidden="true" class="anchor-heading icon-link" href="#20261006---emphasis-only-pass-over-delivered-cards"></a>2026.10.06 - Emphasis-only pass over delivered cards</h2>
+<p><code>StyledCardText</code> is the output of <code>card_styling_agent</code>
+(<a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a>): the question and answer HTML with <code>&#x3C;strong></code> on one
+or two key phrases of the answer and <code>&#x3C;em></code> per the source's nomenclature.
+For Feldmann that standard is yeast genetics convention: italic uppercase gene
+names (<em>GAL4</em>), italic lowercase alleles (<em>gal4</em>), roman proteins (Gal4p),
+italic species (<em>S. cerevisiae</em>). MinerU markdown carries no italics at all,
+so the convention has to be stated in the prompt rather than read from the
+OCR text.</p>
+<p><code>verify_styled(original, styled)</code> strips <code>&#x3C;strong>/&#x3C;b>/&#x3C;em>/&#x3C;i></code>, collapses
+whitespace, and requires equality. Any other change -- a respelled word, a
+dropped LaTeX delimiter, an added sentence -- raises, and the caller re-asks
+the model with the error. The text is therefore immutable by construction;
+only emphasis can enter.</p>
+<p>Bolding is skipped when the answer already contains <code>&#x3C;strong></code> (82 of the 403
+Feldmann cards shipped with bold from the generation prompt); italics still
+apply. <code>&#x3C;b></code>/<code>&#x3C;i></code> from the model are normalised to <code>&#x3C;strong></code>/<code>&#x3C;em></code> so the
+collection uses one tag set.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/w2c8vt5nq7mk3fx9hd1lb4ry">Swanki Card Enrich</a></li>
+<li><a href="/Dendron-Template/notes/9m3tqx7kc2vp5hw8rn1ld0fa">Concept Graph Design Language v2 Rollout</a></li>
+</ul>

@@ -1,0 +1,16 @@
+<h1 id="retts_cleaned_transcripts"><a aria-hidden="true" class="anchor-heading icon-link" href="#retts_cleaned_transcripts"></a>Retts_cleaned_transcripts</h1>
+<h2 id="20260422---re-tts-lecture-audio-from-a-hand-fixed-transcript-skipping-the-llm"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260422---re-tts-lecture-audio-from-a-hand-fixed-transcript-skipping-the-llm"></a>2026.04.22 - Re-TTS lecture audio from a hand-fixed transcript, skipping the LLM</h2>
+<p>One-off fix path for when an existing lecture transcript is structurally correct but the audio is wrong (or when the transcript itself was manually edited to remove a defect and we just want the MP3 regenerated without re-running the expensive LLM generation + critique + refine loop).</p>
+<ul>
+<li>Reads a <code>*_fixed_transcript.md</code> produced by hand from the corresponding <code>*_transcript.md</code>.</li>
+<li>Strips the <code>**Generated Transcript:**</code> frontmatter marker so only the spoken content reaches TTS.</li>
+<li>Runs the same pipeline tail as <code>generate_lecture_audio</code>: <code>clean_markdown_for_tts</code> → <code>add_tts_pauses</code> → <code>split_transcript_by_sections</code> → <code>chunk_text_paragraphs</code> → <code>tts_chunks_parallel</code> → <code>combine_audio_with_section_pauses</code> with bookends.</li>
+<li>Writes the audio to the canonical <code>{prefix}-lecture-audio.mp3</code> path so downstream <code>sync_to_zotero</code> finds it via its glob pattern.</li>
+<li>Also writes the <code>_transcript.md</code> and <code>_transcript_cleaned_markdown.md</code> companion files that the main pipeline normally produces, so the lecture-transcript directory looks like a fresh run.</li>
+</ul>
+<p>Created for the 2026-04-22 duplicate-opener fix on thornburg (3111w) and zvyagin (3757w) where the refine loop had regenerated a second full lecture spliced onto the first. The code-side guard (<code>_strip_duplicate_openers</code> in <code>swanki.audio.lecture</code>) now prevents this going forward; this script remains useful for any future transcript-edited-then-rerender case.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+</ul>

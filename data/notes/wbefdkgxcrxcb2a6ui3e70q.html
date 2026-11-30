@@ -1,0 +1,24 @@
+<h1 id="refs"><a aria-hidden="true" class="anchor-heading icon-link" href="#refs"></a>Refs</h1>
+<h2 id="20260430---schema--path-helpers-for-multi-clip-voice-references"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260430---schema--path-helpers-for-multi-clip-voice-references"></a>2026.04.30 - Schema + path helpers for multi-clip voice references</h2>
+<p>Two pydantic models capture what we need to know about a cloned voice without rummaging through the filesystem:</p>
+<ul>
+<li><code>VoiceClip</code> — one extracted reference clip: source URL, <code>start_timestamp</code> / <code>end_timestamp</code> in <code>HH:MM:SS</code>, <code>audio</code> format (sample rate / channels / encoding), the verbatim <code>yt_dlp_command</code> we ran to fetch it, denoising state (method + model + notes), the transcript, and the <code>fish_speech_reference_id</code> it was registered under.</li>
+<li><code>VoiceSpeaker</code> — the speaker, identified by <code>speaker_id</code> and human-readable <code>speaker_name</code>, with an <code>active_clip_id</code> pointing at the clip currently wired into <code>swanki/conf/models/fish_speech_&#x3C;speaker>.yaml</code>. Optional <code>notes</code> field records traits worth remembering (e.g. "voice is naturally breathy on this old recording — Fish Speech reproduces breath patterns when [pause] tags fire").</li>
+</ul>
+<p><code>CLIP_ID_PATTERN</code> enforces <code>&#x3C;YYYYMMDD>T&#x3C;HHMM>-&#x3C;slug></code> so directory listings sort chronologically and the latest clip is the lexicographically-last entry. The slug is kebab-case for filesystem safety.</p>
+<p>Path helpers honor <code>$SWANKI_MODELS</code> (default <code>/scratch/projects/torchcell-scratch/Swanki_Models</code>):</p>
+<ul>
+<li><code>speaker_dir(speaker_id)</code> -> <code>$SWANKI_MODELS/voice_refs/&#x3C;speaker_id>/</code></li>
+<li><code>clips_dir(speaker_id)</code> -> <code>&#x3C;speaker_dir>/clips/</code></li>
+<li><code>clip_dir(speaker_id, clip_id)</code> -> <code>&#x3C;clips_dir>/&#x3C;clip_id>/</code></li>
+</ul>
+<p>Persistence helpers serialize the pydantic models to disk (<code>write_speaker</code>, <code>write_clip</code>) and load them back (<code>load_speaker</code>, <code>load_clip</code>). <code>list_clips</code> returns the sorted clip ids so future iteration calls have a stable order. <code>iter_clips</code> is a generator yielding <code>(clip_id, VoiceClip)</code> pairs. <code>preferred_audio</code> returns the denoised wav if present else the original — callers don't have to reason about denoising state.</p>
+<h2 id="20260614---youtubesource-records-channeltitleupload-date"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260614---youtubesource-records-channeltitleupload-date"></a>2026.06.14 - YoutubeSource records channel/title/upload-date</h2>
+<p>Added <code>channel</code>, <code>channel_url</code>, <code>video_title</code>, and <code>upload_date</code> (all optional) to <code>YoutubeSource</code>. Previously a clip only recorded the bare video URL, so the source attribution (channel/title) was lost. <a href="/Dendron-Template/notes/pvtjpb6zcxbntiorir0mmu3">Clone_voice_from_youtube</a> now fetches these via <code>yt-dlp --print</code> and stamps them into <code>clip.json</code>. Backfilled by hand on the existing Ball clip (The Royal Institution).</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/pvtjpb6zcxbntiorir0mmu3">Clone_voice_from_youtube</a></li>
+<li><a href="/Dendron-Template/notes/v1u7g4yloox9zrk9jbe5vsv">17</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

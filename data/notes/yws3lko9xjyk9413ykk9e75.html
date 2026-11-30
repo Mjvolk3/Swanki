@@ -1,0 +1,270 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>Plan 0</h1>
+<p>Character-Based Segmentation for Card Generation</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Some PDFs have pages with very little content (e.g., a single margin word after pandoc epub→PDF conversion). With per-page card limits (e.g., 3 cards/page), these near-empty pages still generate full card allocations from almost nothing. Instead of scaling card count per page, we add an alternative segmentation mode: <strong>recombine</strong> all per-page markdown files into one document, then <strong>re-split</strong> into uniform character-length segments at newline boundaries. Cards are generated per segment, naturally scaling to content density. Existing per-page mode remains the default.</p>
+<h2 id="unified-concept-segment"><a aria-hidden="true" class="anchor-heading icon-link" href="#unified-concept-segment"></a>Unified Concept: "Segment"</h2>
+<p>A <strong>segment</strong> is the discrete unit from which cards are generated. Both modes produce a list of segment files — the difference is how they're created:</p>
+<ul>
+<li><strong><code>page</code> mode</strong> (default): segments = <code>clean-md-singles/page-*.md</code> (PDF page boundaries)</li>
+<li><strong><code>char</code> mode</strong> (new): segments = <code>segments/segment-*.md</code> (character-length splits at newline boundaries)</li>
+</ul>
+<p>All downstream processing (context_radius, card generation, math density adjustment) operates on segments identically regardless of mode.</p>
+<h2 id="config-changes"><a aria-hidden="true" class="anchor-heading icon-link" href="#config-changes"></a>Config Changes</h2>
+<p><strong>Replaces</strong>: <code>num_cards_per_page</code>, <code>cloze_cards_per_page</code>, and dead <code>chunk_size</code>/<code>overlap</code> params.</p>
+<pre class="language-yaml"><code class="language-yaml"><span class="token key atrule">processing</span><span class="token punctuation">:</span>
+  <span class="token key atrule">segmentation</span><span class="token punctuation">:</span> page            <span class="token comment"># "page" (default) or "char"</span>
+  <span class="token key atrule">context_radius</span><span class="token punctuation">:</span> <span class="token number">2</span>             <span class="token comment"># shared — surrounding pages OR surrounding segments</span>
+  <span class="token key atrule">cards_per_segment</span><span class="token punctuation">:</span> <span class="token number">3</span>          <span class="token comment"># replaces num_cards_per_page</span>
+  <span class="token key atrule">cloze_per_segment</span><span class="token punctuation">:</span> <span class="token number">1</span>          <span class="token comment"># replaces cloze_cards_per_page</span>
+  <span class="token key atrule">blocking_audio</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">confirm_before_generation</span><span class="token punctuation">:</span> <span class="token boolean important">true</span>
+  <span class="token key atrule">char_segmentation</span><span class="token punctuation">:</span>            <span class="token comment"># only used when segmentation: char</span>
+    <span class="token key atrule">target_chars</span><span class="token punctuation">:</span> <span class="token number">2000</span>          <span class="token comment"># target characters per segment</span>
+  <span class="token key atrule">image_cards</span><span class="token punctuation">:</span>
+    <span class="token comment"># ... unchanged ...</span>
+</code></pre>
+<p><strong>Preset defaults</strong> (all use <code>segmentation: page</code>):</p>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>Preset</th><th>cards_per_segment</th><th>cloze_per_segment</th><th>context_radius</th></tr></thead><tbody><tr><td>default</td><td>2</td><td>0</td><td>2</td></tr><tr><td>standard</td><td>4</td><td>1</td><td>1</td></tr><tr><td>larger</td><td>5</td><td>3</td><td>2</td></tr><tr><td>smaller</td><td>2</td><td>1</td><td>0</td></tr></tbody></table>
+<p>Dead <code>chunk_size</code>/<code>overlap</code> params removed from all presets. See <a href="/Dendron-Template/notes/w6ifh0c7gtj5d4l8odiibzd">Plan 0</a> for the broader config cleanup that will move these into <code>swanki/conf/</code> package defaults.</p>
+<h2 id="new-file-swankipipelinesegmenterpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#new-file-swankipipelinesegmenterpy"></a>New File: <code>swanki/pipeline/segmenter.py</code></h2>
+<p>Pure utility module. No class, no dependencies beyond pathlib.</p>
+<h3 id="combine_markdown_filesmd_files-listpath---tuplestr-listint"><a aria-hidden="true" class="anchor-heading icon-link" href="#combine_markdown_filesmd_files-listpath---tuplestr-listint"></a><code>combine_markdown_files(md_files: list[Path]) -> tuple[str, list[int]]</code></h3>
+<ul>
+<li>Reads all clean-md-singles in order</li>
+<li>Joins with <code>\n\n</code> separator (image references kept — provides context to LLM)</li>
+<li>Returns <code>(combined_text, page_char_offsets)</code> where <code>page_char_offsets[i]</code> is the starting char index of page <code>i</code> in the combined text</li>
+<li>Page offsets enable segment-to-page mapping for image card interleaving</li>
+</ul>
+<h3 id="split_into_segmentstext-str-target_chars-int---listtuplestr-int-int"><a aria-hidden="true" class="anchor-heading icon-link" href="#split_into_segmentstext-str-target_chars-int---listtuplestr-int-int"></a><code>split_into_segments(text: str, target_chars: int) -> list[tuple[str, int, int]]</code></h3>
+<ul>
+<li>Splits combined text into segments of ~<code>target_chars</code> characters</li>
+<li><strong>Splits at newline boundaries</strong> — scans backward from <code>target_chars</code> position to find nearest <code>\n</code></li>
+<li>If no newline found within last 20% of target, falls back to nearest space</li>
+<li>Returns list of <code>(segment_text, start_char, end_char)</code> tuples — char ranges needed for page mapping</li>
+<li>Guarantees no mid-line splits (preserves equations, sentences, image refs)</li>
+</ul>
+<h3 id="write_segment_filessegments-listtuplestr-int-int-output_dir-path---listpath"><a aria-hidden="true" class="anchor-heading icon-link" href="#write_segment_filessegments-listtuplestr-int-int-output_dir-path---listpath"></a><code>write_segment_files(segments: list[tuple[str, int, int]], output_dir: Path) -> list[Path]</code></h3>
+<ul>
+<li>Creates <code>segments/</code> directory</li>
+<li>Writes <code>segment-1.md</code>, <code>segment-2.md</code>, etc.</li>
+<li>Returns list of segment file paths</li>
+</ul>
+<h3 id="build_segment_to_page_mappage_offsets-listint-segment_ranges-listtupleint-int-total_pages-int---listlistint"><a aria-hidden="true" class="anchor-heading icon-link" href="#build_segment_to_page_mappage_offsets-listint-segment_ranges-listtupleint-int-total_pages-int---listlistint"></a><code>build_segment_to_page_map(page_offsets: list[int], segment_ranges: list[tuple[int, int]], total_pages: int) -> list[list[int]]</code></h3>
+<ul>
+<li>Maps each segment to the page indices it overlaps with</li>
+<li>Used for interleaving image cards in document order</li>
+<li>Example: segment 0 covers chars 0–1980 → overlaps pages 0, 1, 2</li>
+</ul>
+<h2 id="pipeline-changes"><a aria-hidden="true" class="anchor-heading icon-link" href="#pipeline-changes"></a>Pipeline Changes</h2>
+<p><strong>File: <code>swanki/pipeline/pipeline.py</code></strong></p>
+<h3 id="1-delete-generate_cards_with_context-public-method-line-1288"><a aria-hidden="true" class="anchor-heading icon-link" href="#1-delete-generate_cards_with_context-public-method-line-1288"></a>1. Delete <code>generate_cards_with_context</code> (public method, line 1288)</h3>
+<p>This public method duplicates <code>_generate_cards_for_page_with_context</code> wrapped in its own loop. It's dead code — never called by <code>process_full()</code> or any other caller. Remove it and update the class docstring (line 106).</p>
+<h3 id="2-rename-_generate_cards_for_page_with_context--_generate_cards_for_segment"><a aria-hidden="true" class="anchor-heading icon-link" href="#2-rename-_generate_cards_for_page_with_context--_generate_cards_for_segment"></a>2. Rename <code>_generate_cards_for_page_with_context</code> → <code>_generate_cards_for_segment</code></h3>
+<p>Same function, same signature — just rename to reflect the unified segment concept. Works identically for page-segments and char-segments.</p>
+<h3 id="3-add-segmentation-stage-in-process_full"><a aria-hidden="true" class="anchor-heading icon-link" href="#3-add-segmentation-stage-in-process_full"></a>3. Add segmentation stage in <code>process_full()</code></h3>
+<p>Insert between step 5 (summary generation) and step 5.5 (estimation), so <code>estimate_card_count</code> can use actual segment files:</p>
+<pre class="language-python"><code class="language-python"><span class="token comment"># 5.5 Segmentation (if char mode)</span>
+processing_config <span class="token operator">=</span> pipeline_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"processing"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+segmentation_mode <span class="token operator">=</span> processing_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"segmentation"</span><span class="token punctuation">,</span> <span class="token string">"page"</span><span class="token punctuation">)</span>
+
+<span class="token keyword">if</span> segmentation_mode <span class="token operator">==</span> <span class="token string">"char"</span><span class="token punctuation">:</span>
+    self<span class="token punctuation">.</span>state<span class="token punctuation">.</span>current_stage <span class="token operator">=</span> <span class="token string">"segmentation"</span>
+    char_config <span class="token operator">=</span> processing_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"char_segmentation"</span><span class="token punctuation">,</span> <span class="token punctuation">{</span><span class="token punctuation">}</span><span class="token punctuation">)</span>
+    combined_text<span class="token punctuation">,</span> page_offsets <span class="token operator">=</span> combine_markdown_files<span class="token punctuation">(</span>cleaned_files<span class="token punctuation">)</span>
+    segment_tuples <span class="token operator">=</span> split_into_segments<span class="token punctuation">(</span>
+        combined_text<span class="token punctuation">,</span> char_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"target_chars"</span><span class="token punctuation">,</span> <span class="token number">2000</span><span class="token punctuation">)</span>
+    <span class="token punctuation">)</span>
+    segment_dir <span class="token operator">=</span> self<span class="token punctuation">.</span>output_base <span class="token operator">/</span> <span class="token string">"segments"</span>
+    segment_files <span class="token operator">=</span> write_segment_files<span class="token punctuation">(</span>segment_tuples<span class="token punctuation">,</span> segment_dir<span class="token punctuation">)</span>
+    segment_to_pages <span class="token operator">=</span> build_segment_to_page_map<span class="token punctuation">(</span>
+        page_offsets<span class="token punctuation">,</span>
+        <span class="token punctuation">[</span><span class="token punctuation">(</span>s<span class="token punctuation">,</span> e<span class="token punctuation">)</span> <span class="token keyword">for</span> _<span class="token punctuation">,</span> s<span class="token punctuation">,</span> e <span class="token keyword">in</span> segment_tuples<span class="token punctuation">]</span><span class="token punctuation">,</span>
+        <span class="token builtin">len</span><span class="token punctuation">(</span>cleaned_files<span class="token punctuation">)</span><span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+    text_card_files <span class="token operator">=</span> segment_files
+<span class="token keyword">else</span><span class="token punctuation">:</span>
+    text_card_files <span class="token operator">=</span> cleaned_files
+    segment_to_pages <span class="token operator">=</span> <span class="token boolean">None</span>  <span class="token comment"># not needed — 1:1 with cleaned_files</span>
+</code></pre>
+<h3 id="4-card-generation-loop-with-document-order-interleaving"><a aria-hidden="true" class="anchor-heading icon-link" href="#4-card-generation-loop-with-document-order-interleaving"></a>4. Card generation loop with document-order interleaving</h3>
+<pre class="language-python"><code class="language-python">cards_per_seg <span class="token operator">=</span> processing_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"cards_per_segment"</span><span class="token punctuation">,</span> <span class="token number">3</span><span class="token punctuation">)</span>
+
+last_image_page <span class="token operator">=</span> <span class="token operator">-</span><span class="token number">1</span>
+<span class="token keyword">for</span> seg_idx<span class="token punctuation">,</span> seg_file <span class="token keyword">in</span> <span class="token builtin">enumerate</span><span class="token punctuation">(</span>text_card_files<span class="token punctuation">)</span><span class="token punctuation">:</span>
+    <span class="token comment"># Text cards for this segment</span>
+    seg_cards <span class="token operator">=</span> self<span class="token punctuation">.</span>_generate_cards_for_segment<span class="token punctuation">(</span>
+        seg_idx<span class="token punctuation">,</span> text_card_files<span class="token punctuation">,</span> doc_summary<span class="token punctuation">,</span>
+        context_radius<span class="token operator">=</span>processing_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"context_radius"</span><span class="token punctuation">,</span> <span class="token number">1</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+        num_cards<span class="token operator">=</span>cards_per_seg<span class="token punctuation">,</span>
+    <span class="token punctuation">)</span>
+    all_cards<span class="token punctuation">.</span>extend<span class="token punctuation">(</span>seg_cards<span class="token punctuation">)</span>
+
+    <span class="token comment"># Image cards — interleaved in document order</span>
+    <span class="token keyword">if</span> image_cards_enabled<span class="token punctuation">:</span>
+        <span class="token keyword">if</span> segment_to_pages <span class="token keyword">is</span> <span class="token keyword">not</span> <span class="token boolean">None</span><span class="token punctuation">:</span>
+            <span class="token comment"># Char mode: use segment-to-page mapping</span>
+            pages_for_this_segment <span class="token operator">=</span> segment_to_pages<span class="token punctuation">[</span>seg_idx<span class="token punctuation">]</span>
+        <span class="token keyword">else</span><span class="token punctuation">:</span>
+            <span class="token comment"># Page mode: segment index == page index</span>
+            pages_for_this_segment <span class="token operator">=</span> <span class="token punctuation">[</span>seg_idx<span class="token punctuation">]</span>
+
+        <span class="token keyword">for</span> page_idx <span class="token keyword">in</span> pages_for_this_segment<span class="token punctuation">:</span>
+            <span class="token keyword">if</span> page_idx <span class="token operator">></span> last_image_page<span class="token punctuation">:</span>
+                img_cards <span class="token operator">=</span> self<span class="token punctuation">.</span>_generate_image_cards_for_page<span class="token punctuation">(</span>
+                    cleaned_files<span class="token punctuation">[</span>page_idx<span class="token punctuation">]</span><span class="token punctuation">,</span> doc_summary<span class="token punctuation">,</span> image_summaries<span class="token punctuation">,</span>
+                    cards_per_image<span class="token operator">=</span>image_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"cards_per_image"</span><span class="token punctuation">,</span> <span class="token number">3</span><span class="token punctuation">)</span><span class="token punctuation">,</span>
+                    <span class="token comment"># ... other image config ...</span>
+                <span class="token punctuation">)</span>
+                all_cards<span class="token punctuation">.</span>extend<span class="token punctuation">(</span>img_cards<span class="token punctuation">)</span>
+                last_image_page <span class="token operator">=</span> page_idx
+</code></pre>
+<p>This preserves document order in both modes: text from segment N → images from pages covered by segment N → text from segment N+1.</p>
+<h3 id="5-update-estimate_card_count"><a aria-hidden="true" class="anchor-heading icon-link" href="#5-update-estimate_card_count"></a>5. Update <code>estimate_card_count</code></h3>
+<pre class="language-python"><code class="language-python"><span class="token keyword">if</span> segmentation_mode <span class="token operator">==</span> <span class="token string">"char"</span><span class="token punctuation">:</span>
+    num_segments <span class="token operator">=</span> <span class="token builtin">len</span><span class="token punctuation">(</span>segment_files<span class="token punctuation">)</span>
+<span class="token keyword">else</span><span class="token punctuation">:</span>
+    num_segments <span class="token operator">=</span> <span class="token builtin">len</span><span class="token punctuation">(</span>markdown_files<span class="token punctuation">)</span>
+
+cards_per_seg <span class="token operator">=</span> processing_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"cards_per_segment"</span><span class="token punctuation">,</span> <span class="token number">3</span><span class="token punctuation">)</span>
+cloze_per_seg <span class="token operator">=</span> processing_config<span class="token punctuation">.</span>get<span class="token punctuation">(</span><span class="token string">"cloze_per_segment"</span><span class="token punctuation">,</span> <span class="token number">1</span><span class="token punctuation">)</span>
+text_cards <span class="token operator">=</span> num_segments <span class="token operator">*</span> <span class="token punctuation">(</span>cards_per_seg <span class="token operator">+</span> cloze_per_seg<span class="token punctuation">)</span>
+<span class="token comment"># image_cards unchanged</span>
+</code></pre>
+<h3 id="6-rename-config-reads-throughout-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#6-rename-config-reads-throughout-pipeline"></a>6. Rename config reads throughout pipeline</h3>
+<p>All <code>processing_config.get("num_cards_per_page", 3)</code> → <code>processing_config.get("cards_per_segment", 3)</code>.
+All <code>processing_config.get("cloze_cards_per_page", 2)</code> → <code>processing_config.get("cloze_per_segment", 1)</code>.</p>
+<h2 id="output-directory"><a aria-hidden="true" class="anchor-heading icon-link" href="#output-directory"></a>Output Directory</h2>
+<pre><code>output_base/
+  pdf-singles/         # existing
+  md-singles/          # existing
+  clean-md-singles/    # existing (= segments in page mode)
+  segments/            # NEW — only when segmentation: char
+    segment-1.md
+    segment-2.md
+    ...
+  images/              # existing
+</code></pre>
+<h2 id="sequencing-note-see-plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#sequencing-note-see-plan-0"></a>Sequencing Note (see <a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a>)</h2>
+<p>This is <strong>step 3</strong> of the major refactor sequence. By this point, <code>generator.py</code> has been <strong>deleted</strong> (step 2 — config refactor). All config changes go directly to <code>swanki/conf/pipeline/*.yaml</code> package defaults.</p>
+<h3 id="adjustments-from-original-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#adjustments-from-original-plan"></a>Adjustments from original plan</h3>
+<ul>
+<li><del>Config Generator Update</del> — <strong>SKIP ENTIRELY</strong>. <code>generator.py</code> no longer exists.</li>
+<li>All <code>.swanki_config/pipeline/*.yaml</code> references become <code>swanki/conf/pipeline/*.yaml</code></li>
+<li>The <code>mode=audio_only</code> branch (step 1) exists in <code>process_full()</code> — the new segmentation stage must be placed inside the <code>mode == "full"</code> branch (segments are only needed for card generation, not audio-only mode)</li>
+</ul>
+<h3 id="quality-gates-for-this-step"><a aria-hidden="true" class="anchor-heading icon-link" href="#quality-gates-for-this-step"></a>Quality gates for this step</h3>
+<ul>
+<li>All new/modified code must pass <code>mypy --strict</code> on touched files</li>
+<li>Google-style docstrings on all functions in <code>segmenter.py</code></li>
+<li>Frontmatter header block on <code>segmenter.py</code> per project conventions</li>
+<li>Frontmatter updated via <code>/update-py-notes</code> for touched <code>.py</code> files</li>
+<li>Full unit test suite in <code>tests/test_segmenter.py</code> (11 tests listed below)</li>
+<li>Sphinx docs updated for new <code>segmentation</code> config options</li>
+<li><code>ruff check</code> and <code>ruff format</code> pass</li>
+</ul>
+<h2 id="files-to-modifycreate"><a aria-hidden="true" class="anchor-heading icon-link" href="#files-to-modifycreate"></a>Files to Modify/Create</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File</th><th>Action</th></tr></thead><tbody><tr><td><code>swanki/pipeline/segmenter.py</code></td><td><strong>CREATE</strong> — <code>combine_markdown_files</code>, <code>split_into_segments</code>, <code>write_segment_files</code>, <code>build_segment_to_page_map</code></td></tr><tr><td><code>swanki/pipeline/__init__.py</code></td><td><strong>MODIFY</strong> — export segmenter if needed</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td><strong>MODIFY</strong> — delete <code>generate_cards_with_context</code>, rename <code>_generate_cards_for_page_with_context</code> → <code>_generate_cards_for_segment</code>, add segmentation stage, update card gen loop with interleaving, update <code>estimate_card_count</code>, rename config key reads</td></tr><tr><td><code>swanki/conf/pipeline/default.yaml</code></td><td><strong>MODIFY</strong> — new config keys, remove dead params</td></tr><tr><td><code>swanki/conf/pipeline/standard.yaml</code></td><td><strong>MODIFY</strong> — same</td></tr><tr><td><code>swanki/conf/pipeline/larger.yaml</code></td><td><strong>MODIFY</strong> — same</td></tr><tr><td><code>swanki/conf/pipeline/smaller.yaml</code></td><td><strong>MODIFY</strong> — same</td></tr><tr><td><code>tests/test_segmenter.py</code></td><td><strong>CREATE</strong> — unit tests</td></tr></tbody></table>
+<h2 id="tests-teststest_segmenterpy"><a aria-hidden="true" class="anchor-heading icon-link" href="#tests-teststest_segmenterpy"></a>Tests: <code>tests/test_segmenter.py</code></h2>
+<ul>
+<li><code>test_combine_preserves_images</code> — image refs kept in combined output</li>
+<li><code>test_combine_returns_page_offsets</code> — offsets correctly track page boundaries</li>
+<li><code>test_split_respects_newlines</code> — segments split at <code>\n</code>, not mid-line</li>
+<li><code>test_split_fallback_to_space</code> — falls back to space split when no newline in range</li>
+<li><code>test_split_short_content</code> — content shorter than target_chars → single segment</li>
+<li><code>test_split_empty_content</code> — returns empty list</li>
+<li><code>test_split_returns_char_ranges</code> — each tuple has correct (text, start, end)</li>
+<li><code>test_write_segment_files</code> — creates numbered files in segments/</li>
+<li><code>test_segment_preserves_equations</code> — LaTeX blocks not split mid-equation</li>
+<li><code>test_segment_to_page_map</code> — mapping correctly identifies overlapping pages</li>
+<li><code>test_segment_to_page_map_single_page_segment</code> — segment within one page maps to just that page</li>
+</ul>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li>Run unit tests: <code>python -m pytest tests/test_segmenter.py -xvs</code></li>
+<li>Run existing tests to confirm no regression: <code>python -m pytest tests/ -x</code></li>
+<li>Manual test with <code>segmentation: char</code>: inspect <code>segments/</code> directory for reasonable splits</li>
+<li>Manual test with <code>segmentation: page</code>: confirm identical behavior to current</li>
+<li>Verify card ordering in Anki: cards should appear in document order in both modes</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/okjmzumd1mcqagpaadnjx1h">Plan 0</a></li>
+<li><a href="/Dendron-Template/notes/jw01iia69oz5lqyr1yz7ifh">11</a></li>
+</ul>

@@ -1,0 +1,66 @@
+<h1 id="comment_edit"><a aria-hidden="true" class="anchor-heading icon-link" href="#comment_edit"></a>Comment_edit</h1>
+<h2 id="20260530---comment-driven-precise-chunk-edits--_edits-audit-trail"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260530---comment-driven-precise-chunk-edits--_edits-audit-trail"></a>2026.05.30 - Comment-driven precise chunk edits + <code>_edits/</code> audit trail</h2>
+<p>New swanki-native "apply" engine for the audio-fix-from-annotations workflow,
+generalizing the one-off <code>scripts/fix_hamming_lecture_ch04_ch05.py</code>. Plan:
+<a href="/Dendron-Template/notes/2f3jf2bbekqc70u7w24z6mh">30</a>.</p>
+<p><code>edit_chunk(manifest_path, idx, *, comment | new_text | speech_only, tts_kwargs, speed, model, section_pause_ms)</code> applies ONE reviewer comment to
+ONE chunk and restitches. Three paths:</p>
+<ul>
+<li><code>speech_only=True</code> -> re-roll the stored chunk text VERBATIM (Fish
+temperature 0.8 gives a fresh take). No preprocessing -- the stored text is
+already shaped.</li>
+<li><code>comment=...</code> (typical) -> <code>chunk_edit_agent</code> (in <a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a>,
+<code>ChunkEditResponse</code> in <a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a>, wrapped in
+<code>with_safety_retry</code>) returns <code>{action, revised_text?, rationale}</code>.
+<code>edit_text</code> rewrites; <code>speech_only</code> re-rolls; <code>needs_section_regen</code> /
+<code>cannot_fix</code> are returned WITHOUT touching audio (the human escalates --
+conceptual/stylistic fixes go to <code>conf/prompts/*.yaml</code>, not here).</li>
+<li><code>new_text=...</code> -> caller's verbatim replacement prose.</li>
+</ul>
+<p>Key correctness decision: the preprocessor runs on NEW prose ONLY. Stored
+chunk text is already post-scrubbers, post-<code>add_tts_pauses</code>, AND
+post-<code>append_chunk_pause</code> (boundary tags stripped) -- and <code>add_tts_pauses</code> is
+NOT idempotent. So <code>edit_text</code> runs
+<code>append_chunk_pause(preprocess_for_tts(new_prose, tts_kwargs, add_pauses=True))</code>
+to match exactly what a fresh full-gen builds and stores, then persists that
+shaped text to the manifest. <code>speech_only</code> never re-preprocesses. See
+<a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> for the extracted <code>preprocess_for_tts</code> helper.</p>
+<p>Does its own re-TTS (must inject the preprocessor, which
+<code>surgical.regenerate_and_restitch</code> deliberately does not) but reuses the same
+leaf <code>restitch_from_chunks</code> (which rewrites <code>chunk_timeline.json</code>). Fail-loud
+guards: missing <code>postprocessor</code> block (mirrors surgical), missing Fish
+<code>reference_id</code> (wrong-voice insurance). Audit: a <code>_edits/</code> subdir inside each
+<code>*_chunks/</code> dir gets, before each overwrite, <code>chunk{idx}_{UTCstamp}.mp3</code>+<code>.txt</code>
+(first edit captures the baseline; repeated edits trace evolution) and
+<code>manifest_{stamp}.json</code>; after restitch, one <code>edits_log.jsonl</code> record
+(<code>ts, idx, comment, old_text, new_text, action, rationale, output_file, git_hash</code>). <code>restitch_from_chunks</code> reads explicit <code>chunk["file"]</code> names, so
+<code>_edits/</code> is never globbed as real chunks. A full pipeline regen creates a new
+<code>*_NN_slug_&#x3C;N></code> dir, orphaning the old <code>_edits/</code> -- inherent (a full regen is a
+fresh baseline). Classification, the review gate, and publishing stay in the
+audio-fix-from-annotations skill.</p>
+<h2 id="20260609---edit_chunk-speed-defaults-to-the-original-gen-speed-for-the-audio-type"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---edit_chunk-speed-defaults-to-the-original-gen-speed-for-the-audio-type"></a>2026.06.09 - <code>edit_chunk</code> speed defaults to the original-gen speed for the audio type</h2>
+<p><code>edit_chunk</code> carried a hardcoded <code>speed=1.1</code> default — which happens to match the
+<em>summary</em> config but NOT lecture (1.0) or reading (1.2). So any lecture/reading chunk
+edited without an explicit <code>speed=</code> came out audibly faster than its neighbors at the
+splice. It already read <code>audio_type</code> from the manifest but ignored it for speed.</p>
+<p>Fix: <code>speed</code> now defaults to <code>None</code> and resolves in priority order — (1) the caller's
+explicit <code>speed=</code>, (2) the manifest's new <code>speed</code> field (written at gen time by
+<code>write_chunk_manifest</code>), (3) a per-<code>audio_type</code> fallback map <code>_SPEED_BY_AUDIO_TYPE</code>
+(lecture 1.0 / summary 1.1 / reading 1.2 / card 1.6) for legacy manifests that predate
+the field. So a surgical edit always re-TTSs at the speed the chapter was generated at,
+and callers (the audio-fix skill) no longer need to pass <code>speed</code> at all. The map mirrors
+<code>swanki/conf/audio/*.yaml</code>. See <a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a> (same date) for the manifest
+field. Also repaired two <code>test_audio_comment_edit</code> tests left red by the codeword-scope
+default-off change (PR #39): they now opt the scrubber on via the preprocessor config.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/scr1swankiaudioedit0slurm">Swanki Audio Edit (SLURM surgical)</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/4b9pxgzm8qklwywyfahvqau">Card_edit</a></li>
+<li><a href="/Dendron-Template/notes/vs9w1m3vz8uxghuz9g0poby">Agents</a></li>
+<li><a href="/Dendron-Template/notes/4nwc1gf6jx7icivzed22r27">Cards</a></li>
+<li><a href="/Dendron-Template/notes/hamming-comments-runbook-20260529">Hamming Comment Runbook (Round 2, 2026-05-29)</a></li>
+<li><a href="/Dendron-Template/notes/s7ywviuh2s5s81w4xa405vr">9</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

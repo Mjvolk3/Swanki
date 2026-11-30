@@ -1,0 +1,99 @@
+<h1 id="safety"><a aria-hidden="true" class="anchor-heading icon-link" href="#safety"></a>Safety</h1>
+<h2 id="20260524---generalized-biosec-refusal-retry-wrapper"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260524---generalized-biosec-refusal-retry-wrapper"></a>2026.05.24 - Generalized biosec-refusal retry wrapper</h2>
+<p>Lifts the lecture-only <code>_gen_with_safety_retry</code> (per
+<a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a> 2026.04.26) into a generic helper that works with any
+pydantic-ai <code>Agent</code>. Motivated by the iCBF batch: <code>qu</code> (CRISPR) and <code>swanson</code>
+(SARS-CoV-2 nanobody) both died at <code>card_gen_agent.run_sync</code> calls inside
+<code>swanki/pipeline/pipeline.py</code>, where the prior helper couldn't be applied
+because it was hardcoded to <code>text_agent</code> and returned <code>str</code>. With a
+parametric agent + structured-output passthrough, the same educational-context
+preamble pattern now unblocks card-generation, card-feedback, and card-refine
+calls in addition to lecture sections.</p>
+<p><strong>Module contents.</strong></p>
+<ul>
+<li><code>SAFETY_REFUSAL_MARKERS</code> -- tuple of substrings (<code>"invalid_prompt"</code>,
+<code>"limited access to this content for safety"</code>). Callers can also import this
+to detect a terminal safety refusal after the helper re-raises (lecture.py
+uses this to convert the exception into the empty-string sentinel its flow
+expects).</li>
+<li><code>EDU_CONTEXT_PREAMBLE</code> -- the canonical preamble injected on retry. Rewritten
+per user framing 2026.05.23: <em>"derived from an already-published,
+peer-reviewed scientific paper. There is no new information here; this is
+educational restatement of public literature only."</em> Generic across lecture
+/ card / summary / reading paths.</li>
+<li><code>with_safety_retry(agent, user_message, *, instructions, model, model_settings=None, max_safety_retries=2, label="")</code> -- generic. Re-raises
+on terminal failure so callers' existing try/except can decide whether to
+continue (per-image card branch in pipeline.py) or fall back to an
+empty-string sentinel (lecture.py).</li>
+</ul>
+<p><strong>Why re-raise instead of always returning <code>""</code>?</strong> Different callers want
+different terminal behaviors. The image-card branch already has
+<code>except Exception: ... continue</code>, so the helper raises and the caller skips
+the image. The lecture per-section caller wants an empty string so downstream
+can drop that section gracefully -- it wraps the helper in its own try/except
+and converts safety exceptions to <code>""</code>. One source of truth for the preamble +
+markers, two callers with different terminal contracts.</p>
+<p><strong>Why parametric on agent (not hardcoded to one).</strong> Structured-output agents
+(<code>card_gen_agent</code> → <code>CardGenerationResponse</code>, <code>card_feedback_agent</code> →
+<code>CardFeedback</code>, ...) all share the same <code>agent.run_sync(msg, instructions=, model=, model_settings=)</code> signature. The helper just forwards through and
+returns the <code>RunResult</code>; caller pulls <code>.output</code>. No type coupling.</p>
+<p>See <a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a> (2026.05.24) for the six wrapped call sites
+that unblock biology-content papers, and <a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a> (2026.05.24)
+for the refactor that makes lecture.py's helper a thin wrapper around this
+shared one.</p>
+<h2 id="20260528---multimodal-list-message-support--optional-instructions"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260528---multimodal-list-message-support--optional-instructions"></a>2026.05.28 - Multimodal list-message support + optional instructions</h2>
+<p>Two extensions for the final qu/swanson attempt:</p>
+<ul>
+<li><strong><code>_augment_with_preamble</code> helper</strong> -- handles three message shapes: <code>str</code>
+(preamble prepended), <code>list</code> (preamble prepended to the first <code>str</code> element,
+image / non-text elements pass through unchanged), or other (preamble
+prepended to <code>str(message)</code>). This is what <code>with_safety_retry</code> calls when
+augmenting the message for a retry. Without it, the multimodal
+image-summary call in <code>image_processor.py:265</code> would crash on retry.</li>
+<li><strong><code>instructions</code> is now optional</strong> (defaults to <code>None</code>, omitted from the
+<code>agent.run_sync</code> call when not provided). Needed because the
+image-summary call site uses <code>text_agent.run_sync([prompt, image], ...)</code>
+without a separate system prompt -- the text portion of the message IS
+the instructions. Forwarding <code>instructions=None</code> previously would crash
+pydantic-ai's signature; omitting the kwarg avoids that.</li>
+</ul>
+<p>The qu paper hit biosec on its first CRISPR figure at the image-summary
+call (which is now wrapped). The swanson paper got past doc-summary + many
+cards but exhausted all 3 preamble retries on one SARS-CoV-2-binding
+segment; the pipeline now has a segment-level try/except (see
+<a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a> 2026.05.28) that skips and continues on
+exhausted-retry biosec refusal.</p>
+<h2 id="20260727---agent-is-generic-with-pep-696-defaults-so-bare-agent-is-wrong"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260727---agent-is-generic-with-pep-696-defaults-so-bare-agent-is-wrong"></a>2026.07.27 - <code>Agent</code> is generic with PEP 696 defaults, so bare <code>Agent</code> is wrong</h2>
+<p><code>with_safety_retry</code> and <code>_run_sync_with_transient_retry</code> annotated their agent
+parameter as a bare <code>Agent</code>. pydantic-ai's <code>Agent</code> is generic with <strong>type
+parameter defaults</strong> (<code>Agent[AgentDepsT = None, OutputDataT = str]</code>), so a bare
+<code>Agent</code> is not "any agent" -- it silently means <code>Agent[None, str]</code>. Every
+structured-output call site therefore failed strict mypy with</p>
+<pre><code>Argument 1 to "with_safety_retry" has incompatible type
+"Agent[None, CardGenerationResponse]"; expected "Agent[None, str]"
+</code></pre>
+<p>26 of the repo's 41 mypy errors traced to this one annotation, and it directly
+contradicted the docstring's own promise ("Works with any pydantic-ai <code>Agent</code>
+regardless of output type").</p>
+<p>Annotated <code>Agent[Any, Any]</code>, which is what the function actually accepts -- it
+only calls <code>run_sync</code> and hands the <code>RunResult</code> back untouched, never inspecting
+<code>.output</code>. A <code>TypeVar</code>-generic signature returning <code>AgentRunResult[OutputT]</code>
+would be stronger still (call sites would get a typed <code>.output</code> instead of
+<code>Any</code>), but that is a behaviour-visible typing change across every caller and
+was deliberately left out of a cleanup pass.</p>
+<p>Same root cause, different spelling, in the audio modules: <code>**tts_kwargs: object</code>
+makes the collected dict <code>dict[str, object]</code>, which cannot be re-splatted into
+<code>text_to_speech(..., voice_id: str, speed: float)</code> -- <code>object</code> does not unify
+with a concrete parameter type. These bags are heterogeneous passthrough by
+design, so <code>Any</code> is the correct annotation, not <code>object</code>.</p>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/d4fkyehd4flqj47ihsir1zt">Test_llm_safety</a></li>
+<li><a href="/Dendron-Template/notes/0ddcdd33da14487abaca264">_common</a></li>
+<li><a href="/Dendron-Template/notes/5919f28fc4494149b81400c">Lecture</a></li>
+<li><a href="/Dendron-Template/notes/ntbjx05ean49k0o2wm3ay8a">Card_correctness</a></li>
+<li><a href="/Dendron-Template/notes/gc296t2rsgc6sx28n224rgq">Pipeline</a></li>
+<li><a href="/Dendron-Template/notes/3wkq8n5xvbr72mzt9chdpal">Run_agent</a></li>
+<li><a href="/Dendron-Template/notes/0oyvzrrhyn7gldfv2y805jn">21</a></li>
+</ul>

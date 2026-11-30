@@ -1,0 +1,23 @@
+<h1 id="swanki_dequeue"><a aria-hidden="true" class="anchor-heading icon-link" href="#swanki_dequeue"></a>Swanki_dequeue</h1>
+<h2 id="20260609---queue-slicing-the-inverse-of-swanki_enqueue"><a aria-hidden="true" class="anchor-heading icon-link" href="#20260609---queue-slicing-the-inverse-of-swanki_enqueue"></a>2026.06.09 - Queue slicing: the inverse of swanki_enqueue</h2>
+<p>New tool for editing the local generation queue without hand-deleting spec
+files: list and slice pending jobs by 1-based FIFO index (single, range,
+comma list), exact id, citation key, or content key, plus <code>--all</code> and a
+<code>--status</code> dashboard (drainer systemd state, running, pending, archive
+counts). Sliced specs MOVE to <code>cancelled/</code> (same archival pattern as <code>done/</code> /
+<code>failed/</code>) so a mistaken slice is recoverable; <code>--purge</code> hard-deletes.
+<code>--state failed</code> retargets the failed archive for pruning.</p>
+<ul>
+<li><code>running/</code> is never touched -- claiming is an atomic-mv race with the
+drainer, and slicing there would corrupt an in-flight job.</li>
+<li>Indices reflect <code>--list</code> order and shift after any removal: list first,
+slice second. <code>--dry-run</code> previews; deletion prompts unless <code>--yes</code>.</li>
+<li>Surfaced two ways: <code>make queue</code> / <code>make queue-list</code> / <code>make queue-clean-failed</code>
+(new top-level Makefile of thin shortcuts) and the <code>/swanki-queue</code> Claude
+Code skill for conversational queue edits.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

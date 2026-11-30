@@ -1,0 +1,277 @@
+<h1 id="precise-card-audio-editing-in-swanki-source"><a aria-hidden="true" class="anchor-heading icon-link" href="#precise-card-audio-editing-in-swanki-source"></a>Precise card audio editing in swanki source</h1>
+<h2 id="goal-and-context"><a aria-hidden="true" class="anchor-heading icon-link" href="#goal-and-context"></a>Goal and context</h2>
+<p>Build precise, per-chunk editing of <strong>complementary card audio</strong> into swanki SOURCE,
+unified with the pure-audio editor in <code>swanki/audio/comment_edit.py</code> (<code>edit_chunk</code>).
+<code>edit_chunk</code> understands only the flat chapter manifest
+(<code>&#x3C;type>_chunks/chunk_manifest.json</code>, <code>write_chunk_manifest</code>, <code>_common.py:1739</code>). Card
+audio uses a DIFFERENT, nested manifest written by <code>generate_card_audio</code>
+(<code>card.py:567-611</code>): <code>gen-md-complementary-audio/card_chunks/{uuid}_manifest.json</code> with
+<code>sides.front.chunks</code> / <code>sides.back.chunks</code>. The only existing tool is the stopgap
+<code>scripts/regen_card_audio_side.py</code>, which re-TTSs a WHOLE side from the saved transcript
+(no per-chunk granularity, no <code>_edits/</code> audit, no agent rewrite).</p>
+<p>This plan adds <code>swanki/audio/card_edit.py::edit_card_chunk</code>, a thin adapter that
+translates the nested card manifest into a synthetic FLAT manifest and delegates to the
+UNCHANGED <code>edit_chunk</code>, then re-prepends the citation and writes the side mp3 back. For
+direct-write / single-chunk sides (typically backs) and legacy/missing manifests it falls
+back to the stopgap's whole-side re-TTS. Adds a SLURM harness, a decoupled Anki media
+swap, and tests in <code>tests/</code>.</p>
+<p><strong>Retention is confirmed working</strong> (verified against live <code>$SWANKI_DATA</code>). Chunked sides
+ARE editable per-chunk on real cards today; see R1.</p>
+<h2 id="design-decisions"><a aria-hidden="true" class="anchor-heading icon-link" href="#design-decisions"></a>Design decisions</h2>
+<ol>
+<li>
+<p><strong>New module, do NOT touch <code>edit_chunk</code>.</strong> <code>card_edit.py</code> exposes
+<code>edit_card_chunk(card_manifest_path, side, idx, *, comment=None, new_text=None, speech_only=False, model=None, tts_kwargs)</code>. The adapter owns all card-shape
+knowledge and calls <code>edit_chunk</code> exactly as the lecture/summary/reading paths do.
+Rationale: <code>edit_chunk</code> is load-bearing for the shipped <code>audio-fix-from-annotations</code>
+skill; widening its contract risks regressions for zero gain — the card shape is fully
+expressible as a synthetic flat manifest.</p>
+</li>
+<li>
+<p><strong>Synthetic flat manifest, citation excluded.</strong> <code>sides[side]["chunks"]</code> is a list where
+index 0 may be <code>{"type":"citation"}</code> (read-only, no <code>text</code>) followed by
+<code>{"type":"tts","text":...,"file":...}</code> entries. Chunk mp3 basenames are named
+<code>{citation_key}_{page_base}_{card_index}_{side}_chunk{i}.mp3</code> with <code>page_base=="card"</code>
+and a NUMERIC <code>card_index</code> (e.g. <code>..._card_7_front_chunk0.mp3</code>) — the uuid is NOT in the
+chunk filename; the basename lives in <code>chunk["file"]</code>, which the adapter reads, so this
+is fine. The adapter:</p>
+<ul>
+<li>selects <code>sides[side]["chunks"]</code>, asserts the side exists;</li>
+<li>EXCLUDES the citation chunk (never re-TTSed);</li>
+<li>re-indexes the remaining <code>tts</code> chunks to contiguous 0-based <code>index</code> (so the caller's
+<code>idx</code> addresses tts chunks only, citation invisible);</li>
+<li>writes a SYNTHETIC FLAT manifest to <code>card_chunks/_sideedit/{uuid}_{side}_manifest.json</code>
+shaped like a <code>write_chunk_manifest</code> output: top-level <code>audio_type</code> (the card
+manifest's <code>audio_type</code>, i.e. <code>"card"</code>), <code>output_file</code>, <code>bookend_start=None</code>,
+<code>bookend_end=None</code>, <code>postprocessor={}</code>, <code>speed</code> (resolved, decision 4), and a <code>chunks</code>
+list where each chunk carries <code>index</code> (re-indexed), <code>section=0</code>,
+<code>boundary="paragraph"</code>, original <code>text</code>, original <code>file</code>. Because the synthetic
+manifest sits under <code>card_chunks/_sideedit/</code> (one level below the real chunk mp3s in
+<code>card_chunks/</code>), <code>chunk["file"]</code> paths get a <code>../</code> prefix. <code>output_file</code> follows
+<code>edit_chunk</code>'s rule (<code>comment_edit.py:313</code>: <code>manifest_path.parent.parent / output_file</code>); <code>parent.parent</code> is <code>gen-md-complementary-audio/</code>, so <code>output_file</code> is
+just the side mp3 basename (e.g. <code>{citation_key}_{uuid}_front.mp3</code>).</li>
+<li><code>postprocessor={}</code> is correct: card chunks combine with <code>combine_audio(crossfade_ms=0)</code>
+(<code>card.py:531,565</code>) — direct concat, zero inter-chunk silence/gain. With every chunk
+in <code>section=0</code>, <code>restitch_from_chunks</code> inserts no pauses, reproducing that. See R4.</li>
+</ul>
+</li>
+<li>
+<p><strong><code>edit_chunk</code> does per-chunk work; the adapter restitches the BODY only.</strong> The adapter
+calls <code>edit_chunk(synthetic_path, idx, comment=..., new_text=..., speech_only=..., tts_kwargs=..., model=...)</code> UNCHANGED. <code>edit_chunk</code> re-TTSs the one real
+<code>card_chunks/*.mp3</code> in place, archives to <code>card_chunks/_sideedit/_edits/</code>, persists
+shaped text into the SYNTHETIC manifest, and restitches the chunks into <code>output_file</code> —
+a BODY-ONLY mp3 (citation excluded). The adapter then:</p>
+<ul>
+<li>re-prepends the real citation (front only, per <code>card.py:502</code>) when
+<code>card_manifest["citation_audio"]</code> is set: <code>combine_audio([citation_path, body_mp3], side_mp3, crossfade_ms=0)</code>, the SAME combine as the original render (<code>card.py:531</code>).
+<code>citation_audio</code> is stored as <code>../{name}</code> relative to <code>card_chunks/</code>; resolve there.</li>
+<li>writes the result to the canonical side mp3
+(<code>gen-md-complementary-audio/{front_file|back_file}</code>);</li>
+<li>propagates the edited chunk's shaped <code>text</code> from the synthetic manifest BACK into the
+nested card manifest's matching <code>sides[side]["chunks"]</code> entry (re-indexed -> original
+list position). The nested manifest stays source of truth; the synthetic one is
+scratch.</li>
+<li>deletes the synthetic manifest on success; LEAVES <code>_sideedit/_edits/</code> (the audit
+trail).</li>
+<li>appends a card-tagged line (card_id, side, original list index, re-indexed idx) to the
+<code>_sideedit/_edits/edits_log.jsonl</code> that <code>edit_chunk</code> created — <code>edit_chunk</code>'s own
+record only knows the re-indexed idx.</li>
+</ul>
+</li>
+<li>
+<p><strong>Speed.</strong> The card manifest has NO top-level <code>speed</code> field today (confirmed). Add one in
+<code>generate_card_audio</code> (record the gen-time <code>speed</code>, <code>card.py:376</code>). The adapter resolves
+synthetic-manifest <code>speed</code> = card manifest <code>speed</code> if present, else
+<code>_SPEED_BY_AUDIO_TYPE["card"]</code> (== 1.6, <code>comment_edit.py:171</code>), and writes it into the
+synthetic manifest so <code>edit_chunk</code> reuses it via its own resolution
+(<code>comment_edit.py:244-251</code>) with no <code>speed=</code> override.</p>
+</li>
+<li>
+<p><strong>Whole-side fallback (absorb the stopgap).</strong> A side has no editable tts chunks when:
+(a) it was a direct-write / single-chunk side (no-citation single-chunk front,
+<code>card.py:493-497</code>; single-chunk back, <code>card.py:538-542</code> — <code>needs_combination</code> False or
+<code>len(back_chunks)==1</code>, so no <code>card_chunks</code> entry); or (b)
+<code>card_chunks/{uuid}_manifest.json</code> is missing (legacy). Confirmed real: the live cell
+card's BACK side has no <code>card_chunks</code> entry. In these cases <code>edit_card_chunk</code> falls back
+to WHOLE-SIDE re-TTS — exactly <code>regen_card_audio_side.py</code>'s logic: load the side
+transcript, <code>chunk_text</code>, <code>append_chunk_pause</code> + <code>_preprocess_for_tts</code> per chunk, TTS at
+the resolved speed, re-prepend citation (front only) if present,
+<code>combine_audio(crossfade_ms=0)</code>, overwrite the side mp3. Transcript source order: the
+nested-manifest chunk <code>text</code> joined back; else <code>complementary_transcripts/*_{side}.md</code>
+parsed via the stopgap's <code>load_transcript</code> regex (Generated Transcript block). If NO
+transcript is recoverable, raise (<code>RuntimeError</code>) — never silently TTS nothing.
+<code>new_text</code>, if given, replaces the transcript wholesale here. After this lands, DELETE
+<code>scripts/regen_card_audio_side.py</code> + <code>.sbatch</code>.</p>
+</li>
+<li>
+<p><strong>SLURM harness (thin).</strong> <code>scripts/swanki_card_edit.sbatch</code> mirrors
+<code>swanki_audio_edit.sbatch</code>: one GPU, in-job Fish via apptainer, derive a free port,
+<code>export SWANKI_FISH_PORTS="$port"</code>, health-poll — reuse that sbatch's Fish bring-up block
+VERBATIM. It calls <code>scripts/swanki_card_edit.py</code>, which reuses <code>swanki_audio_edit.py</code>'s
+<code>build_fish_tts_kwargs</code> to assemble <code>tts_kwargs</code>, calls <code>ensure_fish_speech_reference</code>
+(<code>_common.py:1064</code>) to register the voice on the in-job server BEFORE editing, then
+invokes <code>edit_card_chunk</code>.</p>
+</li>
+<li>
+<p><strong>Anki media swap (decoupled).</strong> A discrete <code>swap_anki_media(side_mp3, sound_filename)</code>
+in <code>swanki_card_edit.py</code> does post-restitch delivery: AnkiConnect <code>storeMediaFile</code>
+(base64 of the rewritten side mp3, OVERWRITING the unchanged <code>[sound:...]</code> filename — the
+filename is stable, R6) then one <code>sync</code>. OUTSIDE <code>edit_card_chunk</code> so the editor stays
+pure and testable; the entry calls it only when <code>--anki</code> is passed.</p>
+</li>
+<li>
+<p><strong><code>_edits/</code> location.</strong> <code>edit_chunk</code> writes archives + <code>edits_log.jsonl</code> under
+<code>synthetic_manifest_path.parent / "_edits"</code> == <code>card_chunks/_sideedit/_edits/</code>. That is
+the desired location; the adapter appends its card-tagged line there.</p>
+</li>
+</ol>
+<h2 id="retention-r1--confirmed-working-not-a-bug"><a aria-hidden="true" class="anchor-heading icon-link" href="#retention-r1--confirmed-working-not-a-bug"></a>Retention (R1 — confirmed working, NOT a bug)</h2>
+<p>Verified against live <code>$SWANKI_DATA</code>: <code>card_chunks/</code> IS retained, at
+<code>gen-md-complementary-audio/card_chunks/</code> (NOT directly under the output dir). An earlier
+manual check mis-pathed it (<code>&#x3C;output_dir>/card_chunks</code>), which is the ONLY reason the
+stopgap re-TTSed from transcript. There is no retention bug for chunked sides.</p>
+<p>Confirmed on the real cell card (<code>ballHowLifeWorks2023_CH01_..._0</code>, uuid <code>9cff566f-...</code>):
+its <code>card_chunks/9cff566f-..._manifest.json</code> exists; <code>sides.front.chunks</code> =
+<code>[{index:0,type:citation}, {index:1,type:tts, file:"..._card_7_front_chunk0.mp3"}]</code>; the
+tts chunk mp3 exists on disk. CHUNK-LEVEL front editing is therefore viable on the real
+card with the existing manifest. The same card's BACK side has no <code>card_chunks</code> entry
+(single chunk, no citation, written directly) — the decision-5 fallback covers it.</p>
+<p>Action items (NOT a "fix"):</p>
+<ul>
+<li>Verification only: confirm <code>generate_card_audio</code> writes + retains
+<code>card_chunks/{uuid}_manifest.json</code> on a fresh <code>audio=complementary_summary</code> run.</li>
+<li>Guardrail: keep "never auto-prune <code>card_chunks/</code>". The only nearby <code>rmtree</code>/<code>unlink</code> are
+<code>manifest.py:223</code> (temp staging dir for the packaged zip — a <code>tempfile.mkdtemp</code> tree, NOT
+<code>card_chunks/</code>) and <code>mineru.py:104</code> (OCR raw dir). The historical post-combine
+<code>p.unlink()</code> is already gone, so no active delete exists. Note this in the
+<code>swanki.audio.card</code> dendron note. No retention work item.</li>
+</ul>
+<h2 id="implementation-steps-ordered"><a aria-hidden="true" class="anchor-heading icon-link" href="#implementation-steps-ordered"></a>Implementation steps (ordered)</h2>
+<ol>
+<li>
+<p><strong><code>swanki/audio/card.py</code> <code>generate_card_audio</code>:</strong> add top-level <code>"speed": speed</code> to both
+manifest dicts (<code>card.py:575-586</code>, <code>card.py:599-609</code>). Keep
+<code>combine_audio(crossfade_ms=0)</code> unchanged. (No retention change — retention works.)</p>
+</li>
+<li>
+<p><strong>Create <code>swanki/audio/card_edit.py</code></strong> with the CLAUDE.md frontmatter docstring and
+<code>edit_card_chunk(...)</code>. Imports: <code>comment_edit.edit_chunk</code>,
+<code>comment_edit._SPEED_BY_AUDIO_TYPE</code>, <code>_common.combine_audio</code>,
+<code>_common.append_chunk_pause</code>, <code>_common.chunk_text</code>, <code>card._preprocess_for_tts</code>, plus a
+small local <code>_load_side_transcript</code>. Order: load card manifest; assert <code>side in {"front","back"}</code>; reject <code>side=="back"</code> when <code>back_file</code> is null; locate
+<code>sides[side]["chunks"]</code>; if no <code>tts</code> chunks or manifest missing -> whole-side fallback
+(decision 5); else build synthetic manifest (decision 2), resolve speed (decision 4),
+call <code>edit_chunk</code> (decision 3), re-prepend citation + write side mp3, propagate text back
+to nested manifest, append card-tagged audit line, delete synthetic manifest. Return a
+result object echoing <code>edit_chunk</code>'s <code>ChunkEditResult</code> plus <code>side</code> and original index.
+Fail-fast, no try/except.</p>
+</li>
+<li>
+<p><strong>Create <code>scripts/swanki_card_edit.py</code></strong> — argparse entry mirroring
+<code>swanki_audio_edit.py</code>: <code>--card-manifest</code> (or <code>--output-dir --card-uuid</code>), <code>--side</code>,
+<code>--idx</code>, <code>--comment</code>/<code>--new-text</code>/<code>--speech-only</code>, <code>--voice</code>, <code>--model</code>, optional
+<code>--anki</code>. Reuse <code>build_fish_tts_kwargs</code>, resolve in-job Fish URL from
+<code>SWANKI_FISH_PORTS</code>, call <code>ensure_fish_speech_reference</code>, dispatch to <code>edit_card_chunk</code>,
+then optionally <code>swap_anki_media</code> (decision 7).</p>
+</li>
+<li>
+<p><strong>Create <code>scripts/swanki_card_edit.sbatch</code></strong> — copy <code>swanki_audio_edit.sbatch</code>, rename
+job/env vars, reuse the Fish bring-up block verbatim, call <code>swanki_card_edit.py</code>.</p>
+</li>
+<li>
+<p><strong>Create <code>tests/test_audio_card_edit.py</code></strong> (see Test plan).</p>
+</li>
+<li>
+<p><strong>Delete</strong> <code>scripts/regen_card_audio_side.py</code> + <code>scripts/regen_card_audio_side.sbatch</code>
+once steps 2-3 cover their behavior. Grep for references (queue scripts, notes) and
+repoint at <code>swanki_card_edit</code>.</p>
+</li>
+<li>
+<p><strong>Dendron + weekly (CLAUDE.md commit trio):</strong> append dated sections to
+<code>notes/swanki.audio.card.md</code> (speed field + retention guardrail), create
+<code>notes/swanki.audio.card_edit.md</code> and <code>notes/scripts.swanki_card_edit.md</code>, update the
+weekly note.</p>
+</li>
+</ol>
+<h2 id="test-plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#test-plan"></a>Test plan</h2>
+<p><code>tests/test_audio_card_edit.py</code> mirrors <code>tests/test_audio_comment_edit.py</code>: patch at the
+boundary, never invoke ffmpeg/Fish/network. Patch <code>swanki.audio.card_edit.edit_chunk</code> (or
+<code>text_to_speech</code>/<code>restitch_from_chunks</code> seen THROUGH <code>comment_edit</code> to exercise the real
+<code>edit_chunk</code>), <code>swanki.audio.card_edit.combine_audio</code>, and for the agent path the
+<code>with_safety_retry</code>/<code>chunk_edit_agent</code> indirection. A <code>_card_manifest(tmp, ...)</code> fixture
+writes <code>card_chunks/{uuid}_manifest.json</code> (front: citation + 2 tts chunks; back: 2 tts
+chunks) plus chunk mp3 stubs and the citation stub. Cases:</p>
+<ul>
+<li><strong>Side navigation:</strong> <code>front</code> and <code>back</code> edit the right chunks; <code>back</code> with
+<code>back_file=None</code> raises.</li>
+<li><strong>Citation read-only + re-prepended:</strong> citation never passed to TTS; front
+<code>combine_audio</code> called with citation path FIRST (<code>call_args[0][0][0] == citation_path</code>);
+back-side edit does NOT prepend citation.</li>
+<li><strong>Synthetic manifest shape:</strong> <code>_sideedit/{uuid}_{side}_manifest.json</code> has top-level
+<code>chunks</code>, every chunk <code>section==0</code> / <code>boundary=="paragraph"</code>, <code>postprocessor=={}</code>,
+<code>output_file</code> the side mp3 basename (resolving to <code>gen-md-complementary-audio/&#x3C;side>.mp3</code>),
+and re-index excludes citation (idx 0 -> first tts chunk).</li>
+<li><strong>Speed resolution:</strong> manifest <code>speed=1.45</code> -> synthetic <code>1.45</code>; manifest without <code>speed</code>
+-> <code>1.6</code>.</li>
+<li><strong>Whole-side fallback:</strong> manifest-less / single-chunk direct-write side triggers
+transcript re-TTS (<code>text_to_speech</code> called per <code>chunk_text</code> piece, citation re-prepended
+for front); RAISES when no transcript is recoverable.</li>
+<li><strong>Audit + write-back:</strong> <code>_sideedit/_edits/edits_log.jsonl</code> contains a record tagged
+<code>card_id</code>/<code>side</code>/original-index; nested manifest's <code>sides[side]["chunks"][k]["text"]</code>
+updated for the edited chunk; synthetic manifest deleted on success.</li>
+<li><strong>Regression guard:</strong> the existing <code>tests/test_audio_comment_edit.py</code> suite already covers
+the unchanged <code>edit_chunk</code>; add a comment pointing to it.</li>
+</ul>
+<h2 id="out-of-scope-explicit"><a aria-hidden="true" class="anchor-heading icon-link" href="#out-of-scope-explicit"></a>Out of scope (explicit)</h2>
+<ul>
+<li><code>audio-fix-from-annotations</code> card-awareness: cards have no whole-side
+<code>chunk_timeline.json</code> (the side mp3 is citation + body), so ABS-bookmark-to-chunk mapping
+does not apply. Card edits are driven by <code>--idx</code>/<code>--comment</code> directly.</li>
+<li>Changing the card <code>[sound:...]</code> filename: the Anki swap OVERWRITES the existing media
+filename so the note reference is untouched (R6).</li>
+</ul>
+<h2 id="risks"><a aria-hidden="true" class="anchor-heading icon-link" href="#risks"></a>Risks</h2>
+<ul>
+<li><strong>R2 (transcript recoverability):</strong> the whole-side fallback needs a side transcript. The
+nested-manifest chunk <code>text</code> is the primary source; <code>complementary_transcripts/*_{side}.md</code>
+is the backstop. Write a tiny per-side transcript sidecar at gen time only if the <code>.md</code>
+parse proves fragile.</li>
+<li><strong>R4 (citation->body seam):</strong> the re-prepend MUST use <code>combine_audio(crossfade_ms=0)</code>,
+identical to the original render (<code>card.py:531</code>) — one combine call, no pause/gain step.
+The body restitch via <code>edit_chunk</code> uses <code>postprocessor={}</code> + single <code>section=0</code>, so it
+inserts no silence. The seam matches.</li>
+<li><strong>R5 (parallel-edit races):</strong> <code>_sideedit/{uuid}_{side}_...</code> namespacing isolates concurrent
+edits of different cards/sides on the shared <code>card_chunks/</code> dir. The real chunk mp3 is
+per-card-unique already. Two edits to the SAME side are inherently serial.</li>
+<li><strong>R6 (filename stability for Anki swap):</strong> the side mp3 basename
+(<code>{citation_key}_{uuid}_{side}.mp3</code>) is derived from stable inputs (<code>card.py:439-443</code>) and
+reused on edit, so <code>[sound:...]</code> never changes and <code>storeMediaFile</code> overwrites in place.
+Confirm the Anki media filename equals the side mp3 basename (it does).</li>
+</ul>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<p>Per CLAUDE.md, on changed/new files: <code>ruff check</code> and <code>ruff format --check</code>, then <code>mypy</code>
+(Google convention). Run new tests with the conda env's ffmpeg on PATH:</p>
+<pre class="language-bash"><code class="language-bash">conda activate swanki
+ruff check swanki/audio/card_edit.py swanki/audio/card.py scripts/swanki_card_edit.py
+mypy swanki/audio/card_edit.py swanki/audio/card.py
+pytest tests/test_audio_card_edit.py -q
+pytest tests/test_audio_comment_edit.py tests/test_audio_card.py -q
+</code></pre>
+<p>The last line confirms the pure-audio path and card generation are unregressed. On
+completion <code>scripts/regen_card_audio_side.py</code> + <code>.sbatch</code> are deleted, their behavior folded
+into <code>edit_card_chunk</code>'s whole-side fallback.</p>
+<h2 id="cut-for-brevity"><a aria-hidden="true" class="anchor-heading icon-link" href="#cut-for-brevity"></a>Cut for brevity</h2>
+<ul>
+<li>Removed the lengthy R1 "Gap A / Gap B / git-log root-cause" diagnosis and the "always
+write the manifest / unify single-chunk writes" fix work item — both rested on a path
+error; retention is confirmed working, so the only surviving R1 actions are a one-line
+verification and the keep-the-guardrail note.</li>
+</ul>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/xtebfozdnl8j7coopuvw2kz">Swanki_card_edit</a></li>
+<li><a href="/Dendron-Template/notes/eec275051e774ac494ab386">Card</a></li>
+<li><a href="/Dendron-Template/notes/4b9pxgzm8qklwywyfahvqau">Card_edit</a></li>
+<li><a href="/Dendron-Template/notes/swk22wk5planservsync27a">22</a></li>
+</ul>

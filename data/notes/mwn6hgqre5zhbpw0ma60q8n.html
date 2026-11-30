@@ -1,0 +1,116 @@
+<h1 id="plan-0"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan-0"></a>Plan 0</h1>
+<p>Direct .apkg Export (No External Dependency)</p>
+<h2 id="context"><a aria-hidden="true" class="anchor-heading icon-link" href="#context"></a>Context</h2>
+<p>Currently, Swanki generates cards as markdown and sends them to Anki via AnkiConnect (requires a running Anki instance). Users then review, prune, and manually export to <code>.apkg</code> for sharing. This is becoming unnecessary overhead. Adding direct <code>.apkg</code> output lets the pipeline produce a portable, shareable file without Anki running. Although we still like to do this for our own personal usage. We would like to simultaneously send via ankiconnect but also save the raw <code>.apkg</code> locally. The idea is If I run swanki with anki open on some paper I will see cards in anki on completion but will also already have the <code>.apkg</code> for easy sharing.</p>
+<p>We implement the <code>.apkg</code> format directly using <code>sqlite3</code> + <code>zipfile</code> (both stdlib) -- no <code>genanki</code> dependency. The <code>.apkg</code> file goes in the pipeline output directory alongside <code>cards-plain.md</code> and other outputs, named <code>{citation_key}.apkg</code>. The output directory structure is <code>Swanki_Data/{citation_key}/{citation_key}/</code> (the inner dir is the pipeline run output; on reruns it gets suffixed <code>{citation_key}_2/</code>, etc.):</p>
+<pre><code>Swanki_Data/luCellFactoryDesign2024/
+  luCellFactoryDesign2024.pdf
+  luCellFactoryDesign2024/              &#x3C;-- pipeline output dir
+    cards-plain.md
+    cards-with-audio.md
+    document-summary.md
+    luCellFactoryDesign2024.apkg        &#x3C;-- .apkg goes here
+    ...
+</code></pre>
+<h2 id="apkg-format-summary"><a aria-hidden="true" class="anchor-heading icon-link" href="#apkg-format-summary"></a>.apkg Format Summary</h2>
+<p>An <code>.apkg</code> is a ZIP containing:</p>
+<ul>
+<li><code>collection.anki2</code> -- SQLite database with tables: <code>col</code>, <code>notes</code>, <code>cards</code>, <code>revlog</code>, <code>graves</code></li>
+<li><code>media</code> -- JSON file mapping numeric indices to filenames (<code>{"0": "audio.mp3", "1": "image.png"}</code>)</li>
+<li><code>0</code>, <code>1</code>, <code>2</code>, ... -- actual media files renamed to their index</li>
+</ul>
+<p>Key details:</p>
+<ul>
+<li><code>col</code> table has one row with JSON blobs for models, decks, deck config, and settings</li>
+<li><code>notes.flds</code> uses <code>\x1f</code> (unit separator) to delimit fields</li>
+<li>Cards reference notes by <code>nid</code> and decks by <code>did</code></li>
+<li>Cloze model uses <code>type: 1</code>; Basic uses <code>type: 0</code></li>
+<li>For each cloze note, one card per <code>{{cN::...}}</code> pattern found</li>
+<li>IDs are epoch milliseconds; GUIDs are base91-encoded hashes for dedup on import</li>
+</ul>
+<h2 id="plan"><a aria-hidden="true" class="anchor-heading icon-link" href="#plan"></a>Plan</h2>
+<h3 id="step-1-extract-shared-card-processing-functions-from-ankiprocessor"><a aria-hidden="true" class="anchor-heading icon-link" href="#step-1-extract-shared-card-processing-functions-from-ankiprocessor"></a>Step 1: Extract shared card-processing functions from AnkiProcessor</h3>
+<p><strong>File</strong>: <code>swanki/processing/anki_processor.py</code></p>
+<p>The methods <code>_prepare_for_anki</code>, <code>_process_content</code>, <code>_fix_cloze_issues</code>, <code>_validate_and_fix_cloze_format</code>, <code>_convert_markdown_tables_to_html</code>, <code>_convert_markdown_lists_to_html</code>, <code>_process_table_lines</code>, <code>_extract_cards</code>, <code>_split_front_back</code>, <code>_parse_tags</code> have no dependency on <code>self</code> (no host/port/url access). Extract them to module-level functions. Keep <code>AnkiProcessor</code> methods as thin wrappers calling the module-level versions so existing callers are unaffected.</p>
+<h3 id="step-2-create-apkgexporter"><a aria-hidden="true" class="anchor-heading icon-link" href="#step-2-create-apkgexporter"></a>Step 2: Create <code>ApkgExporter</code></h3>
+<p><strong>New file</strong>: <code>swanki/processing/apkg_exporter.py</code></p>
+<p>Uses only <code>sqlite3</code>, <code>zipfile</code>, <code>hashlib</code>, <code>json</code>, <code>os</code>, <code>re</code>, <code>tempfile</code> (all stdlib).</p>
+<p>Core implementation:</p>
+<ul>
+<li><strong>Stable model IDs</strong>: SHA-256 hash of fixed strings (<code>"swanki-basic-v1"</code>, <code>"swanki-cloze-v1"</code>), truncated to int</li>
+<li><strong>Stable deck ID</strong>: SHA-256 hash of deck name, truncated to int</li>
+<li><strong><code>_build_database(cards, deck_name) -> Path</code></strong>: Creates a temp SQLite file with the Anki schema (v11), inserts <code>col</code> row with model/deck/config JSON, inserts <code>notes</code> and <code>cards</code> rows</li>
+<li><strong><code>_build_package(db_path, media_files, output_path)</code></strong>: Zips the database as <code>collection.anki2</code>, writes <code>media</code> JSON manifest, includes numbered media files</li>
+<li><strong>GUID generation</strong>: SHA-256 of field content, first 10 chars base91-encoded</li>
+<li><strong>Checksum</strong>: <code>int(hashlib.sha1(first_field.encode()).hexdigest()[:8], 16)</code> (matches Anki's csum)</li>
+<li><strong>Cloze card generation</strong>: Regex scan for <code>{{c(\d+)::</code> patterns in Text field, create one card row per unique cloze number</li>
+</ul>
+<p>Public API:</p>
+<ul>
+<li><code>ApkgExporter(deck_name: str)</code></li>
+<li><code>export_from_file(md_path: Path, output_path: Path) -> Path</code> -- reads markdown, parses via extracted <code>extract_cards</code>, runs <code>prepare_for_anki</code> on fields, collects media, writes <code>.apkg</code></li>
+<li><code>export_from_cards(card_dicts: List[Dict], output_path: Path, base_dir: Path) -> Path</code> -- same from pre-parsed dicts</li>
+</ul>
+<h3 id="step-3-register-in-swankiprocessing__init__py"><a aria-hidden="true" class="anchor-heading icon-link" href="#step-3-register-in-swankiprocessing__init__py"></a>Step 3: Register in <code>swanki/processing/__init__.py</code></h3>
+<p>Add <code>ApkgExporter</code> to imports and <code>__all__</code>.</p>
+<h3 id="step-4-integrate-into-pipeline"><a aria-hidden="true" class="anchor-heading icon-link" href="#step-4-integrate-into-pipeline"></a>Step 4: Integrate into pipeline</h3>
+<p><strong>File</strong>: <code>swanki/pipeline/pipeline.py</code></p>
+<p>The <code>.apkg</code> export runs <strong>independently of and alongside</strong> AnkiConnect. Both can fire in the same pipeline run.</p>
+<p><strong>4a. In <code>generate_outputs()</code> (~line 1971)</strong>: After writing <code>cards-plain.md</code>, check <code>output_config.get("create_anki_deck", False)</code>. If true, instantiate <code>ApkgExporter</code> with the deck name (same logic as the AnkiConnect path at line 2424), call <code>export_from_file(plain_path, output_dir / f"{self.citation_key}.apkg")</code>.</p>
+<p><strong>4b. After audio generation (~line 2430 area)</strong>: If <code>create_anki_deck</code> is true and audio cards exist, re-export the <code>.apkg</code> using <code>cards-with-audio.md</code> so audio files get bundled into the package. Then proceed to AnkiConnect send as before -- both paths run.</p>
+<p>The existing <code>create_anki_deck: false</code> default in <code>swanki/config/generator.py:973</code> means this is opt-in. Output lands in the citation key directory alongside other outputs (e.g., <code>Swanki_Data/luCellFactoryDesign2024/luCellFactoryDesign2024/luCellFactoryDesign2024.apkg</code>).</p>
+<h3 id="step-5-tests"><a aria-hidden="true" class="anchor-heading icon-link" href="#step-5-tests"></a>Step 5: Tests</h3>
+<p><strong>New file</strong>: <code>tests/test_apkg_exporter.py</code></p>
+<ul>
+<li>Basic card export -- verify <code>.apkg</code> is a valid zip with <code>collection.anki2</code> and <code>media</code></li>
+<li>Open the SQLite inside the zip and verify note/card row counts</li>
+<li>Cloze card with <code>{{c1::...}}</code> and <code>{{c2::...}}</code> -- verify 2 card rows generated</li>
+<li>Mixed Basic + Cloze in one deck</li>
+<li>Media bundling -- create temp audio files, verify they appear in the zip</li>
+<li>Stable IDs -- export same deck twice, verify model/deck IDs match</li>
+<li>Import into Anki manually as a smoke test (not automated)</li>
+</ul>
+<h2 id="key-files"><a aria-hidden="true" class="anchor-heading icon-link" href="#key-files"></a>Key Files</h2>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<table><thead><tr><th>File</th><th>Action</th></tr></thead><tbody><tr><td><code>swanki/processing/anki_processor.py</code></td><td>Extract processing functions to module level</td></tr><tr><td><code>swanki/processing/apkg_exporter.py</code></td><td><strong>New</strong> -- ApkgExporter (sqlite3 + zipfile)</td></tr><tr><td><code>swanki/processing/__init__.py</code></td><td>Add export</td></tr><tr><td><code>swanki/pipeline/pipeline.py</code></td><td>Wire create_anki_deck alongside AnkiConnect</td></tr><tr><td><code>tests/test_apkg_exporter.py</code></td><td><strong>New</strong> -- tests</td></tr></tbody></table>
+<p>No new dependencies -- uses only Python stdlib (<code>sqlite3</code>, <code>zipfile</code>, <code>hashlib</code>, <code>json</code>, <code>tempfile</code>).</p>
+<h2 id="verification"><a aria-hidden="true" class="anchor-heading icon-link" href="#verification"></a>Verification</h2>
+<ol>
+<li>Run <code>pytest tests/test_apkg_exporter.py -xvs</code></li>
+<li>Run the full pipeline on a paper with <code>create_anki_deck: true</code> and verify <code>{citation_key}.apkg</code> appears in the output directory</li>
+<li>Import the <code>.apkg</code> into Anki and verify cards render correctly (math, cloze, images, audio)</li>
+</ol>
+<hr>
+<strong>Backlinks</strong>
+<ul>
+<li><a href="/Dendron-Template/notes/0ltb6tnuikdyy1zswq4uph7">9</a></li>
+<li><a href="/Dendron-Template/notes/d1vg1z4dmhup6rm010z3615">10</a></li>
+</ul>
