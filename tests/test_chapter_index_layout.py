@@ -20,24 +20,18 @@ def _word(x: float, y0: float, y1: float, text: str) -> str:
 
 
 def _equation(bbox: list[int], latex: str) -> dict:
+    """A MinerU 4 equation block; bbox given in points on the 504x720 page."""
+    x0, y0, x1, y1 = bbox
     return {
-        "type": "interline_equation",
-        "bbox": bbox,
-        "lines": [{"spans": [{"content": latex}]}],
+        "type": "equation",
+        "bbox": [x0 / 504, y0 / 720, x1 / 504, y1 / 720],
+        "content": latex,
     }
 
 
 def _run(tmp_path: Path, blocks: list[dict], words: list[str]) -> list:
     middle = tmp_path / "x_middle.json"
-    middle.write_text(
-        json.dumps(
-            {
-                "pdf_info": [
-                    {"page_idx": 0, "page_size": [504, 720], "para_blocks": blocks}
-                ]
-            }
-        )
-    )
+    middle.write_text(json.dumps({"pages": [{"page_idx": 0, "blocks": blocks}]}))
     xml = '<page width="504.000000" height="720.000000">' + "".join(words)
     with patch("swanki.pipeline.chapter_index.subprocess.run") as run:
         run.return_value.stdout = xml
@@ -62,6 +56,16 @@ def test_prose_citation_is_not_a_label(tmp_path: Path) -> None:
         [_word(200, 381, 391, "(2.66)"), _word(442, 500, 510, "(2.67)")],
     )
     assert eqs == []
+
+
+def test_label_inside_the_equation_box_numbers_it(tmp_path: Path) -> None:
+    # MinerU 4 often stretches the box over the label at its right-hand end.
+    eqs = _run(
+        tmp_path,
+        [_equation([236, 540, 474, 562], "a = b")],
+        [_word(453, 547, 556, "(2.1)")],
+    )
+    assert [e.id for e in eqs] == ["2.1"]
 
 
 def test_stacked_equations_share_one_block(tmp_path: Path) -> None:

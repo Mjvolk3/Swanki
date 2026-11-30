@@ -36,3 +36,11 @@ arguments and adds whatever the markdown did not already number.
 
 Checked on the 2026-05-24 CH02 OCR: 130 of 130 equations numbered, all 42
 cited ones resolved. Tests in `tests/test_chapter_index_layout.py`.
+
+## 2026.11.30 - layout_equations reads the MinerU 4 middle JSON
+
+The middle JSON changed shape: `pages[].blocks[]` instead of `pdf_info[].para_blocks[]`, display equations typed `equation` with the LaTeX in `content`, and boxes given as fractions of the page instead of page units. `layout_equations` scales each box by the page size `pdftotext -bbox` reports, so labels and boxes are both in points.
+
+MinerU 4 reads most `(N.M)` labels into the LaTeX itself as `\tag{N.M}`, which the markdown pass already understands, and it stretches the equation box over the label. The old test, label left edge at or beyond the box's right edge, therefore matched nothing: 0 of 130 on Bishop CH02. A label now counts when it starts in the last quarter of the box's width or beyond it, inside the vertical extent. A citation in running prose sits further left.
+
+On CH02 the markdown pass numbers 129 equations from `\tag` alone. The layout pass adds 2.21, which MinerU merged with 2.22 into one block under a single tag. Result: the same 130 ids as the 2.7.6 index.

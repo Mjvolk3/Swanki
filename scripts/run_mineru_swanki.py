@@ -3,33 +3,34 @@ scripts/run_mineru_swanki.py
 [[scripts.run_mineru_swanki]]
 https://github.com/Mjvolk3/Swanki/tree/main/scripts/run_mineru_swanki.py
 
-MinerU OCR worker, run under the isolated `swanki-mineru` conda env (Python 3.11,
-torch<2.11). Invoked as a subprocess by swanki/ocr/mineru.py. Stdlib-only at module
-top so it imports cleanly under the isolated env without pulling swanki (3.13) deps.
+MinerU 4.x OCR worker, run under the isolated `swanki-mineru` conda env (Python
+3.11). Invoked as a subprocess by swanki/ocr/mineru.py. Stdlib-only at module top
+so it imports cleanly under the isolated env without pulling swanki (3.13) deps.
 
 Usage::
 
     python scripts/run_mineru_swanki.py \
         --pdf-path /abs/path/to/paper.pdf \
         --out-dir /abs/path/to/output_base/mineru-raw \
-        --backend pipeline \
-        --lang en \
+        --tier standard \
         --method auto
 
-Flattens MinerU's nested output tree ({scratch}/{stem}/auto/{stem}.md + siblings)
-into a flat layout next to --out-dir. Exit codes: 0 ok, 2 PDF missing, 3 no md
-produced, 4 HF_HOME underivable.
+Uses the stateless parser SDK (`mineru.parser.parse`): no Doclib server, so no
+telemetry and no remote parsing. Writes a flat layout next to --out-dir:
+`{stem}.md`, `{stem}_content_list.json` (Content List V1), `{stem}_middle.json`
+and `images/`. Exit codes: 0 ok, 2 PDF missing, 4 MINERU_HOME underivable.
 """
 
-# NOTE: HF_HOME must be on os.environ BEFORE `mineru.cli.common` is imported --
-# MinerU reads the HF cache path at import time. The subprocess prologue
-# (swanki/ocr/mineru.py) sets it; `_ensure_hf_home` re-asserts it with a
-# $SWANKI_DATA fallback so manual invocations also work. The import is therefore
-# deferred into main() and the import-at-top rule is waived for that one line.
+# NOTE: MINERU_HOME (config + model weights) must be on os.environ BEFORE mineru
+# is imported -- MinerU resolves its home at import/config-load time and would
+# otherwise write to ~/.mineru. The subprocess prologue (swanki/ocr/mineru.py)
+# sets it; `_ensure_mineru_home` re-asserts it with a $SWANKI_DATA fallback so
+# manual invocations also work. The mineru imports are therefore deferred into
+# main() and the import-at-top rule is waived for those lines.
 
 import argparse
+import json
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -37,55 +38,50 @@ from pathlib import Path
 def _parse_args() -> argparse.Namespace:
     """Parse CLI arguments for the MinerU worker."""
     parser = argparse.ArgumentParser(
-        description="Run MinerU OCR on a PDF and flatten outputs next to --out-dir.",
+        description="Run MinerU OCR on a PDF and write flat outputs to --out-dir.",
     )
     parser.add_argument("--pdf-path", required=True, type=Path, help="Absolute path to input PDF")
     parser.add_argument("--out-dir", required=True, type=Path, help="Flat output directory")
     parser.add_argument(
-        "--backend",
-        default="pipeline",
-        choices=["pipeline", "vlm-auto-engine", "hybrid-auto-engine"],
-        help="MinerU parsing backend (default: pipeline)",
+        "--tier",
+        default="standard",
+        choices=["flash", "basic", "standard", "advanced"],
+        help="MinerU quality tier (default: standard)",
     )
-    parser.add_argument("--lang", default="en", help="OCR language hint (default: en)")
     parser.add_argument(
         "--method",
         default="auto",
         choices=["auto", "txt", "ocr"],
-        help="MinerU parse method (default: auto)",
+        help="MinerU OCR mode (default: auto)",
     )
     return parser.parse_args()
 
 
-def _find_first(root: Path, name: str) -> Path | None:
-    """Return the first match for `name` under `root`, or None."""
-    matches = list(root.rglob(name))
-    return matches[0] if matches else None
-
-
-def _ensure_hf_home() -> None:
-    """Make sure HF_HOME is set before MinerU is imported.
+def _ensure_mineru_home() -> None:
+    """Make sure MINERU_HOME is set before MinerU is imported.
 
     The subprocess prologue sets it explicitly. On a manual invocation that
-    didn't, fall back to $SWANKI_DATA/models/mineru/hf_cache.
+    didn't, fall back to $SWANKI_DATA/models/mineru/home.
     """
-    if "HF_HOME" in os.environ:
-        Path(os.environ["HF_HOME"]).mkdir(parents=True, exist_ok=True)
+    # Standalone parsing is outside MinerU's telemetry scope; pin it off anyway.
+    os.environ.setdefault("MINERU_TELEMETRY_DISABLED", "1")
+    if "MINERU_HOME" in os.environ:
+        Path(os.environ["MINERU_HOME"]).mkdir(parents=True, exist_ok=True)
         return
     data_root = os.environ.get("SWANKI_DATA")
     if not data_root:
         print(
-            "ERROR: HF_HOME unset and SWANKI_DATA unset; cannot derive MinerU cache location",
+            "ERROR: MINERU_HOME unset and SWANKI_DATA unset; cannot derive MinerU home",
             file=sys.stderr,
         )
         sys.exit(4)
-    hf_home = Path(data_root) / "models" / "mineru" / "hf_cache"
-    hf_home.mkdir(parents=True, exist_ok=True)
-    os.environ["HF_HOME"] = str(hf_home)
+    home = Path(data_root) / "models" / "mineru" / "home"
+    home.mkdir(parents=True, exist_ok=True)
+    os.environ["MINERU_HOME"] = str(home)
 
 
 def main() -> int:
-    """Parse args, run MinerU do_parse, flatten outputs next to --out-dir."""
+    """Parse args, run the MinerU parser, write flat outputs to --out-dir."""
     args = _parse_args()
     pdf_path: Path = args.pdf_path.resolve()
     out_dir: Path = args.out_dir.resolve()
@@ -96,51 +92,34 @@ def main() -> int:
         return 2
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    _ensure_hf_home()
+    _ensure_mineru_home()
 
-    # MinerU import MUST come after HF_HOME setup (see module note).
-    from mineru.cli.common import do_parse  # type: ignore[import-not-found]  # noqa: E402, I001, PLC0415
-
-    scratch = out_dir / f".mineru_scratch_{stem}"
-    scratch.mkdir(parents=True, exist_ok=True)
-
-    pdf_bytes = pdf_path.read_bytes()
-    do_parse(
-        output_dir=str(scratch),
-        pdf_file_names=[stem],
-        pdf_bytes_list=[pdf_bytes],
-        p_lang_list=[args.lang],
-        backend=args.backend,
-        parse_method=args.method,
+    # MinerU imports MUST come after MINERU_HOME setup (see module note).
+    from docvortex.export import (  # type: ignore[import-not-found]  # noqa: E402, I001, PLC0415
+        materialize_middle,
+        validate_materialized_assets,
     )
+    from mineru.parser import ParseResult, parse  # type: ignore[import-not-found]  # noqa: E402, I001, PLC0415
+    from mineru.render import RenderFormat, render  # type: ignore[import-not-found]  # noqa: E402, I001, PLC0415
 
-    md_src = _find_first(scratch, f"{stem}.md")
-    if md_src is None:
-        print(f"ERROR: MinerU produced no {stem}.md under {scratch}", file=sys.stderr)
-        return 3
+    result = parse(pdf_path, tier=args.tier, ocr_mode=args.method)
 
-    auto_dir = md_src.parent
-    content_list_src = auto_dir / f"{stem}_content_list.json"
-    middle_json_src = auto_dir / f"{stem}_middle.json"
-    images_src = auto_dir / "images"
+    # Externalize image bytes to relative "images/..." paths, so the img_path in
+    # the content list resolves against out_dir in swanki/ocr/mineru.py.
+    middle, assets = materialize_middle(result.middle_json)
+    validate_materialized_assets(middle, assets)
+    exported = ParseResult(middle_json=middle)
 
-    shutil.copy2(md_src, out_dir / f"{stem}.md")
-    if content_list_src.exists():
-        shutil.copy2(content_list_src, out_dir / f"{stem}_content_list.json")
-    if middle_json_src.exists():
-        shutil.copy2(middle_json_src, out_dir / f"{stem}_middle.json")
-    # Keep the "images/" directory name (not "{stem}_images") so the relative
-    # img_path in content_list.json ("images/xxx.jpg") resolves against out_dir
-    # directly in swanki/ocr/mineru.py's splitter.
-    if images_src.is_dir():
-        dest_images = out_dir / "images"
-        if dest_images.exists():
-            shutil.rmtree(dest_images)
-        shutil.copytree(images_src, dest_images)
+    (out_dir / f"{stem}.md").write_text(exported.markdown(), encoding="utf-8")
+    (out_dir / f"{stem}_middle.json").write_text(exported.to_json(), encoding="utf-8")
+    with (out_dir / f"{stem}_content_list.json").open("w", encoding="utf-8") as f:
+        json.dump(render(middle, RenderFormat.CONTENT_LIST), f, indent=2, ensure_ascii=False)
+    for rel_path, payload in assets.items():
+        dest = out_dir / rel_path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(payload)
 
-    shutil.rmtree(scratch, ignore_errors=True)
-
-    print(f"OK: {pdf_path.name} -> {out_dir}/{stem}.md")
+    print(f"OK: {pdf_path.name} -> {out_dir}/{stem}.md (tier={args.tier})")
     return 0
 
 

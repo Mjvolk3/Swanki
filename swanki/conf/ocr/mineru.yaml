@@ -1,5 +1,5 @@
 # swanki/conf/ocr/mineru.yaml
-# MinerU OCR backend (GPU-local, free). Select per run with `ocr=mineru`.
+# MinerU 4.x OCR backend (GPU-local, free). Select per run with `ocr=mineru`.
 # This is the default (see conf/config.yaml). Use `ocr=mathpix` for handwriting.
 provider: mineru
 python_bin: ~/miniconda3/envs/swanki-mineru/bin/python
@@ -7,14 +7,25 @@ runner: scripts/run_mineru_swanki.py
 cuda_visible_devices: null  # null = inherit ambient CUDA_VISIBLE_DEVICES (SLURM
                             # sets the allocated GPU, local index 0); set an index
                             # (e.g. "3") only to pin manually outside SLURM
-# hf_home resolved lazily in swanki/ocr/mineru.py from $SWANKI_DATA; set here only
-# to override. Do NOT use ${oc.env:SWANKI_DATA} -- that forces SWANKI_DATA at
+# mineru_home (MinerU's config + model weights) is resolved lazily in
+# swanki/ocr/mineru.py as $SWANKI_DATA/models/mineru/home; set here only to
+# override. Do NOT use ${oc.env:SWANKI_DATA} -- that forces SWANKI_DATA at
 # compose time even for the mathpix path.
 device_mode: cuda
-backend: pipeline          # pipeline | vlm-auto-engine | hybrid-auto-engine
-lang: en
+# Quality tier. basic = small models only (what MinerU 2's `pipeline` backend
+# was); standard = small models + the MinerU2.5-Pro VLM, same speed on a GPU and
+# better formulas and inline math; advanced = more VLM compute, and reads chart
+# data out as text; flash = text layer only, no models.
+tier: standard             # flash | basic | standard | advanced
+small_backend: torch       # torch | onnx  (layout, OCR, formula, table models)
+vlm_engine: llama-cpp      # llama-cpp | vllm  (vllm needs `pip install mineru[full]`
+                           # and takes most of a card, which Fish also needs)
 method: auto               # auto | txt | ocr
 timeout: 3600
+# MinerU 4 emits one image per figure panel. Merge the panels of a figure back
+# into one image cropped from the PDF (swanki/ocr/figures.py), so image
+# summaries and image cards stay one per figure.
+merge_figure_panels: true
 # Re-insert prose that MinerU left out of every block, taken from the PDF's own
 # text layer (swanki/ocr/text_layer.py); what was added is logged to
 # ocr-backfill.json. A scanned PDF has no text layer and is unaffected.

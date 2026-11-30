@@ -37,8 +37,10 @@ _LABEL_WORD = re.compile(
     r"\(([0-9]+\.[0-9]+)\)</word>"
 )
 _PAGE_TAG = re.compile(r'<page width="([\d.]+)" height="([\d.]+)">')
-# Slack, in MinerU page units, when testing a label against an equation box.
+# Slack, in PDF points, when testing a label against an equation box.
 _LABEL_SLACK = 3.0
+# A label starts no further left than this fraction of the equation box's width.
+_LABEL_ZONE_START = 0.75
 
 
 class NumberedEquation(BaseModel):
@@ -78,15 +80,19 @@ class ChapterIndex(BaseModel):
 
 
 def layout_equations(middle_json: Path, pdf_path: Path) -> list[NumberedEquation]:
-    """Number MinerU's display equations from the PDF's own text layer.
+    r"""Number MinerU's display equations from the PDF's own text layer.
 
-    MinerU keeps every display equation but drops its ``(N.M)`` label, so the
-    markdown alone yields no numbered equations. The label survives in the text
-    layer, to the right of the equation and inside its vertical extent, which
-    separates it from the same ``(N.M)`` cited in running prose.
+    MinerU 4 usually reads the ``(N.M)`` label into the LaTeX as ``\tag{N.M}``,
+    which the markdown pass picks up. This covers what that misses: an equation
+    left untagged, and a run of stacked equations merged into one block that
+    carries a single tag. The label survives in the text layer, at the
+    right-hand end of the equation box or beyond it and inside the box's
+    vertical extent, which separates it from the same ``(N.M)`` cited in
+    running prose.
 
     Args:
-        middle_json: MinerU ``*_middle.json`` (equation boxes per page).
+        middle_json: MinerU 4 ``*_middle.json`` (equation boxes per page, as
+            fractions of the page).
         pdf_path: The PDF that was OCR'd.
 
     Returns:
@@ -100,34 +106,30 @@ def layout_equations(middle_json: Path, pdf_path: Path) -> list[NumberedEquation
     ).stdout
     text_pages = bbox_xml.split("<page ")[1:]
     equations: list[NumberedEquation] = []
-    for page in json.loads(middle_json.read_text())["pdf_info"]:
+    for page in json.loads(middle_json.read_text())["pages"]:
         page_xml = "<page " + text_pages[page["page_idx"]]
         tag = _PAGE_TAG.search(page_xml)
         assert tag is not None, "pdftotext -bbox page without width/height"
-        sx = page["page_size"][0] / float(tag.group(1))
-        sy = page["page_size"][1] / float(tag.group(2))
+        width, height = float(tag.group(1)), float(tag.group(2))
         labels = [
-            (float(x) * sx, (float(y0) + float(y1)) / 2 * sy, eq_id)
+            (float(x), (float(y0) + float(y1)) / 2, eq_id)
             for x, y0, y1, eq_id in _LABEL_WORD.findall(page_xml)
         ]
-        for block in page["para_blocks"]:
-            if block["type"] != "interline_equation":
+        for block in page["blocks"]:
+            if block["type"] != "equation":
                 continue
+            latex = str(block.get("content", "")).strip()
             x0, y0, x1, y1 = block["bbox"]
+            x0, y0, x1, y1 = x0 * width, y0 * height, x1 * width, y1 * height
+            # The box may or may not take in the label at its right-hand end.
+            label_zone = x0 + _LABEL_ZONE_START * (x1 - x0)
             hits = [
                 eq_id
                 for x, y, eq_id in labels
-                if x >= x1 - _LABEL_SLACK
-                and y0 - _LABEL_SLACK <= y <= y1 + _LABEL_SLACK
+                if x >= label_zone and y0 - _LABEL_SLACK <= y <= y1 + _LABEL_SLACK
             ]
             if not hits:
                 continue
-            latex = " ".join(
-                span["content"]
-                for line in block["lines"]
-                for span in line["spans"]
-                if span.get("content")
-            )
             # MinerU merges a run of stacked equations into one block, so a
             # block can carry several labels; each one maps to the whole block.
             equations.extend(

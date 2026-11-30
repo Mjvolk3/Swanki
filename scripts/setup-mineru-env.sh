@@ -2,13 +2,16 @@
 # scripts/setup-mineru-env.sh
 # [[scripts.setup-mineru-env]]
 #
-# Create (or update) the isolated `swanki-mineru` conda env for MinerU OCR and
-# prepare the HF model cache. Idempotent. MinerU models download lazily on the
-# first do_parse; pass --warm to force a warmup run is NOT implemented here to
-# avoid needing a sample PDF -- the first real pipeline run warms the cache.
+# Create (or update) the isolated `swanki-mineru` conda env for MinerU 4.x OCR,
+# then download and verify the model weights into
+# $SWANKI_DATA/models/mineru/home. Idempotent.
+#
+#   bash scripts/setup-mineru-env.sh            # tier standard (also serves advanced)
+#   MINERU_TIER=basic bash scripts/setup-mineru-env.sh
 set -euo pipefail
 
-ENV_NAME="swanki-mineru"
+ENV_NAME="${MINERU_ENV_NAME:-swanki-mineru}"
+TIER="${MINERU_TIER:-standard}"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REQ_FILE="${REPO_ROOT}/env/swanki-mineru-requirements.txt"
 
@@ -36,12 +39,23 @@ fi
 
 "${CONDA}" run -n "${ENV_NAME}" pip install -r "${REQ_FILE}"
 
-HF_CACHE="${SWANKI_DATA}/models/mineru/hf_cache"
-mkdir -p "${HF_CACHE}"
-echo "HF cache dir ready: ${HF_CACHE}"
+# Same environment swanki/ocr/mineru.py gives the worker: weights and config
+# under SWANKI_DATA (never ~/.mineru), telemetry off, and no xet -- the xet CDN
+# is unreachable from gilahyper and a download over it retries forever.
+export MINERU_HOME="${SWANKI_DATA}/models/mineru/home"
+export HF_HOME="${SWANKI_DATA}/models/mineru/hf_cache"
+export MINERU_MODEL_SOURCE=huggingface
+export MINERU_MODEL_SMALL_BACKEND=torch
+export MINERU_MODEL_VLM_ENGINE=llama-cpp
+export MINERU_TELEMETRY_DISABLED=1
+export HF_HUB_DISABLE_TELEMETRY=1
+export HF_HUB_DISABLE_XET=1
+mkdir -p "${MINERU_HOME}" "${HF_HOME}"
+
+"${CONDA}" run -n "${ENV_NAME}" mineru-kit models download --tier "${TIER}" --source huggingface
+"${CONDA}" run -n "${ENV_NAME}" mineru-kit models verify --tier "${TIER}"
 
 echo
-echo "Next steps:"
-echo "  1. Free a GPU for MinerU:   bash scripts/free-gpu-for-mineru.sh"
-echo "  2. Run a paper with MinerU: swanki ... models.ocr.provider=mineru"
-echo "     (first run downloads ~6-10 GB of MinerU models into the HF cache)"
+echo "MinerU $("${CONDA}" run -n "${ENV_NAME}" python -c 'import mineru.version as v; print(v.__version__)') ready."
+echo "Models: ${MINERU_HOME}/models"
+echo "Run a paper: swanki ... ocr=mineru   (tier: swanki/conf/ocr/mineru.yaml)"
